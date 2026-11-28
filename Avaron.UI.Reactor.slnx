@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Avaron.UI.Reactor/Avaron.UI.Reactor.csproj" />
+  <Project Path="samples/Avaron.UI.Reactor.Gallery/Avaron.UI.Reactor.Gallery.csproj" />
+</Solution>

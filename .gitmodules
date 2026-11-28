@@ -1,0 +1,3 @@
+[submodule "upstream/Microsoft.UI.Reactor"]
+	path = upstream/Microsoft.UI.Reactor
+	url = https://github.com/microsoft/microsoft-ui-reactor.git
