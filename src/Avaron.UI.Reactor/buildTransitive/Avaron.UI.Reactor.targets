@@ -1,0 +1,14 @@
+<Project>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="AvaronLocDefaultLocale" />
+    <CompilerVisibleProperty Include="AvaronLocMissingKeySeverity" />
+  </ItemGroup>
+
+  <Target Name="AvaronUIReactorAddReswFiles" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <AdditionalFiles Include="@(EmbeddedResource)"
+                       Exclude="@(AdditionalFiles)"
+                       Condition="'%(EmbeddedResource.Extension)' == '.resw'" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -45,4 +45,7 @@ public static class ElementExtensions
             RowSpan = rowSpan,
             ColumnSpan = columnSpan
         };
+
+    public static Element CanvasPosition(this Element element, double left, double top) =>
+        element with { CanvasLeft = left, CanvasTop = top };
 }

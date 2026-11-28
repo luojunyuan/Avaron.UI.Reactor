@@ -8,6 +8,32 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Avaron.UI.Reactor</RootNamespace>
     <AssemblyName>Avaron.UI.Reactor</AssemblyName>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseFile>third-party-licenses/Microsoft.UI.Reactor.MIT.txt</PackageLicenseFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Avaron.UI.Reactor.Generators/Avaron.UI.Reactor.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <CompilerVisibleProperty Include="AvaronLocDefaultLocale" />
+    <CompilerVisibleProperty Include="AvaronLocMissingKeySeverity" />
+    <None Include="../Avaron.UI.Reactor.Generators/bin/$(Configuration)/netstandard2.0/Avaron.UI.Reactor.Generators.dll"
+          Pack="true"
+          PackagePath="analyzers/dotnet/cs"
+          Visible="false" />
+    <None Include="../../README.md" Pack="true" PackagePath="" Visible="false" />
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
+    <None Include="../../docs/port-status.md" Pack="true" PackagePath="docs/" Visible="false" />
+    <None Include="buildTransitive/Avaron.UI.Reactor.targets"
+          Pack="true" PackagePath="buildTransitive/" Visible="false" />
+    <None Include="../../third-party-licenses/Microsoft.UI.Reactor.MIT.txt"
+          Pack="true" PackagePath="third-party-licenses/" Visible="false" />
+    <None Include="../../third-party-licenses/WPF-Samples.MIT.txt"
+          Pack="true" PackagePath="third-party-licenses/" Visible="false" />
+  </ItemGroup>
 
 </Project>

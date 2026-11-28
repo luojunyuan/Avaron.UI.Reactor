@@ -15,4 +15,12 @@
     <ProjectReference Include="../../src/Avaron.UI.Reactor/Avaron.UI.Reactor.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Resource Include="Assets/**/*" />
+    <EmbeddedResource Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Models/ControlsInfoData.json"
+                      LogicalName="Avaron.UI.Reactor.Gallery.Models.ControlsInfoData.json" />
+    <EmbeddedResource Include="Models/IconsData.json"
+                      LogicalName="Avaron.UI.Reactor.Gallery.Models.IconsData.json" />
+  </ItemGroup>
+
 </Project>

@@ -2,4 +2,8 @@
 
 ## Microsoft.UI.Reactor
 
-The upstream source repository is included at `upstream/Microsoft.UI.Reactor` as a Git submodule, pinned to tag `v0.1.0-preview.18` (commit `4cd639795f7974af2018c99797d79d6c93edbd56`). Microsoft.UI.Reactor is copyright Microsoft Corporation and is licensed under the MIT License. See the submodule's `LICENSE` file for the full license text.
+The source reference in `upstream/Microsoft.UI.Reactor` is Microsoft.UI.Reactor `v0.1.0-preview.18`. Its MIT license is included at [third-party-licenses/Microsoft.UI.Reactor.MIT.txt](third-party-licenses/Microsoft.UI.Reactor.MIT.txt).
+
+## Microsoft WPF-Samples
+
+The Gallery catalog and image assets are adapted from the WPFGallery in `upstream/WPF-Samples`, pinned to commit `428feec619ff748a7c98f53bb6f757ee7dc6b7c7`. Its MIT license is included at [third-party-licenses/WPF-Samples.MIT.txt](third-party-licenses/WPF-Samples.MIT.txt).

@@ -1,7 +1,9 @@
 using System.Runtime.CompilerServices;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using LinqExpression = System.Linq.Expressions.Expression;
 
 namespace Avaron.UI.Reactor;
 
@@ -9,6 +11,7 @@ namespace Avaron.UI.Reactor;
 internal sealed class Reconciler
 {
     private readonly ConditionalWeakTable<FrameworkElement, EventState> _eventStates = new();
+    private readonly ConditionalWeakTable<FrameworkElement, Dictionary<PropertyInfo, object?>> _clrPropertyDefaults = new();
     private MountedNode? _root;
 
     public FrameworkElement Reconcile(Element element)
@@ -30,6 +33,9 @@ internal sealed class Reconciler
     {
         if (previous is not null &&
             (previous.Element.GetType() != element.GetType() ||
+             previous.Element is NativeControlElement oldNative &&
+             element is NativeControlElement newNative &&
+             oldNative.ControlType != newNative.ControlType ||
              !StringComparer.Ordinal.Equals(previous.Element.Key, element.Key)))
         {
             Release(previous);
@@ -37,10 +43,17 @@ internal sealed class Reconciler
         }
 
         var node = previous ?? new MountedNode(CreateControl(element), element);
+        var previousElement = node.Element;
         node.Element = element;
-        _eventStates.GetValue(node.Control, static _ => new EventState()).Current = element;
+        var eventState = _eventStates.GetValue(node.Control, static _ => new EventState());
+        eventState.Current = element;
+        if (element is NativeControlElement nativeElement)
+        {
+            AttachNativeEvents(node.Control, nativeElement, eventState);
+        }
+
         ApplyModifiers(node.Control, element.Modifiers);
-        PatchControl(node.Control, element);
+        PatchControl(node.Control, element, previousElement);
         ReconcileChildren(node);
         return node;
     }
@@ -60,6 +73,7 @@ internal sealed class Reconciler
             GridElement => new Grid(),
             BorderElement => new Border(),
             ScrollViewerElement => new ScrollViewer(),
+            NativeControlElement native => CreateNativeControl(native),
             _ => throw new NotSupportedException($"Element type '{element.GetType().FullName}' has no WPF renderer.")
         };
 
@@ -67,7 +81,19 @@ internal sealed class Reconciler
         return control;
     }
 
-    private void PatchControl(FrameworkElement control, Element element)
+    private static FrameworkElement CreateNativeControl(NativeControlElement element)
+    {
+        if (!typeof(FrameworkElement).IsAssignableFrom(element.ControlType) ||
+            Activator.CreateInstance(element.ControlType) is not FrameworkElement control)
+        {
+            throw new InvalidOperationException(
+                $"'{element.ControlType.FullName}' must be a WPF FrameworkElement with a public parameterless constructor.");
+        }
+
+        return control;
+    }
+
+    private void PatchControl(FrameworkElement control, Element element, Element? previousElement)
     {
         switch (element)
         {
@@ -151,6 +177,10 @@ internal sealed class Reconciler
                 SetIfDifferent(scrollViewer, scrollViewer.VerticalScrollBarVisibility, scrollViewerElement.VerticalScrollBarVisibility, static (target, value) => target.VerticalScrollBarVisibility = value);
                 SetIfDifferent(scrollViewer, scrollViewer.HorizontalScrollBarVisibility, scrollViewerElement.HorizontalScrollBarVisibility, static (target, value) => target.HorizontalScrollBarVisibility = value);
                 break;
+
+            case NativeControlElement nativeElement:
+                PatchNativeControl(control, nativeElement, previousElement as NativeControlElement);
+                break;
         }
     }
 
@@ -208,13 +238,54 @@ internal sealed class Reconciler
                 SynchronizePanel(panel, node);
                 break;
 
-            case Border border:
-                SetIfDifferent(border, border.Child, nextNodes.FirstOrDefault()?.Control, static (target, value) => target.Child = value);
+            case Decorator decorator:
+                SetIfDifferent(decorator, decorator.Child, nextNodes.FirstOrDefault()?.Control, static (target, value) => target.Child = value);
                 break;
 
-            case ScrollViewer scrollViewer:
-                SetIfDifferent(scrollViewer, scrollViewer.Content, nextNodes.FirstOrDefault()?.Control, static (target, value) => target.Content = value);
+            case ContentControl contentControl:
+                SetIfDifferent(contentControl, contentControl.Content, nextNodes.FirstOrDefault()?.Control, static (target, value) => target.Content = value);
                 break;
+
+            case ItemsControl itemsControl:
+                SynchronizeItemsControl(itemsControl, node);
+                break;
+        }
+    }
+
+    private static void SynchronizeItemsControl(ItemsControl control, MountedNode node)
+    {
+        if (control.ItemsSource is not null)
+        {
+            if (node.Children.Count != 0)
+            {
+                throw new InvalidOperationException(
+                    $"'{control.GetType().Name}' cannot receive both ItemsSource and child elements.");
+            }
+
+            return;
+        }
+
+        var items = control.Items;
+        for (var index = 0; index < node.Children.Count; index++)
+        {
+            var child = node.Children[index].Control;
+            if (index < items.Count && ReferenceEquals(items[index], child))
+            {
+                continue;
+            }
+
+            var currentIndex = items.IndexOf(child);
+            if (currentIndex >= 0)
+            {
+                items.RemoveAt(currentIndex);
+            }
+
+            items.Insert(index, child);
+        }
+
+        while (items.Count > node.Children.Count)
+        {
+            items.RemoveAt(items.Count - 1);
         }
     }
 
@@ -230,6 +301,11 @@ internal sealed class Reconciler
                 Grid.SetColumn(control, Math.Max(0, child.Element.GridColumn));
                 Grid.SetRowSpan(control, Math.Max(1, child.Element.RowSpan));
                 Grid.SetColumnSpan(control, Math.Max(1, child.Element.ColumnSpan));
+            }
+            else if (panel is Canvas)
+            {
+                Canvas.SetLeft(control, child.Element.CanvasLeft ?? double.NaN);
+                Canvas.SetTop(control, child.Element.CanvasTop ?? double.NaN);
             }
 
             ApplyChildMargin(node.Element, child.Element, control, i, node.Children.Count);
@@ -251,6 +327,144 @@ internal sealed class Reconciler
         while (panel.Children.Count > node.Children.Count)
         {
             panel.Children.RemoveAt(panel.Children.Count - 1);
+        }
+    }
+
+    private void PatchNativeControl(
+        FrameworkElement control,
+        NativeControlElement element,
+        NativeControlElement? previousElement)
+    {
+        var state = GetEventState(control);
+        state.IsPatching = true;
+        try
+        {
+            var nextProperties = element.Properties
+                .GroupBy(static item => item.Property)
+                .Select(static group => group.Last())
+                .ToDictionary(static item => item.Property, static item => item.Value);
+            var nextClrProperties = element.ClrProperties
+                .GroupBy(static item => item.Property)
+                .Select(static group => group.Last())
+                .ToDictionary(static item => item.Property, static item => item.Value);
+
+            if (previousElement is not null)
+            {
+                foreach (var previous in previousElement.Properties)
+                {
+                    if (!nextProperties.ContainsKey(previous.Property) &&
+                        !ReferenceEquals(control.ReadLocalValue(previous.Property), DependencyProperty.UnsetValue))
+                    {
+                        control.ClearValue(previous.Property);
+                    }
+                }
+
+                var defaults = _clrPropertyDefaults.GetValue(control, static _ => new Dictionary<PropertyInfo, object?>());
+                foreach (var previous in previousElement.ClrProperties)
+                {
+                    if (!nextClrProperties.ContainsKey(previous.Property) &&
+                        defaults.TryGetValue(previous.Property, out var defaultValue))
+                    {
+                        previous.Property.SetValue(control, defaultValue);
+                    }
+                }
+            }
+
+            var hasContentChild = element.Items.Count > 0 &&
+                (control is ContentControl or Decorator);
+            foreach (var property in nextProperties)
+            {
+                if (hasContentChild && property.Key == ContentControl.ContentProperty)
+                {
+                    continue;
+                }
+
+                if (ReferenceEquals(property.Value, DependencyProperty.UnsetValue))
+                {
+                    control.ClearValue(property.Key);
+                }
+                else if (!Equals(control.GetValue(property.Key), property.Value))
+                {
+                    control.SetValue(property.Key, property.Value);
+                }
+            }
+
+            var clrDefaults = _clrPropertyDefaults.GetValue(control, static _ => new Dictionary<PropertyInfo, object?>());
+            foreach (var property in nextClrProperties)
+            {
+                if (!clrDefaults.ContainsKey(property.Key))
+                {
+                    clrDefaults.Add(property.Key, property.Key.GetValue(control));
+                }
+
+                if (!Equals(property.Key.GetValue(control), property.Value))
+                {
+                    property.Key.SetValue(control, property.Value);
+                }
+            }
+        }
+        finally
+        {
+            state.IsPatching = false;
+        }
+    }
+
+    private void AttachNativeEvents(
+        FrameworkElement control,
+        NativeControlElement element,
+        EventState state)
+    {
+        foreach (var nativeEvent in element.Events.Select(static item => item.Event).Distinct())
+        {
+            if (state.NativeEventsAttached.Add(nativeEvent))
+            {
+                var eventHandler = CreateNativeEventDelegate(control, nativeEvent);
+                nativeEvent.AddEventHandler(control, eventHandler);
+            }
+        }
+    }
+
+    private Delegate CreateNativeEventDelegate(FrameworkElement control, EventInfo nativeEvent)
+    {
+        var handlerType = nativeEvent.EventHandlerType ??
+            throw new InvalidOperationException($"WPF event '{nativeEvent.Name}' has no handler type.");
+        var invoke = handlerType.GetMethod("Invoke") ??
+            throw new InvalidOperationException($"WPF event '{nativeEvent.Name}' has no handler signature.");
+        var parameters = invoke.GetParameters();
+        if (parameters.Length != 2 || !typeof(EventArgs).IsAssignableFrom(parameters[1].ParameterType))
+        {
+            throw new NotSupportedException(
+                $"WPF event '{nativeEvent.Name}' must use a two-argument delegate whose second argument derives from EventArgs.");
+        }
+
+        var sender = LinqExpression.Parameter(parameters[0].ParameterType, "sender");
+        var args = LinqExpression.Parameter(parameters[1].ParameterType, "args");
+        var dispatch = typeof(Reconciler).GetMethod(
+            nameof(DispatchNativeEvent),
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var body = LinqExpression.Call(
+            LinqExpression.Constant(this),
+            dispatch,
+            LinqExpression.Constant(control),
+            LinqExpression.Constant(nativeEvent),
+            LinqExpression.Convert(args, typeof(EventArgs)));
+        return LinqExpression.Lambda(handlerType, body, sender, args).Compile();
+    }
+
+    private void DispatchNativeEvent(FrameworkElement control, EventInfo nativeEvent, EventArgs args)
+    {
+        var state = GetEventState(control);
+        if (state.IsPatching || state.Current is not NativeControlElement element)
+        {
+            return;
+        }
+
+        foreach (var handler in element.Events)
+        {
+            if (handler.Event.Equals(nativeEvent))
+            {
+                handler.Callback(control, args);
+            }
         }
     }
 
@@ -386,5 +600,6 @@ internal sealed class Reconciler
     {
         public Element? Current { get; set; }
         public bool IsPatching { get; set; }
+        public HashSet<EventInfo> NativeEventsAttached { get; } = [];
     }
 }

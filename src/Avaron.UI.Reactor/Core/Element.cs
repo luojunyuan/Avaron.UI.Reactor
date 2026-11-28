@@ -28,6 +28,12 @@ public abstract record Element
     /// <summary>Number of grid columns occupied by this element.</summary>
     public int ColumnSpan { get; init; } = 1;
 
+    /// <summary>Optional Canvas.Left attached value when this element is in a Canvas.</summary>
+    public double? CanvasLeft { get; init; }
+
+    /// <summary>Optional Canvas.Top attached value when this element is in a Canvas.</summary>
+    public double? CanvasTop { get; init; }
+
     /// <summary>Child elements rendered inside this element.</summary>
     public virtual IReadOnlyList<Element> Children => Array.Empty<Element>();
 }
@@ -125,4 +131,45 @@ public sealed record ScrollViewerElement(
     ScrollBarVisibility HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled) : Element
 {
     public override IReadOnlyList<Element> Children => [Child];
+}
+
+/// <summary>Dependency-property value passed to a generated WPF control factory.</summary>
+public readonly record struct WpfDependencyPropertyValue(DependencyProperty Property, object? Value)
+{
+    /// <summary>Creates a value that clears the local value and restores WPF style/resource lookup.</summary>
+    public static WpfDependencyPropertyValue Clear(DependencyProperty property) =>
+        new(property, DependencyProperty.UnsetValue);
+}
+
+/// <summary>Ordinary CLR property value for native WPF properties that are not dependency properties.</summary>
+public readonly record struct WpfClrPropertyValue(System.Reflection.PropertyInfo Property, object? Value);
+
+/// <summary>Routed-event callback passed to a generated WPF control factory.</summary>
+public sealed record WpfEventHandler(
+    System.Reflection.EventInfo Event,
+    Action<FrameworkElement, EventArgs> Callback);
+
+/// <summary>
+/// A generic native WPF control node. The source generator emits typed factory
+/// methods that construct this node from dependency properties and routed events.
+/// </summary>
+public sealed record NativeControlElement(
+    Type ControlType,
+    IReadOnlyList<WpfDependencyPropertyValue> Properties,
+    IReadOnlyList<WpfClrPropertyValue> ClrProperties,
+    IReadOnlyList<WpfEventHandler> Events,
+    IReadOnlyList<Element> Items) : Element
+{
+    public override IReadOnlyList<Element> Children => Items;
+}
+
+/// <summary>Declares a native WPF control factory for source generation.</summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
+public sealed class GenerateWpfControlFactoryAttribute(Type controlType, string methodName) : Attribute
+{
+    public Type ControlType { get; } = controlType;
+    public string MethodName { get; } = methodName;
+    public string[] Events { get; set; } = [];
+    public string[] IncludeProperties { get; set; } = [];
+    public string[] ExcludeProperties { get; set; } = [];
 }

@@ -1,3 +1,6 @@
 [submodule "upstream/Microsoft.UI.Reactor"]
 	path = upstream/Microsoft.UI.Reactor
 	url = https://github.com/microsoft/microsoft-ui-reactor.git
+[submodule "upstream/WPF-Samples"]
+	path = upstream/WPF-Samples
+	url = https://github.com/microsoft/WPF-Samples.git

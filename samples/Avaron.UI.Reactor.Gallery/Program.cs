@@ -26,7 +26,7 @@ internal sealed class GalleryWindow : Window
         MinWidth = 1080;
         MinHeight = 720;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = Palette.Canvas;
+        Background = GalleryPalette.Canvas;
         Content = new ReactorHost(new GalleryRoot());
     }
 }

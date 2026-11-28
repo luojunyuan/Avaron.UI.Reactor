@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Avaron.UI.Reactor;
 using static Avaron.UI.Reactor.Factories;
+using Native = Avaron.UI.Reactor.GeneratedWpfFactories;
 
 namespace Avaron.UI.Reactor.Gallery;
 
@@ -10,244 +11,240 @@ internal sealed class GalleryRoot : Component
 {
     public override Element Render()
     {
-        var (activePage, setActivePage) = UseState("Overview");
+        var (activeId, setActiveId) = UseState("Home");
         var (search, setSearch) = UseState(string.Empty);
-        var (displayName, setDisplayName) = UseState("Ada Lovelace");
+        var (previousId, setPreviousId) = UseState<string?>(null);
+        var (forwardId, setForwardId) = UseState<string?>(null);
         var (clickCount, setClickCount) = UseState(0);
-        var (notificationsEnabled, setNotificationsEnabled) = UseState(true);
-        var (volume, setVolume) = UseState(38d);
+        var (name, setName) = UseState("Ada Lovelace");
+        var (isChecked, setIsChecked) = UseState(true);
+        var (sliderValue, setSliderValue) = UseState(36d);
+        var (selectedIndex, setSelectedIndex) = UseState(0);
+        var (selectedRadio, setSelectedRadio) = UseState("WPF");
+        var (selectedDate, setSelectedDate) = UseState<DateTime?>(DateTime.Today);
+        var (darkTheme, setDarkTheme) = UseState(false);
+        var (colorSectionIndex, setColorSectionIndex) = UseState(0);
+        GalleryPalette.SetDarkTheme(darkTheme);
 
-        return Grid(
-            [new GridLength(260), new GridLength(1, GridUnitType.Star)],
-            [new GridLength(1, GridUnitType.Star)],
-            Sidebar(activePage, setActivePage, clickCount).GridCell(0, 0),
-            MainContent(activePage, search, setSearch, displayName, setDisplayName, clickCount, setClickCount,
-                notificationsEnabled, setNotificationsEnabled, volume, setVolume).GridCell(0, 1));
-    }
+        void Navigate(string id)
+        {
+            if (StringComparer.Ordinal.Equals(activeId, id))
+            {
+                return;
+            }
 
-    private static Element Sidebar(string activePage, Action<string> setActivePage, int clickCount)
-    {
-        var logo = Border(
-            TextBlock("A") with { FontSize = 22, Weight = FontWeights.Bold, Foreground = Palette.White, TextAlignment = TextAlignment.Center },
-            background: Palette.Accent,
-            cornerRadius: new CornerRadius(12),
-            padding: new Thickness(10));
+            setPreviousId(activeId);
+            setForwardId(null);
+            setActiveId(id);
+        }
+
+        void NavigateBack()
+        {
+            if (previousId is null)
+            {
+                return;
+            }
+
+            setForwardId(activeId);
+            setActiveId(previousId);
+            setPreviousId(null);
+        }
+
+        void NavigateForward()
+        {
+            if (forwardId is null)
+            {
+                return;
+            }
+
+            setPreviousId(activeId);
+            setActiveId(forwardId);
+            setForwardId(null);
+        }
+
+        var selectedEntry = GalleryCatalog.Pages.FirstOrDefault(entry =>
+            StringComparer.Ordinal.Equals(entry.UniqueId, activeId));
+        var demo = new GalleryDemoState(
+            clickCount,
+            setClickCount,
+            name,
+            setName,
+            isChecked,
+            setIsChecked,
+            sliderValue,
+            setSliderValue,
+            selectedIndex,
+            setSelectedIndex,
+            selectedRadio,
+            setSelectedRadio,
+            selectedDate,
+            setSelectedDate,
+            darkTheme,
+            setDarkTheme,
+            colorSectionIndex,
+            setColorSectionIndex);
 
         return Border(
-            VStack(26,
-                HStack(12,
-                    logo.Width(44).Height(44),
-                    VStack(2,
-                        TextBlock("AVARON") with { FontSize = 12, Weight = FontWeights.Bold, Foreground = Palette.White },
-                        TextBlock("UI REACTOR") with { FontSize = 10, Foreground = Palette.SidebarMuted })),
-                Separator(),
-                Caption("WORKSPACE") with { Foreground = Palette.SidebarMuted },
-                VStack(6,
-                    NavigationButton("Overview", activePage == "Overview", () => setActivePage("Overview")),
-                    NavigationButton("Controls", activePage == "Controls", () => setActivePage("Controls")),
-                    NavigationButton("Layout", activePage == "Layout", () => setActivePage("Layout"))),
-                Caption("COMPONENTS") with { Foreground = Palette.SidebarMuted },
-                VStack(6,
-                    NavigationButton("Buttons", activePage == "Buttons", () => setActivePage("Buttons")),
-                    NavigationButton("Inputs", activePage == "Inputs", () => setActivePage("Inputs"))),
-                Border(
-                    VStack(8,
-                        Caption("LIVE COUNTER") with { Foreground = Palette.SidebarMuted },
-                        TextBlock($"{clickCount} interactions") with { FontSize = 20, Weight = FontWeights.SemiBold, Foreground = Palette.White },
-                        Caption("Changes are reconciled into the existing WPF tree.") with { Foreground = Palette.SidebarMuted, TextWrapping = TextWrapping.Wrap }),
-                    background: Palette.SidebarCard,
-                    cornerRadius: new CornerRadius(12),
-                    padding: new Thickness(16))),
-            background: Palette.Sidebar,
-            padding: new Thickness(22, 26, 22, 22));
+            Grid(
+                [new GridLength(272), new GridLength(1, GridUnitType.Star)],
+                [GridLength.Auto, new GridLength(1, GridUnitType.Star)],
+                TopBar(activeId, search, setSearch, previousId is not null, forwardId is not null,
+                    NavigateBack, NavigateForward, () => Navigate("Settings"), darkTheme, setDarkTheme)
+                    .GridCell(0, 0, columnSpan: 2),
+                Sidebar(activeId, search, Navigate).GridCell(1, 0),
+                ScrollViewer(GalleryPages.Build(selectedEntry, demo, Navigate))
+                    .GridCell(1, 1)
+                    .Margin(new Thickness(0, 0, 0, 0))),
+            background: darkTheme ? GalleryPalette.DarkCanvas : GalleryPalette.Canvas);
     }
 
-    private static ButtonElement NavigationButton(string label, bool isSelected, Action onClick)
-    {
-        var button = Button(label, onClick);
-        return button with
-        {
-            Background = isSelected ? Palette.SidebarSelected : Brushes.Transparent,
-            Foreground = isSelected ? Palette.White : Palette.SidebarText,
-            Padding = new Thickness(12, 9, 12, 9),
-            Modifiers = button.Modifiers with { HorizontalAlignment = HorizontalAlignment.Stretch }
-        };
-    }
-
-    private static Element MainContent(
-        string activePage,
+    private static BorderElement TopBar(
+        string activeId,
         string search,
         Action<string> setSearch,
-        string displayName,
-        Action<string> setDisplayName,
-        int clickCount,
-        Action<int> setClickCount,
-        bool notificationsEnabled,
-        Action<bool> setNotificationsEnabled,
-        double volume,
-        Action<double> setVolume)
+        bool canGoBack,
+        bool canGoForward,
+        Action goBack,
+        Action goForward,
+        Action openSettings,
+        bool darkTheme,
+        Action<bool> setDarkTheme)
     {
-        var normalizedSearch = search.Trim();
-        var showButtons = Matches(normalizedSearch, "button action click" );
-        var showInputs = Matches(normalizedSearch, "input textbox checkbox slider" );
-        var showFeedback = Matches(normalizedSearch, "progress feedback status" );
-        var showLayout = Matches(normalizedSearch, "layout grid border card" );
+        var title = GalleryCatalog.Pages.FirstOrDefault(entry => entry.UniqueId == activeId)?.Title ?? "Settings";
+        var historyButtons = HStack(6,
+            Native.WpfButton(content: "‹", onClick: (_, _) => goBack(), isEnabled: canGoBack,
+                padding: new Thickness(8, 5, 8, 5), toolTip: "Back"),
+            Native.WpfButton(content: "›", onClick: (_, _) => goForward(), isEnabled: canGoForward,
+                padding: new Thickness(8, 5, 8, 5), toolTip: "Forward"));
+        var searchBox = Native.WpfTextBox(
+                text: search,
+                onTextChanged: (textBox, _) => setSearch(textBox.Text),
+                padding: new Thickness(10, 6, 10, 6),
+                toolTip: "Search pages and controls")
+            .Width(280)
+            .Height(36);
 
-        var cards = Grid(
-            [new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star)],
-            [GridLength.Auto, GridLength.Auto],
-            showButtons ? ButtonCard(clickCount, setClickCount).GridCell(0, 0).Margin(9).WithKey("buttons") : null,
-            showInputs ? InputCard(displayName, setDisplayName, notificationsEnabled, setNotificationsEnabled).GridCell(0, 1).Margin(9).WithKey("inputs") : null,
-            showFeedback ? FeedbackCard(volume, setVolume).GridCell(1, 0).Margin(9).WithKey("feedback") : null,
-            showLayout ? LayoutCard().GridCell(1, 1).Margin(9).WithKey("layout") : null);
-
-        var noResults = VStack(8,
-            SubHeading("No matching cards"),
-            TextBlock($"Nothing in the gallery matches \"{search}\".") with { Foreground = Palette.Muted });
-
-        var pageContent = VStack(28,
-            HStack(20,
-                VStack(7,
-                    Heading(activePage),
-                    TextBlock("A small, interactive showcase rendered from C# element records.") with { Foreground = Palette.Muted }),
-                TextBox(search, setSearch) with
-                {
-                    Background = Palette.White,
-                    Padding = new Thickness(12, 9, 12, 9),
-                    Modifiers = new ElementModifiers { Width = 300, VerticalAlignment = VerticalAlignment.Center }
-                }),
-            IntroCard(),
-            showButtons || showInputs || showFeedback || showLayout ? cards : noResults,
-            Caption("WPF controls • immutable elements • keyed reconciliation") with { Foreground = Palette.Muted });
+        var themeButton = Native.WpfButton(
+            content: darkTheme ? "☀" : "◐",
+            onClick: (_, _) => setDarkTheme(!darkTheme),
+            padding: new Thickness(10, 6, 10, 6),
+            toolTip: "Toggle theme");
+        var settingsButton = Native.WpfButton(
+            content: "Settings",
+            onClick: (_, _) => openSettings(),
+            padding: new Thickness(12, 6, 12, 6));
 
         return Border(
-            ScrollViewer(pageContent),
-            background: Palette.Canvas,
-            padding: new Thickness(38, 32, 38, 28));
+            Grid(
+                [GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto],
+                [GridLength.Auto],
+                historyButtons.GridCell(0, 0).VerticalAlignment(VerticalAlignment.Center),
+                Native.WpfTextBlock(text: title, fontSize: 16, fontWeight: FontWeights.SemiBold)
+                    .GridCell(0, 1)
+                    .VerticalAlignment(VerticalAlignment.Center)
+                    .Margin(new Thickness(18, 0, 0, 0)),
+                searchBox.GridCell(0, 2).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0)),
+                themeButton.GridCell(0, 3).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0)),
+                settingsButton.GridCell(0, 4).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0))),
+            background: darkTheme ? GalleryPalette.DarkSurface : Brushes.White,
+            borderBrush: darkTheme ? GalleryPalette.DarkBorder : GalleryPalette.Border,
+            borderThickness: new Thickness(0, 0, 0, 1),
+            padding: new Thickness(20, 10, 24, 10));
     }
 
-    private static BorderElement IntroCard() => Border(
-        Grid(
-            [new GridLength(1, GridUnitType.Star), GridLength.Auto],
-            [GridLength.Auto, GridLength.Auto],
-            VStack(10,
-                TextBlock("Declarative UI, native WPF.") with { FontSize = 22, Weight = FontWeights.SemiBold, Foreground = Palette.Ink },
-                TextBlock("Describe controls with C# records. Reactor keeps the WPF visual tree in sync as component state changes.")
-                    with { Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap }).GridCell(0, 0),
-            Border(
-                TextBlock("NO XAML") with { FontSize = 11, Weight = FontWeights.Bold, Foreground = Palette.Accent },
-                background: Palette.AccentWash,
-                cornerRadius: new CornerRadius(99),
-                padding: new Thickness(12, 8, 12, 8)).GridCell(0, 1).VerticalAlignment(VerticalAlignment.Center),
-            Separator().GridCell(1, 0, columnSpan: 2).Margin(new Thickness(0, 18, 0, 8)),
-            HStack(26,
-                Metric("Runtime", ".NET 11"),
-                Metric("Renderer", "WPF"),
-                Metric("Authoring", "C# only")).GridCell(1, 0, columnSpan: 2)),
-        background: Palette.White,
-        borderBrush: Palette.Border,
-        borderThickness: new Thickness(1),
-        cornerRadius: new CornerRadius(16),
-        padding: new Thickness(24));
-
-    private static Element Metric(string label, string value) => VStack(3,
-        Caption(label) with { Foreground = Palette.Muted },
-        TextBlock(value) with { Weight = FontWeights.SemiBold, Foreground = Palette.Ink });
-
-    private static BorderElement ButtonCard(int clickCount, Action<int> setClickCount) => Card(
-        VStack(18,
-            CardHeading("Buttons", "Actions update state and preserve their native WPF controls."),
-            HStack(10,
-                Button($"Clicked {clickCount} times", () => setClickCount(clickCount + 1)) with
-                {
-                    Background = Palette.Accent,
-                    Foreground = Palette.White,
-                    Padding = new Thickness(14, 9, 14, 9)
-                },
-                Button("Secondary action", () => setClickCount(clickCount + 1)) with
-                {
-                    Background = Palette.AccentWash,
-                    Foreground = Palette.Accent,
-                    Padding = new Thickness(14, 9, 14, 9)
-                }),
-            Button("Disabled") with { IsEnabled = false }));
-
-    private static BorderElement InputCard(
-        string displayName,
-        Action<string> setDisplayName,
-        bool notificationsEnabled,
-        Action<bool> setNotificationsEnabled) => Card(
-        VStack(16,
-            CardHeading("Inputs", "Controlled values flow back through component state."),
-            VStack(7,
-                Caption("DISPLAY NAME") with { Foreground = Palette.Muted },
-                TextBox(displayName, setDisplayName) with { Padding = new Thickness(10, 7, 10, 7) }),
-            CheckBox("Enable notifications", notificationsEnabled, value => setNotificationsEnabled(value == true)),
-            Caption(notificationsEnabled ? "Notifications are enabled." : "Notifications are paused.") with { Foreground = Palette.Muted }));
-
-    private static BorderElement FeedbackCard(double volume, Action<double> setVolume) => Card(
-        VStack(17,
-            CardHeading("Range and progress", "A slider drives the progress indicator."),
-            HStack(12,
-                TextBlock("Volume") with { Weight = FontWeights.SemiBold },
-                TextBlock($"{volume:0}%") with { Foreground = Palette.Accent, Weight = FontWeights.Bold }),
-            Slider(volume, onValueChanged: value => setVolume(Math.Round(value))),
-            ProgressBar(volume),
-            Caption("The same value is used by both controls.") with { Foreground = Palette.Muted }));
-
-    private static BorderElement LayoutCard() => Card(
-        VStack(16,
-            CardHeading("Layout", "Grid, StackPanel and Border are created by the WPF renderer."),
-            HStack(10,
-                ColorSwatch("Surface", Palette.Canvas),
-                ColorSwatch("Accent", Palette.Accent),
-                ColorSwatch("Border", Palette.Border))));
-
-    private static BorderElement ColorSwatch(string name, Brush color) => Border(
-        VStack(10,
-            Border(null, background: color, cornerRadius: new CornerRadius(8)).Height(34),
-            Caption(name) with { Foreground = Palette.Muted }),
-        background: Palette.White,
-        borderBrush: Palette.Border,
-        borderThickness: new Thickness(1),
-        cornerRadius: new CornerRadius(10),
-        padding: new Thickness(10));
-
-    private static Element CardHeading(string title, string description) => VStack(6,
-        SubHeading(title) with { Foreground = Palette.Ink },
-        TextBlock(description) with { Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap });
-
-    private static BorderElement Card(Element child) => Border(
-        child,
-        background: Palette.White,
-        borderBrush: Palette.Border,
-        borderThickness: new Thickness(1),
-        cornerRadius: new CornerRadius(16),
-        padding: new Thickness(20));
-
-    private static bool Matches(string query, string fields) =>
-        query.Length == 0 || fields.Contains(query, StringComparison.OrdinalIgnoreCase);
-}
-
-internal static class Palette
-{
-    public static readonly Brush Canvas = Create(246, 248, 252);
-    public static readonly Brush White = Brushes.White;
-    public static readonly Brush Ink = Create(20, 31, 50);
-    public static readonly Brush Muted = Create(103, 116, 138);
-    public static readonly Brush Border = Create(225, 231, 239);
-    public static readonly Brush Accent = Create(87, 73, 217);
-    public static readonly Brush AccentWash = Create(239, 237, 255);
-    public static readonly Brush Sidebar = Create(25, 31, 48);
-    public static readonly Brush SidebarCard = Create(35, 43, 62);
-    public static readonly Brush SidebarSelected = Create(57, 65, 91);
-    public static readonly Brush SidebarText = Create(206, 214, 228);
-    public static readonly Brush SidebarMuted = Create(137, 150, 173);
-
-    private static SolidColorBrush Create(byte red, byte green, byte blue)
+    private static BorderElement Sidebar(string activeId, string search, Action<string> navigate)
     {
-        var brush = new SolidColorBrush(Color.FromRgb(red, green, blue));
-        brush.Freeze();
-        return brush;
+        var navigation = GalleryCatalog.Filter(search)
+            .Select(entry => NavigationItem(entry, activeId, navigate))
+            .ToArray();
+
+        var tree = Native.WpfTreeView(
+                children: navigation,
+                onSelectedItemChanged: (_, args) =>
+                {
+                    if (args.NewValue is TreeViewItem item && item.Tag is string id)
+                    {
+                        navigate(id);
+                    }
+                },
+                background: Brushes.Transparent,
+                borderBrush: Brushes.Transparent,
+                borderThickness: new Thickness(0),
+                padding: new Thickness(0))
+            .VerticalAlignment(VerticalAlignment.Stretch);
+
+        var brand = Border(
+            HStack(12,
+                Border(
+                    Native.WpfTextBlock(text: "W", fontSize: 18, fontWeight: FontWeights.Bold,
+                        foreground: Brushes.White, textAlignment: TextAlignment.Center),
+                    background: GalleryPalette.Accent,
+                    cornerRadius: new CornerRadius(10),
+                    padding: new Thickness(9)),
+                VStack(2,
+                    Native.WpfTextBlock(text: "WPF GALLERY", fontSize: 12,
+                        fontWeight: FontWeights.Bold, foreground: Brushes.White),
+                    Native.WpfTextBlock(text: "AVARON UI REACTOR", fontSize: 10,
+                        foreground: GalleryPalette.SidebarMuted))),
+            padding: new Thickness(20, 20, 16, 16));
+
+        var footer = Border(
+            VStack(8,
+                Separator(),
+                Native.WpfButton(
+                    content: "Home",
+                    onClick: (_, _) => navigate("Home"),
+                    horizontalContentAlignment: HorizontalAlignment.Left,
+                    foreground: GalleryPalette.SidebarText,
+                    background: Brushes.Transparent,
+                    padding: new Thickness(10, 8, 10, 8))),
+            padding: new Thickness(12, 8, 12, 14));
+
+        return Border(
+            Grid(
+                [new GridLength(1, GridUnitType.Star)],
+                [GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto],
+                brand.GridCell(0, 0),
+                tree.GridCell(1, 0).Margin(new Thickness(8, 0, 6, 0)),
+                footer.GridCell(2, 0)),
+            background: GalleryPalette.Sidebar,
+            borderBrush: GalleryPalette.Sidebar,
+            borderThickness: new Thickness(0),
+            padding: new Thickness(0, 0, 0, 4));
+    }
+
+    private static Element NavigationItem(GalleryEntry entry, string activeId, Action<string> navigate)
+    {
+        var children = entry.Items.Select(child => NavigationItem(child, activeId, navigate)).ToArray();
+        return Native.WpfTreeViewItem(
+            children: children,
+            header: entry.Title,
+            tag: entry.UniqueId,
+            isExpanded: children.Length > 0,
+            isSelected: StringComparer.Ordinal.Equals(entry.UniqueId, activeId),
+            isEnabled: true,
+            foreground: GalleryPalette.SidebarText,
+            fontSize: 13,
+            padding: new Thickness(4, 5, 4, 5));
     }
 }
+
+internal sealed record GalleryDemoState(
+    int ClickCount,
+    Action<int> SetClickCount,
+    string Name,
+    Action<string> SetName,
+    bool IsChecked,
+    Action<bool> SetIsChecked,
+    double SliderValue,
+    Action<double> SetSliderValue,
+    int SelectedIndex,
+    Action<int> SetSelectedIndex,
+    string SelectedRadio,
+    Action<string> SetSelectedRadio,
+    DateTime? SelectedDate,
+    Action<DateTime?> SetSelectedDate,
+    bool DarkTheme,
+    Action<bool> SetDarkTheme,
+    int ColorSectionIndex,
+    Action<int> SetColorSectionIndex);

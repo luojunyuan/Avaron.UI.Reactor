@@ -12,6 +12,7 @@ namespace Avaron.UI.Reactor;
 public sealed class ReactorHost : ContentControl, IDisposable
 {
     private readonly Reconciler _reconciler = new();
+    private readonly Dictionary<object, object?> _providedContextValues = new(ReferenceEqualityComparer.Instance);
     private Component? _component;
     private RenderContext? _context;
     private int _renderQueued;
@@ -31,6 +32,41 @@ public sealed class ReactorHost : ContentControl, IDisposable
     /// <summary>The currently mounted root component, if any.</summary>
     public Component? RootComponent => _component;
 
+    /// <summary>Provides a value to the mounted root component's <see cref="Component.UseContext{T}(Context{T})"/> hook.</summary>
+    public void ProvideContext<T>(Context<T> context, T value)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        Dispatcher.VerifyAccess();
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+        _providedContextValues[context] = value;
+        _context?.SetContextValue(context, value);
+        if (_component is not null)
+        {
+            RequestRender();
+        }
+    }
+
+    /// <summary>Removes a provided value so the context's default is used on the next render.</summary>
+    public bool RemoveContext<T>(Context<T> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        Dispatcher.VerifyAccess();
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        if (!_providedContextValues.Remove(context))
+        {
+            return false;
+        }
+
+        _context?.RemoveContextValue(context);
+        if (_component is not null)
+        {
+            RequestRender();
+        }
+
+        return true;
+    }
+
     /// <summary>Mounts a component. Call this method on the WPF dispatcher thread.</summary>
     public void Mount(Component component)
     {
@@ -41,6 +77,10 @@ public sealed class ReactorHost : ContentControl, IDisposable
         UnmountCurrent();
         _component = component;
         _context = new RenderContext(Dispatch, RequestRender);
+        foreach (var (context, value) in _providedContextValues)
+        {
+            _context.SetContextValue(context, value);
+        }
         component.Attach(_context);
         RenderNow();
     }
@@ -120,9 +160,18 @@ public sealed class ReactorHost : ContentControl, IDisposable
             {
                 _renderAgain = false;
                 _context.BeginRender();
-                var element = _component.Render();
-                _context.EndRender();
-                Content = _reconciler.Reconcile(element);
+                try
+                {
+                    var element = _component.Render();
+                    _context.EndRender();
+                    Content = _reconciler.Reconcile(element);
+                    _context.CommitEffects();
+                }
+                catch
+                {
+                    _context.AbortRender();
+                    throw;
+                }
             }
             while (_renderAgain);
         }

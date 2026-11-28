@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../src/Avaron.UI.Reactor/Core/Component.cs" Link="Core/Component.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Core/Context.cs" Link="Core/Context.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Core/Ref.cs" Link="Core/Ref.cs" />
+  </ItemGroup>
+</Project>
