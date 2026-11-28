@@ -2,6 +2,9 @@ using System.Runtime.CompilerServices;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Markup;
 using System.Windows.Media;
 using LinqExpression = System.Linq.Expressions.Expression;
 
@@ -12,11 +15,16 @@ internal sealed class Reconciler
 {
     private readonly ConditionalWeakTable<FrameworkElement, EventState> _eventStates = new();
     private readonly ConditionalWeakTable<FrameworkElement, Dictionary<PropertyInfo, object?>> _clrPropertyDefaults = new();
+    private readonly ConditionalWeakTable<FrameworkElement, NameScopeState> _nameScopes = new();
     private MountedNode? _root;
 
     public FrameworkElement Reconcile(Element element)
     {
         _root = ReconcileNode(_root, element);
+        if (_root.Element is not WpfNativeInstanceElement)
+        {
+            ApplyElementNameBindings(_root);
+        }
         return _root.Control;
     }
 
@@ -42,10 +50,12 @@ internal sealed class Reconciler
             previous = null;
         }
 
+        bool isNew = previous is null;
         var node = previous ?? new MountedNode(CreateControl(element), element);
         var previousElement = node.Element;
         node.Element = element;
         UpdateElementRef(previousElement, node.Control, element);
+        UpdateFocusTrap(node.Control, previousElement.Modifiers.FocusTrap, element.Modifiers.FocusTrap, isNew);
         var eventState = _eventStates.GetValue(node.Control, static _ => new EventState());
         eventState.Current = element;
         if (element is NativeControlElement nativeElement)
@@ -53,7 +63,14 @@ internal sealed class Reconciler
             AttachNativeEvents(node.Control, nativeElement, eventState);
         }
 
-        ApplyModifiers(node.Control, element.Modifiers);
+        if (element is WpfNativeInstanceElement)
+        {
+            ApplyInstanceModifiers(node.Control, element.Modifiers);
+        }
+        else
+        {
+            ApplyModifiers(node.Control, element.Modifiers);
+        }
         PatchControl(node.Control, element, previousElement);
         ReconcileChildren(node);
         return node;
@@ -75,6 +92,7 @@ internal sealed class Reconciler
             BorderElement => new Border(),
             ScrollViewerElement => new ScrollViewer(),
             NativeControlElement native => CreateNativeControl(native),
+            WpfNativeInstanceElement native => native.Instance,
             _ => throw new NotSupportedException($"Element type '{element.GetType().FullName}' has no WPF renderer.")
         };
 
@@ -187,6 +205,11 @@ internal sealed class Reconciler
 
     private void ReconcileChildren(MountedNode node)
     {
+        if (node.Element is WpfNativeInstanceElement)
+        {
+            return;
+        }
+
         var nextElements = node.Element.Children;
         var oldNodes = node.Children;
         var oldByKey = oldNodes
@@ -239,6 +262,22 @@ internal sealed class Reconciler
                 SynchronizePanel(panel, node);
                 break;
 
+            case HeaderedContentControl headeredContentControl:
+            {
+                var headerOffset = SetHeaderElement(headeredContentControl, node);
+                var content = node.Children.Skip(headerOffset).FirstOrDefault()?.Control;
+                SetIfDifferent(headeredContentControl, headeredContentControl.Content, content,
+                    static (target, value) => target.Content = value);
+                break;
+            }
+
+            case HeaderedItemsControl headeredItemsControl:
+            {
+                var itemOffset = SetHeaderElement(headeredItemsControl, node);
+                SynchronizeItemsControl(headeredItemsControl, node, itemOffset);
+                break;
+            }
+
             case Decorator decorator:
                 SetIfDifferent(decorator, decorator.Child, nextNodes.FirstOrDefault()?.Control, static (target, value) => target.Child = value);
                 break;
@@ -253,11 +292,35 @@ internal sealed class Reconciler
         }
     }
 
-    private static void SynchronizeItemsControl(ItemsControl control, MountedNode node)
+    private static int SetHeaderElement(HeaderedContentControl control, MountedNode node)
+    {
+        if (node.Element is not NativeControlElement { HeaderElement: not null })
+        {
+            return 0;
+        }
+
+        var header = node.Children.FirstOrDefault()?.Control;
+        SetIfDifferent(control, control.Header, header, static (target, value) => target.Header = value);
+        return 1;
+    }
+
+    private static int SetHeaderElement(HeaderedItemsControl control, MountedNode node)
+    {
+        if (node.Element is not NativeControlElement { HeaderElement: not null })
+        {
+            return 0;
+        }
+
+        var header = node.Children.FirstOrDefault()?.Control;
+        SetIfDifferent(control, control.Header, header, static (target, value) => target.Header = value);
+        return 1;
+    }
+
+    private static void SynchronizeItemsControl(ItemsControl control, MountedNode node, int itemOffset = 0)
     {
         if (control.ItemsSource is not null)
         {
-            if (node.Children.Count != 0)
+            if (node.Children.Count != itemOffset)
             {
                 throw new InvalidOperationException(
                     $"'{control.GetType().Name}' cannot receive both ItemsSource and child elements.");
@@ -267,9 +330,10 @@ internal sealed class Reconciler
         }
 
         var items = control.Items;
-        for (var index = 0; index < node.Children.Count; index++)
+        var itemCount = node.Children.Count - itemOffset;
+        for (var index = 0; index < itemCount; index++)
         {
-            var child = node.Children[index].Control;
+            var child = node.Children[index + itemOffset].Control;
             if (index < items.Count && ReferenceEquals(items[index], child))
             {
                 continue;
@@ -284,7 +348,7 @@ internal sealed class Reconciler
             items.Insert(index, child);
         }
 
-        while (items.Count > node.Children.Count)
+        while (items.Count > itemCount)
         {
             items.RemoveAt(items.Count - 1);
         }
@@ -348,6 +412,11 @@ internal sealed class Reconciler
                 .GroupBy(static item => item.Property)
                 .Select(static group => group.Last())
                 .ToDictionary(static item => item.Property, static item => item.Value);
+            var previousProperties = previousElement?.Properties
+                .GroupBy(static item => item.Property)
+                .Select(static group => group.Last())
+                .ToDictionary(static item => item.Property, static item => item.Value)
+                ?? new Dictionary<DependencyProperty, object?>();
 
             if (previousElement is not null)
             {
@@ -380,14 +449,13 @@ internal sealed class Reconciler
                     continue;
                 }
 
-                if (ReferenceEquals(property.Value, DependencyProperty.UnsetValue))
+                if (previousProperties.TryGetValue(property.Key, out var previousValue) &&
+                    Equals(previousValue, property.Value))
                 {
-                    control.ClearValue(property.Key);
+                    continue;
                 }
-                else if (!Equals(control.GetValue(property.Key), property.Value))
-                {
-                    control.SetValue(property.Key, property.Value);
-                }
+
+                SetNativeDependencyProperty(control, property.Key, property.Value);
             }
 
             var clrDefaults = _clrPropertyDefaults.GetValue(control, static _ => new Dictionary<PropertyInfo, object?>());
@@ -403,10 +471,259 @@ internal sealed class Reconciler
                     property.Key.SetValue(control, property.Value);
                 }
             }
+
+            if (control is Grid grid && (element.GridRows is not null || element.GridColumns is not null))
+            {
+                UpdateGridTracks(grid, element.GridColumns ?? grid.ColumnDefinitions.Select(static item => item.Width).ToArray(),
+                    element.GridRows ?? grid.RowDefinitions.Select(static item => item.Height).ToArray());
+            }
+
+            PatchResources(control, element.Resources, previousElement?.Resources);
+
+            if (control is TextBlock textBlock && element.Inlines is not null)
+            {
+                textBlock.Inlines.Clear();
+                foreach (var inline in element.Inlines)
+                {
+                    textBlock.Inlines.Add(CreateInline(inline));
+                }
+            }
         }
         finally
         {
             state.IsPatching = false;
+        }
+    }
+
+    private static void SetNativeDependencyProperty(
+        FrameworkElement control,
+        DependencyProperty property,
+        object? value)
+    {
+        if (ReferenceEquals(value, DependencyProperty.UnsetValue))
+        {
+            control.ClearValue(property);
+            return;
+        }
+
+        switch (value)
+        {
+            case WpfBindingValue binding:
+                BindingOperations.SetBinding(control, property, binding.CreateBinding());
+                break;
+
+            case WpfResourceValue { IsDynamic: true } resource:
+                control.SetResourceReference(property, resource.Key);
+                break;
+
+            case WpfResourceValue resource:
+            {
+                var resourceValue = Application.Current?.TryFindResource(resource.Key);
+                if (resourceValue is null)
+                {
+                    control.ClearValue(property);
+                }
+                else
+                {
+                    control.SetValue(property, resourceValue);
+                }
+                break;
+            }
+
+            default:
+                if (!Equals(control.GetValue(property), value))
+                {
+                    control.SetValue(property, value);
+                }
+                break;
+        }
+    }
+
+    private static void PatchResources(
+        FrameworkElement control,
+        IReadOnlyDictionary<object, object?>? nextResources,
+        IReadOnlyDictionary<object, object?>? previousResources)
+    {
+        if (previousResources is not null)
+        {
+            foreach (var key in previousResources.Keys)
+            {
+                if (nextResources is null || !nextResources.ContainsKey(key))
+                {
+                    control.Resources.Remove(key);
+                }
+            }
+        }
+
+        if (nextResources is null)
+        {
+            return;
+        }
+
+        foreach (var (key, value) in nextResources)
+        {
+            if (value is not null)
+            {
+                control.Resources[key] = value;
+            }
+        }
+    }
+
+    private static Inline CreateInline(WpfInlineSpec specification)
+    {
+        Inline inline = specification.InlineType == typeof(Run)
+            ? new Run(specification.Text ?? string.Empty)
+            : specification.InlineType == typeof(LineBreak)
+                ? new LineBreak()
+                : specification.InlineType == typeof(Bold)
+                    ? new Bold()
+                    : specification.InlineType == typeof(Italic)
+                        ? new Italic()
+                        : specification.InlineType == typeof(Underline)
+                            ? new Underline()
+                            : specification.InlineType == typeof(Hyperlink)
+                                ? new Hyperlink()
+                                : new Span();
+
+        foreach (var property in specification.Properties ?? [])
+        {
+            var dependencyProperty = WpfNativeControlBuilder.GetDependencyProperty(specification.InlineType, property.Name);
+            if (dependencyProperty is null)
+            {
+                continue;
+            }
+
+            switch (property.Value)
+            {
+                case WpfBindingValue binding:
+                    BindingOperations.SetBinding(inline, dependencyProperty, binding.CreateBinding());
+                    break;
+
+                case WpfResourceValue { IsDynamic: true } resource when inline is FrameworkContentElement contentElement:
+                    contentElement.SetResourceReference(dependencyProperty, resource.Key);
+                    break;
+
+                case WpfResourceValue resource:
+                    if (Application.Current?.TryFindResource(resource.Key) is { } resourceValue)
+                    {
+                        inline.SetValue(dependencyProperty, resourceValue);
+                    }
+                    break;
+
+                default:
+                    inline.SetValue(dependencyProperty, property.Value);
+                    break;
+            }
+        }
+
+        foreach (var handler in specification.Events ?? [])
+        {
+            var eventInfo = specification.InlineType.GetEvent(handler.Name, BindingFlags.Public | BindingFlags.Instance);
+            if (eventInfo?.EventHandlerType is null || eventInfo.AddMethod is null)
+            {
+                continue;
+            }
+
+            eventInfo.AddEventHandler(inline, CreateInlineEventDelegate(inline, eventInfo, handler.Callback));
+        }
+
+        if (inline is Span span)
+        {
+            foreach (var child in specification.Children ?? [])
+            {
+                span.Inlines.Add(CreateInline(child));
+            }
+        }
+
+        return inline;
+    }
+
+    private static Delegate CreateInlineEventDelegate(
+        Inline inline,
+        EventInfo eventInfo,
+        Action<object, EventArgs> callback)
+    {
+        var handlerType = eventInfo.EventHandlerType ??
+            throw new InvalidOperationException($"WPF inline event '{eventInfo.Name}' has no handler type.");
+        var invoke = handlerType.GetMethod("Invoke") ??
+            throw new InvalidOperationException($"WPF inline event '{eventInfo.Name}' has no delegate signature.");
+        var parameters = invoke.GetParameters();
+        if (parameters.Length != 2 || !typeof(EventArgs).IsAssignableFrom(parameters[1].ParameterType))
+        {
+            throw new NotSupportedException(
+                $"WPF inline event '{eventInfo.Name}' must use a two-argument event handler.");
+        }
+
+        var sender = LinqExpression.Parameter(parameters[0].ParameterType, "sender");
+        var args = LinqExpression.Parameter(parameters[1].ParameterType, "args");
+        var dispatch = LinqExpression.Invoke(
+            LinqExpression.Constant(callback),
+            LinqExpression.Convert(LinqExpression.Constant(inline), typeof(object)),
+            LinqExpression.Convert(args, typeof(EventArgs)));
+        return LinqExpression.Lambda(handlerType, dispatch, sender, args).Compile();
+    }
+
+    private void ApplyElementNameBindings(MountedNode root)
+    {
+        var nameScopeState = _nameScopes.GetValue(root.Control, static control =>
+        {
+            var scope = NameScope.GetNameScope(control) as NameScope;
+            if (scope is null)
+            {
+                scope = new NameScope();
+                NameScope.SetNameScope(control, scope);
+            }
+
+            return new NameScopeState(scope);
+        });
+
+        foreach (var oldName in nameScopeState.RegisteredNames)
+        {
+            nameScopeState.Scope.UnregisterName(oldName);
+        }
+
+        nameScopeState.RegisteredNames.Clear();
+        var nodes = Enumerate(root).ToArray();
+        foreach (var node in nodes)
+        {
+            var name = node.Control.Name;
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                continue;
+            }
+
+            if (nameScopeState.RegisteredNames.Add(name))
+            {
+                nameScopeState.Scope.RegisterName(name, node.Control);
+            }
+        }
+
+        foreach (var node in nodes)
+        {
+            if (node.Element is not NativeControlElement element)
+            {
+                continue;
+            }
+
+            foreach (var assignment in element.Properties)
+            {
+                if (assignment.Value is WpfBindingValue { ElementName: { Length: > 0 } } binding)
+                {
+                    BindingOperations.SetBinding(node.Control, assignment.Property, binding.CreateBinding());
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<MountedNode> Enumerate(MountedNode root)
+    {
+        yield return root;
+        foreach (var child in root.Children)
+        {
+            foreach (var descendant in Enumerate(child))
+            {
+                yield return descendant;
+            }
         }
     }
 
@@ -496,23 +813,75 @@ internal sealed class Reconciler
         control.Visibility = modifiers.Visibility ?? Visibility.Visible;
     }
 
+    private static void ApplyInstanceModifiers(FrameworkElement control, ElementModifiers modifiers)
+    {
+        if (modifiers.Margin is { } margin)
+        {
+            control.Margin = margin;
+        }
+        if (modifiers.Width is { } width)
+        {
+            control.Width = width;
+        }
+        if (modifiers.Height is { } height)
+        {
+            control.Height = height;
+        }
+        if (modifiers.MinWidth is { } minWidth)
+        {
+            control.MinWidth = minWidth;
+        }
+        if (modifiers.MinHeight is { } minHeight)
+        {
+            control.MinHeight = minHeight;
+        }
+        if (modifiers.MaxWidth is { } maxWidth)
+        {
+            control.MaxWidth = maxWidth;
+        }
+        if (modifiers.MaxHeight is { } maxHeight)
+        {
+            control.MaxHeight = maxHeight;
+        }
+        if (modifiers.HorizontalAlignment is { } horizontalAlignment)
+        {
+            control.HorizontalAlignment = horizontalAlignment;
+        }
+        if (modifiers.VerticalAlignment is { } verticalAlignment)
+        {
+            control.VerticalAlignment = verticalAlignment;
+        }
+        if (modifiers.Visibility is { } visibility)
+        {
+            control.Visibility = visibility;
+        }
+    }
+
     private static void UpdateGridTracks(Grid grid, GridElement element)
     {
-        if (grid.ColumnDefinitions.Count != element.Columns.Count ||
-            grid.ColumnDefinitions.Where((definition, index) => definition.Width != element.Columns[index]).Any())
+        UpdateGridTracks(grid, element.Columns, element.Rows);
+    }
+
+    private static void UpdateGridTracks(
+        Grid grid,
+        IReadOnlyList<GridLength> columns,
+        IReadOnlyList<GridLength> rows)
+    {
+        if (grid.ColumnDefinitions.Count != columns.Count ||
+            grid.ColumnDefinitions.Where((definition, index) => definition.Width != columns[index]).Any())
         {
             grid.ColumnDefinitions.Clear();
-            foreach (var width in element.Columns)
+            foreach (var width in columns)
             {
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
             }
         }
 
-        if (grid.RowDefinitions.Count != element.Rows.Count ||
-            grid.RowDefinitions.Where((definition, index) => definition.Height != element.Rows[index]).Any())
+        if (grid.RowDefinitions.Count != rows.Count ||
+            grid.RowDefinitions.Where((definition, index) => definition.Height != rows[index]).Any())
         {
             grid.RowDefinitions.Clear();
-            foreach (var height in element.Rows)
+            foreach (var height in rows)
             {
                 grid.RowDefinitions.Add(new RowDefinition { Height = height });
             }
@@ -565,6 +934,7 @@ internal sealed class Reconciler
 
     private void Release(MountedNode node)
     {
+        node.Element.Modifiers.FocusTrap?.ClearContainer(node.Control);
         if (node.Element.FrameworkElementRef is { } elementRef && ReferenceEquals(elementRef.Current, node.Control))
         {
             elementRef.Current = null;
@@ -604,6 +974,17 @@ internal sealed class Reconciler
         }
     }
 
+    private static void UpdateFocusTrap(
+        FrameworkElement control,
+        Hooks.FocusTrapHandle? previous,
+        Hooks.FocusTrapHandle? next,
+        bool isNew)
+    {
+        if (!isNew && ReferenceEquals(previous, next)) return;
+        previous?.ClearContainer(control);
+        next?.SetContainer(control);
+    }
+
     private static void SetIfDifferent<TControl, TValue>(
         TControl control,
         TValue current,
@@ -629,5 +1010,11 @@ internal sealed class Reconciler
         public Element? Current { get; set; }
         public bool IsPatching { get; set; }
         public HashSet<EventInfo> NativeEventsAttached { get; } = [];
+    }
+
+    private sealed class NameScopeState(NameScope scope)
+    {
+        public NameScope Scope { get; } = scope;
+        public HashSet<string> RegisteredNames { get; } = new(StringComparer.Ordinal);
     }
 }

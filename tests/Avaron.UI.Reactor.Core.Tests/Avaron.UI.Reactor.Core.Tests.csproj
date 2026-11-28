@@ -12,6 +12,35 @@
     <Compile Include="../../src/Avaron.UI.Reactor/Core/AsyncValue.cs" Link="Core/AsyncValue.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Core/MutationValue.cs" Link="Core/MutationValue.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Core/Context.cs" Link="Core/Context.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Core/IHookDispatcher.cs" Link="Core/IHookDispatcher.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Core/InfiniteResource.cs" Link="Core/InfiniteResource.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Core/PendingScope.cs" Link="Core/PendingScope.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Core/QueryCache.cs" Link="Core/QueryCache.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Core/ResourceOptions.cs" Link="Core/ResourceOptions.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Core/UseInfiniteResource.cs" Link="Core/UseInfiniteResource.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Core/Ref.cs" Link="Core/Ref.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Layout/YogaValue.cs" Link="Layout/YogaValue.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Layout/YogaStyle.cs" Link="Layout/YogaStyle.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Layout/YogaNode.cs" Link="Layout/YogaNode.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Layout/YogaEnums.cs" Link="Layout/YogaEnums.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Layout/YogaConfig.cs" Link="Layout/YogaConfig.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Layout/YogaAlgorithm.cs" Link="Layout/YogaAlgorithm.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Layout/LayoutResults.cs" Link="Layout/LayoutResults.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Layout/FlexDirectionHelper.cs" Link="Layout/FlexDirectionHelper.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Layout/AlgorithmUtils.cs" Link="Layout/AlgorithmUtils.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Layout/FlexEnums.cs" Link="Layout/FlexEnums.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Data/IDataSource.cs" Link="Data/IDataSource.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Data/SortDescriptor.cs" Link="Data/SortDescriptor.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Data/RowKey.cs" Link="Data/RowKey.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Data/DataRequest.cs" Link="Data/DataRequest.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Data/DataPage.cs" Link="Data/DataPage.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Data/DataPageCache.cs" Link="Data/DataPageCache.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Data/FilterDescriptor.cs" Link="Data/FilterDescriptor.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Data/GridAttributes.cs" Link="Data/GridAttributes.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Data/Providers/ListDataSource.cs" Link="Data/Providers/ListDataSource.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Data/Providers/ObservableListDataSource.cs" Link="Data/Providers/ObservableListDataSource.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Data/DataSourceResourceExtensions.cs" Link="Data/DataSourceResourceExtensions.cs" />
+    <Compile Include="../../upstream/Microsoft.UI.Reactor/tests/Reactor.Tests/YogaGenerated/*.cs"
+             Link="UpstreamYoga/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

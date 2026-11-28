@@ -63,6 +63,15 @@ public abstract partial class Component
         }, WithDependencies(elementRef, message, liveSetting, dependencies));
     }
 
+    /// <summary>Creates a stable focus trap handle for a modal or flyout subtree.</summary>
+    protected Hooks.FocusTrapHandle UseFocusTrap(bool isActive)
+    {
+        var handleRef = UseRef<Hooks.FocusTrapHandle?>(null);
+        handleRef.Current ??= new Hooks.FocusTrapHandle();
+        handleRef.Current.IsActive = isActive;
+        return handleRef.Current;
+    }
+
     private static object?[] WithDependencies(
         object first,
         object? second,

@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
+using Avaron.UI.Reactor.Hooks;
 
 namespace Avaron.UI.Reactor;
 
@@ -57,6 +59,7 @@ public sealed record ElementModifiers
     public HorizontalAlignment? HorizontalAlignment { get; init; }
     public VerticalAlignment? VerticalAlignment { get; init; }
     public Visibility? Visibility { get; init; }
+    public FocusTrapHandle? FocusTrap { get; init; }
 }
 
 public sealed record TextBlockElement(
@@ -166,8 +169,41 @@ public sealed record NativeControlElement(
     IReadOnlyList<WpfEventHandler> Events,
     IReadOnlyList<Element> Items) : Element
 {
-    public override IReadOnlyList<Element> Children => Items;
+    /// <summary>Optional Grid row definitions, supplied for markup-style Grid elements.</summary>
+    public IReadOnlyList<GridLength>? GridRows { get; init; }
+
+    /// <summary>Optional Grid column definitions, supplied for markup-style Grid elements.</summary>
+    public IReadOnlyList<GridLength>? GridColumns { get; init; }
+
+    /// <summary>Optional Reactor element used as the header of a WPF headered control.</summary>
+    public Element? HeaderElement { get; init; }
+
+    /// <summary>Resources local to this native element, such as source-page styles and templates.</summary>
+    public IReadOnlyDictionary<object, object?>? Resources { get; init; }
+
+    /// <summary>Inline content for native WPF TextBlock elements.</summary>
+    public IReadOnlyList<WpfInlineSpec>? Inlines { get; init; }
+
+    public override IReadOnlyList<Element> Children => HeaderElement is null ? Items : [HeaderElement, .. Items];
 }
+
+/// <summary>
+/// Hosts an already-created WPF visual as an opaque Reactor node. The reconciler
+/// preserves the visual's own children, namescope, bindings, templates, and event
+/// connections. This is useful when adapting existing WPF controls or pages.
+/// </summary>
+public sealed record WpfNativeInstanceElement(FrameworkElement Instance) : Element;
+
+/// <summary>Immutable description of a WPF inline document fragment.</summary>
+public sealed record WpfInlineSpec(
+    Type InlineType,
+    string? Text = null,
+    IReadOnlyList<WpfNamedProperty>? Properties = null,
+    IReadOnlyList<WpfInlineSpec>? Children = null,
+    IReadOnlyList<WpfInlineEventHandler>? Events = null);
+
+/// <summary>Event callback attached to a WPF inline such as Hyperlink.</summary>
+public sealed record WpfInlineEventHandler(string Name, Action<object, EventArgs> Callback);
 
 /// <summary>Declares a native WPF control factory for source generation.</summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]

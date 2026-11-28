@@ -7,6 +7,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);WPF0001;CS8612;CS8618;CS8600;CS8601;CS8602;CS8603;CS8604;MVVMTK0034</NoWarn>
     <RootNamespace>Avaron.UI.Reactor.Gallery</RootNamespace>
     <StartupObject>Avaron.UI.Reactor.Gallery.Program</StartupObject>
   </PropertyGroup>
@@ -22,9 +23,34 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Resource Include="Assets/**/*" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
+    <PackageReference Include="Microsoft.Xaml.Behaviors.Wpf" Version="1.1.135" />
+    <Compile Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/ViewModels/**/*.cs"
+             Link="Upstream/ViewModels/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Models/*.cs"
+             Link="Upstream/Models/%(Filename)%(Extension)" />
+    <Compile Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Helpers/*.cs"
+             Link="Upstream/Helpers/%(Filename)%(Extension)" />
+    <Compile Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Views/**/*.xaml.cs"
+             Link="Views/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Controls/*.xaml.cs"
+             Link="Controls/%(Filename)%(Extension)" />
+    <Compile Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Navigation/NavigatedEventArgs.cs"
+             Link="Upstream/Navigation/NavigatedEventArgs.cs" />
+    <Page Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Views/**/*.xaml"
+          Link="Views/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Page Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Controls/*.xaml"
+          Link="Controls/%(Filename)%(Extension)" />
+    <Page Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Resources/*.xaml"
+          Link="Resources/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Models/ControlsInfoData.json"
-                      LogicalName="Avaron.UI.Reactor.Gallery.Models.ControlsInfoData.json" />
+                      LogicalName="WPFGallery.Models.ControlsInfoData.json" />
+    <EmbeddedResource Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Models/IconsData.json"
+                      LogicalName="WPFGallery.Models.IconsData.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets/**/*" />
     <EmbeddedResource Include="Models/IconsData.json"
                       LogicalName="Avaron.UI.Reactor.Gallery.Models.IconsData.json" />
   </ItemGroup>

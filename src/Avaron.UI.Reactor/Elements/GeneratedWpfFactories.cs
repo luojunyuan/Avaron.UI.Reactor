@@ -2,6 +2,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Avaron.UI.Reactor.Layout;
 
 namespace Avaron.UI.Reactor;
 
@@ -107,4 +108,6 @@ namespace Avaron.UI.Reactor;
     IncludeProperties = new[] { "Stretch", "StretchDirection" })]
 [GenerateWpfControlFactory(typeof(Path), "WpfPath",
     IncludeProperties = new[] { "Data", "Fill", "Stretch", "Stroke", "StrokeThickness" })]
+[GenerateWpfControlFactory(typeof(FlexPanel), "WpfFlexPanel",
+    IncludeProperties = new[] { "Direction", "JustifyContent", "AlignItems", "AlignContent", "Wrap", "LayoutDirection", "ColumnGap", "RowGap", "FlexPadding" })]
 public static partial class GeneratedWpfFactories { }

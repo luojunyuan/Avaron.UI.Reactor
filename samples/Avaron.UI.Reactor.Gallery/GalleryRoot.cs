@@ -1,7 +1,10 @@
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Automation;
+using System.Windows.Media.Imaging;
 using Avaron.UI.Reactor;
 using static Avaron.UI.Reactor.Factories;
 using Native = Avaron.UI.Reactor.GeneratedWpfFactories;
@@ -10,260 +13,425 @@ namespace Avaron.UI.Reactor.Gallery;
 
 internal sealed class GalleryRoot : Component
 {
+    private readonly GalleryPageViewModelStore _viewModels = new();
+    private readonly GalleryWindow _window;
+
+    public GalleryRoot(GalleryWindow window) => _window = window;
+
     public override Element Render()
     {
         var (activeId, setActiveId) = UseState("Home");
-        var (search, setSearch) = UseState(string.Empty);
-        var (previousId, setPreviousId) = UseState<string?>(null);
-        var (forwardId, setForwardId) = UseState<string?>(null);
-        var (clickCount, setClickCount) = UseState(0);
-        var (name, setName) = UseState("Ada Lovelace");
-        var (isChecked, setIsChecked) = UseState(true);
-        var (sliderValue, setSliderValue) = UseState(36d);
-        var (selectedIndex, setSelectedIndex) = UseState(0);
-        var (selectedRadio, setSelectedRadio) = UseState("WPF");
-        var (selectedDate, setSelectedDate) = UseState<DateTime?>(DateTime.Today);
-        var (darkTheme, setDarkTheme) = UseState(false);
-        var (colorSectionIndex, setColorSectionIndex) = UseState(0);
-        var (searchFocusGeneration, setSearchFocusGeneration) = UseState(0);
-        var searchRef = UseElementRef();
+        var (backStack, setBackStack) = UseState<IReadOnlyList<string>>(Array.Empty<string>());
+        var (forwardStack, setForwardStack) = UseState<IReadOnlyList<string>>(Array.Empty<string>());
+        var (expandedIds, setExpandedIds) = UseState<IReadOnlySet<string>>(new HashSet<string>(StringComparer.Ordinal));
+        var (isMaximized, setIsMaximized) = UseState(_window.WindowState == WindowState.Maximized);
+        var (showCaptionButtons, setShowCaptionButtons) = UseState(GalleryWindow.ShouldShowCustomCaptionButtons);
         var pageTitleRef = UseElementRef();
-        GalleryPalette.SetDarkTheme(darkTheme);
 
-        UseFocus(searchRef, searchFocusGeneration > 0, searchFocusGeneration);
-        var pageTitle = GalleryCatalog.Pages.FirstOrDefault(entry => entry.UniqueId == activeId)?.Title ?? "Settings";
+        UseEffect(() =>
+        {
+            void UpdateWindowState()
+            {
+                setIsMaximized(_window.WindowState == WindowState.Maximized);
+                setShowCaptionButtons(GalleryWindow.ShouldShowCustomCaptionButtons);
+            }
+
+            EventHandler onWindowStateChanged = (_, _) => UpdateWindowState();
+            PropertyChangedEventHandler onSystemParametersChanged = (_, args) =>
+            {
+                if (args.PropertyName == nameof(SystemParameters.HighContrast))
+                {
+                    UpdateWindowState();
+                }
+            };
+
+            _window.StateChanged += onWindowStateChanged;
+            _window.Activated += onWindowStateChanged;
+            _window.Deactivated += onWindowStateChanged;
+            SystemParameters.StaticPropertyChanged += onSystemParametersChanged;
+            return () =>
+            {
+                _window.StateChanged -= onWindowStateChanged;
+                _window.Activated -= onWindowStateChanged;
+                _window.Deactivated -= onWindowStateChanged;
+                SystemParameters.StaticPropertyChanged -= onSystemParametersChanged;
+            };
+        }, _window);
+
+        var selectedEntry = GalleryCatalog.Pages.FirstOrDefault(entry =>
+            StringComparer.Ordinal.Equals(entry.UniqueId, activeId));
+        var pageTitle = selectedEntry?.Title ?? "Settings";
         UseAnnounce(pageTitleRef, pageTitle, AutomationLiveSetting.Polite, activeId);
 
-        void Navigate(string id)
+        void Navigate(string id, bool adjustFocus = true)
         {
             if (StringComparer.Ordinal.Equals(activeId, id))
             {
                 return;
             }
 
-            setPreviousId(activeId);
-            setForwardId(null);
+            _viewModels.RequestPageFocus(adjustFocus);
+            setBackStack([.. backStack, activeId]);
+            setForwardStack(Array.Empty<string>());
             setActiveId(id);
+            setExpandedIds(ExpandAncestors(id, expandedIds));
         }
 
         void NavigateBack()
         {
-            if (previousId is null)
+            if (backStack.Count == 0)
             {
                 return;
             }
 
-            setForwardId(activeId);
-            setActiveId(previousId);
-            setPreviousId(null);
+            var id = backStack[^1];
+            _viewModels.RequestPageFocus(shouldFocus: true);
+            setBackStack(backStack.Take(backStack.Count - 1).ToArray());
+            setForwardStack([.. forwardStack, activeId]);
+            setActiveId(id);
+            setExpandedIds(ExpandAncestors(id, expandedIds));
         }
 
         void NavigateForward()
         {
-            if (forwardId is null)
+            if (forwardStack.Count == 0)
             {
                 return;
             }
 
-            setPreviousId(activeId);
-            setActiveId(forwardId);
-            setForwardId(null);
+            var id = forwardStack[^1];
+            _viewModels.RequestPageFocus(shouldFocus: true);
+            setForwardStack(forwardStack.Take(forwardStack.Count - 1).ToArray());
+            setBackStack([.. backStack, activeId]);
+            setActiveId(id);
+            setExpandedIds(ExpandAncestors(id, expandedIds));
         }
 
-        var selectedEntry = GalleryCatalog.Pages.FirstOrDefault(entry =>
-            StringComparer.Ordinal.Equals(entry.UniqueId, activeId));
-        var demo = new GalleryDemoState(
-            clickCount,
-            setClickCount,
-            name,
-            setName,
-            isChecked,
-            setIsChecked,
-            sliderValue,
-            setSliderValue,
-            selectedIndex,
-            setSelectedIndex,
-            selectedRadio,
-            setSelectedRadio,
-            selectedDate,
-            setSelectedDate,
-            darkTheme,
-            setDarkTheme,
-            colorSectionIndex,
-            setColorSectionIndex);
+        void NavigateToPage(Type pageType, bool adjustFocus)
+        {
+            var entry = GalleryCatalog.Pages.FirstOrDefault(candidate =>
+                StringComparer.Ordinal.Equals(candidate.PageName, pageType.Name));
+            if (entry is not null)
+            {
+                Navigate(entry.UniqueId, adjustFocus);
+            }
+        }
 
-        return Border(
+        void SetExpanded(string id, bool expanded)
+        {
+            var next = new HashSet<string>(expandedIds, StringComparer.Ordinal);
+            if (expanded)
+            {
+                next.Add(id);
+            }
+            else
+            {
+                next.Remove(id);
+            }
+
+            setExpandedIds(next);
+        }
+
+        _viewModels.SetNavigation(
+            NavigateToPage,
+            NavigateBack,
+            NavigateForward,
+            () => backStack.Count > 0,
+            () => forwardStack.Count > 0);
+        var pageName = selectedEntry?.PageName ?? "SettingsPage";
+        _viewModels.SetActivePage(pageName);
+        var pageContent = GalleryPages.Build(selectedEntry, _viewModels);
+
+        return Grid(
+            [GridLength.Auto],
+            [new GridLength(44), new GridLength(1, GridUnitType.Star)],
+            TitleBar(backStack.Count > 0, isMaximized, showCaptionButtons, NavigateBack, pageTitleRef)
+                .GridCell(0, 0),
             Grid(
-                [new GridLength(272), new GridLength(1, GridUnitType.Star)],
-                [GridLength.Auto, new GridLength(1, GridUnitType.Star)],
-                TopBar(activeId, search, setSearch, previousId is not null, forwardId is not null,
-                    NavigateBack, NavigateForward, () => Navigate("Settings"), darkTheme, setDarkTheme,
-                    searchRef, pageTitleRef, () => setSearchFocusGeneration(searchFocusGeneration + 1))
-                    .GridCell(0, 0, columnSpan: 2),
-                Sidebar(activeId, search, Navigate).GridCell(1, 0),
-                ScrollViewer(GalleryPages.Build(selectedEntry, demo, Navigate))
-                    .GridCell(1, 1)
-                    .Margin(new Thickness(0, 0, 0, 0))),
-            background: darkTheme ? GalleryPalette.DarkCanvas : GalleryPalette.Canvas);
-    }
-
-    private static BorderElement TopBar(
-        string activeId,
-        string search,
-        Action<string> setSearch,
-        bool canGoBack,
-        bool canGoForward,
-        Action goBack,
-        Action goForward,
-        Action openSettings,
-        bool darkTheme,
-        Action<bool> setDarkTheme,
-        Ref<FrameworkElement?> searchRef,
-        Ref<FrameworkElement?> pageTitleRef,
-        Action requestSearchFocus)
-    {
-        var title = GalleryCatalog.Pages.FirstOrDefault(entry => entry.UniqueId == activeId)?.Title ?? "Settings";
-        var historyButtons = HStack(6,
-            Native.WpfButton(content: "‹", onClick: (_, _) => goBack(), isEnabled: canGoBack,
-                padding: new Thickness(8, 5, 8, 5), toolTip: "Back"),
-            Native.WpfButton(content: "›", onClick: (_, _) => goForward(), isEnabled: canGoForward,
-                padding: new Thickness(8, 5, 8, 5), toolTip: "Forward"));
-        var searchBox = Native.WpfTextBox(
-                text: search,
-                onTextChanged: (textBox, _) => setSearch(textBox.Text),
-                padding: new Thickness(10, 6, 10, 6),
-                toolTip: "Search pages and controls",
-                elementRef: searchRef)
-            .Width(280)
-            .Height(36);
-        var searchFocusButton = Native.WpfButton(
-            content: "Find",
-            onClick: (_, _) => requestSearchFocus(),
-            padding: new Thickness(10, 6, 10, 6),
-            toolTip: "Focus the search box");
-
-        var themeButton = Native.WpfButton(
-            content: darkTheme ? "☀" : "◐",
-            onClick: (_, _) => setDarkTheme(!darkTheme),
-            padding: new Thickness(10, 6, 10, 6),
-            toolTip: "Toggle theme");
-        var settingsButton = Native.WpfButton(
-            content: "Settings",
-            onClick: (_, _) => openSettings(),
-            padding: new Thickness(12, 6, 12, 6));
-
-        return Border(
-            Grid(
-                [GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto, GridLength.Auto],
-                [GridLength.Auto],
-                historyButtons.GridCell(0, 0).VerticalAlignment(VerticalAlignment.Center),
-                Native.WpfTextBlock(text: title, fontSize: 16, fontWeight: FontWeights.SemiBold, elementRef: pageTitleRef)
+                [new GridLength(260), new GridLength(1, GridUnitType.Star)],
+                [new GridLength(1, GridUnitType.Star)],
+                Sidebar(activeId, id => Navigate(id), expandedIds, SetExpanded)
+                    .GridCell(0, 0),
+                WpfNativeControlBuilder.Create<Border>(
+                    properties:
+                    [
+                        WpfNativeControlBuilder.Set("Background", new WpfResourceValue("LayerFillColorDefaultBrush", IsDynamic: true)),
+                        WpfNativeControlBuilder.Set("BorderBrush", new WpfResourceValue("CardStrokeColorDefaultBrush", IsDynamic: true)),
+                        WpfNativeControlBuilder.Set("BorderThickness", new Thickness(1)),
+                        WpfNativeControlBuilder.Set("CornerRadius", new CornerRadius(8, 0, 0, 0)),
+                        WpfNativeControlBuilder.Set("Padding", new Thickness(24, 16, 24, 0))
+                    ],
+                    children: [pageContent])
                     .GridCell(0, 1)
-                    .VerticalAlignment(VerticalAlignment.Center)
-                    .Margin(new Thickness(18, 0, 0, 0)),
-                searchBox.GridCell(0, 2).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0)),
-                searchFocusButton.GridCell(0, 3).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0)),
-                themeButton.GridCell(0, 4).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0)),
-                settingsButton.GridCell(0, 5).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0))),
-            background: darkTheme ? GalleryPalette.DarkSurface : Brushes.White,
-            borderBrush: darkTheme ? GalleryPalette.DarkBorder : GalleryPalette.Border,
-            borderThickness: new Thickness(0, 0, 0, 1),
-            padding: new Thickness(20, 10, 24, 10));
+                    .Margin(new Thickness(4, 0, 0, 0)))
+                .GridCell(1, 0));
     }
 
-    private static BorderElement Sidebar(string activeId, string search, Action<string> navigate)
+    private static Element TitleBar(
+        bool canNavigateBack,
+        bool isMaximized,
+        bool showCaptionButtons,
+        Action goBack,
+        Ref<FrameworkElement?> pageTitleRef)
     {
-        var navigation = GalleryCatalog.Filter(search)
-            .Select(entry => NavigationItem(entry, activeId, navigate))
+        return Grid(
+            [GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto],
+            [new GridLength(44)],
+            WpfNativeControlBuilder.Create<Button>(
+                    properties:
+                    [
+                        WpfNativeControlBuilder.Set("Content", "\uE72B"),
+                        WpfNativeControlBuilder.Set("IsEnabled", canNavigateBack),
+                        WpfNativeControlBuilder.Set("FontFamily", new FontFamily("Segoe Fluent Icons")),
+                        WpfNativeControlBuilder.Set("FontSize", 12d),
+                        WpfNativeControlBuilder.Set("MinWidth", 36d),
+                        WpfNativeControlBuilder.Set("Padding", new Thickness(0)),
+                        WpfNativeControlBuilder.Set("Style", GalleryPalette.ResourceStyle("BorderlessButtonStyle")),
+                        WpfNativeControlBuilder.Set("AutomationProperties.Name", "Back"),
+                        WpfNativeControlBuilder.Set("ToolTip", "Back"),
+                        WpfNativeControlBuilder.Set("WindowChrome.IsHitTestVisibleInChrome", true)
+                    ],
+                    events: [WpfNativeControlBuilder.On<Button, RoutedEventArgs>("Click", (_, _) => goBack())])
+                .Width(36)
+                .Height(36)
+                .GridCell(0, 0)
+                .Margin(new Thickness(8, 0, 8, 0))
+                .VerticalAlignment(VerticalAlignment.Center),
+            HStack(0,
+                    Native.WpfImage(source: LoadImage("Assets/AppIcons/WPFGallery_48px.png"), stretch: Stretch.Uniform)
+                        .Width(20)
+                        .VerticalAlignment(VerticalAlignment.Center),
+                    WpfNativeControlBuilder.Create<TextBlock>(properties:
+                    [
+                        WpfNativeControlBuilder.Set("Text", "WPF Gallery"),
+                        WpfNativeControlBuilder.Set("Style", GalleryPalette.ResourceStyle("CaptionTextBlockStyle")),
+                        WpfNativeControlBuilder.Set("AutomationProperties.HeadingLevel", AutomationHeadingLevel.Level1),
+                        WpfNativeControlBuilder.Set("Margin", new Thickness(16, 0, 0, 0)),
+                        WpfNativeControlBuilder.Set("VerticalAlignment", VerticalAlignment.Center)
+                    ]).WithElementRef(pageTitleRef))
+                .GridCell(0, 1)
+                .Margin(new Thickness(4, 0, 0, 0)),
+            ChromeButton("\uE921", () => SetWindowState(WindowState.Minimized), 10)
+                .GridCell(0, 2)
+                .IsVisible(showCaptionButtons),
+            ChromeButton(isMaximized ? "\uE923" : "\uE922", () => ToggleMaximize(), 10)
+                .GridCell(0, 3)
+                .IsVisible(showCaptionButtons),
+            ChromeButton("\uE711", () => Application.Current?.MainWindow?.Close(), 16)
+                .GridCell(0, 4)
+                .IsVisible(showCaptionButtons));
+    }
+
+    private static Element ChromeButton(string glyph, Action onClick, double fontSize) =>
+        WpfNativeControlBuilder.Create<Button>(
+                properties:
+                [
+                    WpfNativeControlBuilder.Set("Content", glyph),
+                    WpfNativeControlBuilder.Set("Style", GalleryPalette.ResourceStyle(
+                        glyph == "\uE711" ? "TitleBarDefaultCloseButtonStyle" : "TitleBarDefaultButtonStyle")),
+                    WpfNativeControlBuilder.Set("AutomationProperties.Name", glyph switch
+                    {
+                        "\uE921" => "Minimize",
+                        "\uE922" or "\uE923" => "Maximize",
+                        _ => "Close"
+                    }),
+                    WpfNativeControlBuilder.Set("FontFamily", new FontFamily("Segoe Fluent Icons")),
+                    WpfNativeControlBuilder.Set("FontSize", fontSize),
+                    WpfNativeControlBuilder.Set("Padding", new Thickness(0)),
+                    WpfNativeControlBuilder.Set("ToolTip", glyph switch
+                    {
+                        "\uE921" => "Minimize",
+                        "\uE922" or "\uE923" => "Maximize",
+                        _ => "Close"
+                    }),
+                    WpfNativeControlBuilder.Set("WindowChrome.IsHitTestVisibleInChrome", true)
+                ],
+                events: [WpfNativeControlBuilder.On<Button, RoutedEventArgs>("Click", (_, _) => onClick())])
+            .Width(48)
+            .Height(32)
+            .VerticalAlignment(VerticalAlignment.Center);
+
+    private static void SetWindowState(WindowState state)
+    {
+        if (Application.Current?.MainWindow is { } window)
+        {
+            window.WindowState = state;
+        }
+    }
+
+    private static void ToggleMaximize()
+    {
+        if (Application.Current?.MainWindow is not { } window)
+        {
+            return;
+        }
+
+        window.WindowState = window.WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private static Element Sidebar(
+        string activeId,
+        Action<string> navigate,
+        IReadOnlySet<string> expandedIds,
+        Action<string, bool> setExpanded)
+    {
+        var items = GalleryCatalog.Entries
+            .Select(entry => NavigationItem(entry, activeId, navigate, expandedIds, setExpanded))
             .ToArray();
 
-        var tree = Native.WpfTreeView(
-                children: navigation,
-                onSelectedItemChanged: (_, args) =>
+        var tree = WpfNativeControlBuilder.Create<TreeView>(
+                properties:
+                [
+                    WpfNativeControlBuilder.Set("Background", Brushes.Transparent),
+                    WpfNativeControlBuilder.Set("BorderBrush", Brushes.Transparent),
+                    WpfNativeControlBuilder.Set("BorderThickness", new Thickness(0)),
+                    WpfNativeControlBuilder.Set("Padding", new Thickness(0)),
+                    WpfNativeControlBuilder.Set("AutomationProperties.Name", "Navigation Pane")
+                ],
+                children: items,
+                events: [WpfNativeControlBuilder.On<TreeView, RoutedPropertyChangedEventArgs<object>>(
+                "SelectedItemChanged", (_, args) =>
                 {
                     if (args.NewValue is TreeViewItem item && item.Tag is string id)
                     {
                         navigate(id);
                     }
-                },
-                background: Brushes.Transparent,
-                borderBrush: Brushes.Transparent,
-                borderThickness: new Thickness(0),
-                padding: new Thickness(0))
-            .VerticalAlignment(VerticalAlignment.Stretch);
+                })])
+            .VerticalAlignment(VerticalAlignment.Stretch)
+            .Margin(new Thickness(8, 8, 0, 0));
 
-        var brand = Border(
-            HStack(12,
-                Border(
-                    Native.WpfTextBlock(text: "W", fontSize: 18, fontWeight: FontWeights.Bold,
-                        foreground: Brushes.White, textAlignment: TextAlignment.Center),
-                    background: GalleryPalette.Accent,
-                    cornerRadius: new CornerRadius(10),
-                    padding: new Thickness(9)),
-                VStack(2,
-                    Native.WpfTextBlock(text: "WPF GALLERY", fontSize: 12,
-                        fontWeight: FontWeights.Bold, foreground: Brushes.White),
-                    Native.WpfTextBlock(text: "AVARON UI REACTOR", fontSize: 10,
-                        foreground: GalleryPalette.SidebarMuted))),
-            padding: new Thickness(20, 20, 16, 16));
+        var settingsContent = HStack(8,
+                Native.WpfTextBlock(text: "\uE713", fontFamily: new FontFamily("Segoe Fluent Icons"))
+                    .VerticalAlignment(VerticalAlignment.Center),
+                Native.WpfTextBlock(text: "Settings")
+                    .VerticalAlignment(VerticalAlignment.Center))
+            .Margin(new Thickness(11, 0, 0, 0));
+        var settingsButton = WpfNativeControlBuilder.Create<Button>(
+                properties:
+                [
+                    WpfNativeControlBuilder.Set("Padding", new Thickness(0)),
+                    WpfNativeControlBuilder.Set("HorizontalContentAlignment", HorizontalAlignment.Left),
+                    WpfNativeControlBuilder.Set("VerticalContentAlignment", VerticalAlignment.Center),
+                    WpfNativeControlBuilder.Set("Style", GalleryPalette.ResourceStyle("BorderlessButtonStyle")),
+                    WpfNativeControlBuilder.Set("AutomationProperties.Name", "Settings"),
+                    WpfNativeControlBuilder.Set("ToolTip", "Settings")
+                ],
+                children: [settingsContent],
+                events: [WpfNativeControlBuilder.On<Button, RoutedEventArgs>("Click", (button, _) =>
+                {
+                    navigate("Settings");
+                    UIElementAutomationPeer.CreatePeerForElement(button)?.RaiseNotificationEvent(
+                        AutomationNotificationKind.Other,
+                        AutomationNotificationProcessing.ImportantMostRecent,
+                        "Settings Page Opened",
+                        "ButtonClickedActivity");
+                })])
+            .Width(250)
+            .Height(36)
+            .Margin(new Thickness(0, 4, 0, 0));
 
-        var footer = Border(
-            VStack(8,
-                Separator(),
-                Native.WpfButton(
-                    content: "Home",
-                    onClick: (_, _) => navigate("Home"),
-                    horizontalContentAlignment: HorizontalAlignment.Left,
-                    foreground: GalleryPalette.SidebarText,
-                    background: Brushes.Transparent,
-                    padding: new Thickness(10, 8, 10, 8))),
-            padding: new Thickness(12, 8, 12, 14));
-
-        return Border(
-            Grid(
-                [new GridLength(1, GridUnitType.Star)],
+        return Grid(
+                [GridLength.Auto],
                 [GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto],
-                brand.GridCell(0, 0),
-                tree.GridCell(1, 0).Margin(new Thickness(8, 0, 6, 0)),
-                footer.GridCell(2, 0)),
-            background: GalleryPalette.Sidebar,
-            borderBrush: GalleryPalette.Sidebar,
-            borderThickness: new Thickness(0),
-            padding: new Thickness(0, 0, 0, 4));
+                Border(null).GridCell(0, 0),
+                tree.GridCell(1, 0),
+                VStack(0,
+                        Separator(),
+                        settingsButton)
+                    .GridCell(2, 0)
+                    .Margin(new Thickness(8, 10, 0, 10)))
+            .Width(260);
     }
 
-    private static Element NavigationItem(GalleryEntry entry, string activeId, Action<string> navigate)
+    private static Element NavigationItem(
+        GalleryEntry entry,
+        string activeId,
+        Action<string> navigate,
+        IReadOnlySet<string> expandedIds,
+        Action<string, bool> setExpanded)
     {
-        var children = entry.Items.Select(child => NavigationItem(child, activeId, navigate)).ToArray();
-        return Native.WpfTreeViewItem(
+        var children = entry.Items
+            .Select(child => NavigationItem(child, activeId, navigate, expandedIds, setExpanded))
+            .ToArray();
+        var isAncestor = entry.Items.Any(item => Contains(item, activeId));
+        var isExpanded = expandedIds.Contains(entry.UniqueId) || isAncestor;
+        var header = Grid(
+            [GridLength.Auto, new GridLength(16), new GridLength(1, GridUnitType.Star)],
+            [GridLength.Auto],
+            WpfNativeControlBuilder.Create<TextBlock>(properties:
+                [
+                    WpfNativeControlBuilder.Set("Text", entry.IconGlyph),
+                    WpfNativeControlBuilder.Set("FontFamily", new FontFamily("Segoe Fluent Icons")),
+                    WpfNativeControlBuilder.Set("FontSize", 16d),
+                    WpfNativeControlBuilder.Set("TextWrapping", TextWrapping.NoWrap),
+                    WpfNativeControlBuilder.Set("AutomationProperties.Name", entry.Title + " Page")
+                ])
+                .IsVisible(!string.IsNullOrWhiteSpace(entry.IconGlyph))
+                .VerticalAlignment(VerticalAlignment.Center)
+                .GridCell(0, 0),
+            Native.WpfTextBlock(text: entry.Title, textWrapping: TextWrapping.NoWrap)
+                .VerticalAlignment(VerticalAlignment.Center)
+                .GridCell(0, 2))
+            .MinHeight(30);
+
+        return WpfNativeControlBuilder.Create<TreeViewItem>(
+            properties:
+            [
+                WpfNativeControlBuilder.Set("Tag", entry.UniqueId),
+                WpfNativeControlBuilder.Set("IsExpanded", isExpanded),
+                WpfNativeControlBuilder.Set("IsSelected", StringComparer.Ordinal.Equals(entry.UniqueId, activeId))
+            ],
             children: children,
-            header: entry.Title,
-            tag: entry.UniqueId,
-            isExpanded: children.Length > 0,
-            isSelected: StringComparer.Ordinal.Equals(entry.UniqueId, activeId),
-            isEnabled: true,
-            foreground: GalleryPalette.SidebarText,
-            fontSize: 13,
-            padding: new Thickness(4, 5, 4, 5));
+            header: header,
+            events:
+            [
+                WpfNativeControlBuilder.On<TreeViewItem, RoutedEventArgs>("Expanded", (_, _) => setExpanded(entry.UniqueId, true)),
+                WpfNativeControlBuilder.On<TreeViewItem, RoutedEventArgs>("Collapsed", (_, _) => setExpanded(entry.UniqueId, false))
+            ]);
+    }
+
+    private static IReadOnlySet<string> ExpandAncestors(string id, IReadOnlySet<string> previous)
+    {
+        var expanded = new HashSet<string>(previous, StringComparer.Ordinal);
+        foreach (var entry in GalleryCatalog.Entries)
+        {
+            if (AddAncestors(entry, id, expanded))
+            {
+                break;
+            }
+        }
+
+        return expanded;
+    }
+
+    private static bool AddAncestors(GalleryEntry parent, string id, ISet<string> expanded)
+    {
+        foreach (var child in parent.Items)
+        {
+            if (StringComparer.Ordinal.Equals(child.UniqueId, id) || AddAncestors(child, id, expanded))
+            {
+                expanded.Add(parent.UniqueId);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool Contains(GalleryEntry entry, string id) =>
+        entry.Items.Any(item => StringComparer.Ordinal.Equals(item.UniqueId, id) || Contains(item, id));
+
+    private static BitmapImage LoadImage(string path)
+    {
+        var uri = new Uri($"pack://application:,,,/{GalleryCatalog.ResolveImagePath(path)}", UriKind.Absolute);
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.UriSource = uri;
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.EndInit();
+        image.Freeze();
+        return image;
     }
 }
-
-internal sealed record GalleryDemoState(
-    int ClickCount,
-    Action<int> SetClickCount,
-    string Name,
-    Action<string> SetName,
-    bool IsChecked,
-    Action<bool> SetIsChecked,
-    double SliderValue,
-    Action<double> SetSliderValue,
-    int SelectedIndex,
-    Action<int> SetSelectedIndex,
-    string SelectedRadio,
-    Action<string> SetSelectedRadio,
-    DateTime? SelectedDate,
-    Action<DateTime?> SetSelectedDate,
-    bool DarkTheme,
-    Action<bool> SetDarkTheme,
-    int ColorSectionIndex,
-    Action<int> SetColorSectionIndex);

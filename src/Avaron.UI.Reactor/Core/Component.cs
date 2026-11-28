@@ -51,14 +51,46 @@ public abstract partial class Component
     /// </summary>
     protected AsyncValue<T> UseResource<T>(
         Func<CancellationToken, Task<T>> fetcher,
-        params object?[] dependencies) => Hooks.UseResource(fetcher, dependencies);
+        params object?[] dependencies) => Hooks.UseResource(fetcher, dependencies, ResourceOptions.Default);
+
+    /// <summary>Reads an asynchronous resource with explicit cache and retry behavior.</summary>
+    protected AsyncValue<T> UseResource<T>(
+        Func<CancellationToken, Task<T>> fetcher,
+        ResourceOptions options,
+        params object?[] dependencies) => Hooks.UseResource(fetcher, dependencies, options);
 
     /// <summary>Convenience overload for requests that do not need cancellation.</summary>
     protected AsyncValue<T> UseResource<T>(Func<Task<T>> fetcher, params object?[] dependencies)
     {
         ArgumentNullException.ThrowIfNull(fetcher);
-        return Hooks.UseResource(_ => fetcher(), dependencies);
+        return Hooks.UseResource(_ => fetcher(), dependencies, ResourceOptions.Default);
     }
+
+    /// <summary>Convenience overload for a resource fetcher that does not need cancellation.</summary>
+    protected AsyncValue<T> UseResource<T>(
+        Func<Task<T>> fetcher,
+        ResourceOptions options,
+        params object?[] dependencies)
+    {
+        ArgumentNullException.ThrowIfNull(fetcher);
+        return Hooks.UseResource(_ => fetcher(), dependencies, options);
+    }
+
+    /// <summary>Creates a pull-based resource that fetches pages as a view requests them.</summary>
+    protected InfiniteResource<TItem> UseInfiniteResource<TItem, TCursor>(
+        Func<TCursor?, CancellationToken, Task<Page<TItem, TCursor>>> fetchPage,
+        object[] dependencies,
+        InfiniteResourceOptions? options = null,
+        IHookDispatcher? dispatcher = null) =>
+        Hooks.UseInfiniteResource(fetchPage, dependencies, options, dispatcher);
+
+    /// <summary>Connects an <see cref="Data.IDataSource{TItem}"/> to the infinite paging hook.</summary>
+    protected InfiniteResource<TItem> UseDataSource<TItem>(
+        Data.IDataSource<TItem> source,
+        Data.DataRequest request,
+        InfiniteResourceOptions? options = null,
+        IHookDispatcher? dispatcher = null) =>
+        Data.DataSourceResourceExtensions.UseDataSource(Hooks, source, request, options, dispatcher);
 
     /// <summary>Creates an imperative async mutation. Invoke the returned delegate from an event handler.</summary>
     protected (MutationValue<TResult> Value, Func<TInput, Task<TResult>> Mutate) UseMutation<TInput, TResult>(
@@ -234,22 +266,20 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
         return _contextValues.TryGetValue(context, out var value) ? (T)value! : context.DefaultValue;
     }
 
-    public AsyncValue<T> UseResource<T>(Func<CancellationToken, Task<T>> fetcher, object?[] dependencies)
+    public AsyncValue<T> UseResource<T>(
+        Func<CancellationToken, Task<T>> fetcher,
+        object?[] dependencies,
+        ResourceOptions options)
     {
         ArgumentNullException.ThrowIfNull(fetcher);
         ArgumentNullException.ThrowIfNull(dependencies);
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
 
+        var cache = UseContext(AppContexts.QueryCache);
+        var pendingScope = UseContext(AppContexts.PendingScope);
         var slot = GetSlot<ResourceSlot<T>>(() => new ResourceSlot<T>());
-        slot.Fetcher = fetcher;
-        if (!slot.IsInitialized || !DependenciesEqual(slot.Dependencies, dependencies))
-        {
-            slot.Dependencies = dependencies.ToArray();
-            slot.Generation++;
-            slot.IsInitialized = true;
-            slot.IsPending = true;
-            slot.Value = AsyncValue<T>.Loading.Instance;
-        }
-
+        slot.Configure(fetcher, dependencies, options, cache, pendingScope, requestRender);
         return slot.Value;
     }
 
@@ -375,9 +405,14 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
         throw new InvalidOperationException($"The hook type at position {slotIndex} changed between renders.");
     }
 
-    private static bool DependenciesEqual(IReadOnlyList<object?>? previous, IReadOnlyList<object?> next)
+    internal static bool DepsEqual(IReadOnlyList<object?>? previous, IReadOnlyList<object?>? next)
     {
-        if (previous is null || previous.Count != next.Count)
+        if (previous is null || next is null)
+        {
+            return previous is null && next is null;
+        }
+
+        if (previous.Count != next.Count)
         {
             return false;
         }
@@ -392,6 +427,9 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
 
         return true;
     }
+
+    private static bool DependenciesEqual(IReadOnlyList<object?>? previous, IReadOnlyList<object?> next) =>
+        DepsEqual(previous, next);
 
     private interface IHookSlot { }
 
@@ -432,73 +470,250 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
 
     private sealed class ResourceSlot<T> : IHookSlot, IResourceSlot
     {
+        private readonly string _hookId = Guid.NewGuid().ToString("N");
+        private readonly Action<string> _onCacheEntryChanged;
+        private QueryCache? _cache;
+        private Hooks.PendingScope? _pendingScope;
+        private IHookDispatcher? _dispatcher;
+        private Action? _requestRender;
         private CancellationTokenSource? _cancellation;
+        private Timer? _retryTimer;
+        private Func<CancellationToken, Task<T>>? _fetcher;
+        private ResourceOptions _options = ResourceOptions.Default;
+        private object?[]? _dependencies;
+        private string _cacheKey = string.Empty;
+        private bool _checkDependencies = true;
+        private bool _isInitialized;
         private bool _isDisposed;
+        private bool _isSubscribed;
+        private bool _requestPending;
+        private bool _inFlight;
+        private long _generation;
+        private AsyncValue<T> _value = AsyncValue<T>.Loading.Instance;
 
-        public Func<CancellationToken, Task<T>>? Fetcher { get; set; }
-        public object?[]? Dependencies { get; set; }
-        public AsyncValue<T> Value { get; set; } = AsyncValue<T>.Loading.Instance;
-        public long Generation { get; set; }
-        public bool IsInitialized { get; set; }
-        public bool IsPending { get; set; }
+        public ResourceSlot() => _onCacheEntryChanged = OnCacheEntryChanged;
+
+        public AsyncValue<T> Value => _value;
+
+        public void Configure(
+            Func<CancellationToken, Task<T>> fetcher,
+            object?[] dependencies,
+            ResourceOptions options,
+            QueryCache cache,
+            Hooks.PendingScope? pendingScope,
+            Action requestRender)
+        {
+            _fetcher = fetcher;
+            _options = options;
+            _requestRender = requestRender;
+            _dispatcher ??= TryCaptureCurrentDispatcher();
+
+            bool cacheChanged = !ReferenceEquals(_cache, cache);
+            if (cacheChanged)
+            {
+                UnsubscribeCurrent();
+                if (_cache is not null) _cache.EntryChanged -= _onCacheEntryChanged;
+                _cache = cache;
+                _cache.EntryChanged += _onCacheEntryChanged;
+            }
+
+            SetPendingScope(pendingScope);
+
+            bool checkDependencies = options.CacheKey is null;
+            var nextDependencies = dependencies.ToArray();
+            var nextKey = options.CacheKey ?? $"{_hookId}/{DependenciesHash(nextDependencies)}";
+            bool dependenciesChanged = _isInitialized &&
+                (_checkDependencies != checkDependencies ||
+                 !StringComparer.Ordinal.Equals(_cacheKey, nextKey) ||
+                 (checkDependencies && !RenderContext.DepsEqual(_dependencies, nextDependencies)));
+
+            if (!_isInitialized || cacheChanged || dependenciesChanged)
+            {
+                TransitionToKey(nextKey, nextDependencies, checkDependencies);
+                EnterKey();
+                return;
+            }
+
+            ReconcileWithCache();
+        }
 
         public void Commit(Action<Action> dispatch, Action requestRender)
         {
-            if (!IsPending || _isDisposed)
+            if (_isDisposed || !_requestPending || _inFlight || _fetcher is null || _cache is null)
             {
                 return;
             }
 
-            IsPending = false;
-            CancelCurrent();
-            var cancellation = new CancellationTokenSource();
-            _cancellation = cancellation;
-            var generation = Generation;
-
-            Task<T> task;
-            try
-            {
-                task = Fetcher!(cancellation.Token) ??
-                    throw new InvalidOperationException("A resource fetcher returned a null task.");
-            }
-            catch (Exception exception)
-            {
-                Complete(dispatch, requestRender, generation, cancellation, new AsyncValue<T>.Error(exception));
-                return;
-            }
-
-            if (task.IsCompletedSuccessfully)
-            {
-                Complete(dispatch, requestRender, generation, cancellation, new AsyncValue<T>.Data(task.Result));
-                return;
-            }
-
-            _ = CompleteAsync(task, dispatch, requestRender, generation, cancellation);
+            _requestPending = false;
+            _inFlight = true;
+            _cancellation = new CancellationTokenSource();
+            StartAttempt(0, inlineSyncResult: true, _generation, _cancellation, dispatch, requestRender);
         }
 
         public void Dispose()
         {
-            if (_isDisposed)
+            if (_isDisposed) return;
+            _isDisposed = true;
+            _generation++;
+            CancelCurrent();
+            UnsubscribeCurrent();
+            if (_cache is not null) _cache.EntryChanged -= _onCacheEntryChanged;
+            _pendingScope?.Unregister(this);
+            _pendingScope = null;
+        }
+
+        private void TransitionToKey(string key, object?[] dependencies, bool checkDependencies)
+        {
+            CancelCurrent();
+            if (_cache is null)
+            {
+                throw new InvalidOperationException("UseResource requires an ambient QueryCache.");
+            }
+
+            if (_isSubscribed && !StringComparer.Ordinal.Equals(_cacheKey, key))
+            {
+                UnsubscribeCurrent();
+            }
+
+            _cacheKey = key;
+            _dependencies = dependencies;
+            _checkDependencies = checkDependencies;
+            _isInitialized = true;
+            if (!_isSubscribed)
+            {
+                _cache.Subscribe(key);
+                _isSubscribed = true;
+            }
+
+            SetValue(AsyncValue<T>.Loading.Instance);
+        }
+
+        private void EnterKey()
+        {
+            if (_cache is null) return;
+            if (_cache.TryGetResource<T>(_cacheKey, CacheDependencies, out var entry))
+            {
+                if (_cache.UtcNow() - entry.FetchedAt <= _options.EffectiveStaleTime)
+                {
+                    _requestPending = false;
+                    SetValue(new AsyncValue<T>.Data(entry.Value));
+                    return;
+                }
+
+                _requestPending = true;
+                SetValue(new AsyncValue<T>.Reloading(entry.Value));
+                return;
+            }
+
+            _requestPending = _options.RefetchOnMount;
+            SetValue(AsyncValue<T>.Loading.Instance);
+        }
+
+        private void ReconcileWithCache()
+        {
+            if (_cache is null) return;
+            if (_value is AsyncValue<T>.Data &&
+                !_cache.TryGetResource<T>(_cacheKey, CacheDependencies, out _))
+            {
+                // Keep the current value visible while an invalidated entry is fetched again.
+                _requestPending = true;
+            }
+            else if (_value is AsyncValue<T>.Loading && !_inFlight && !_requestPending && _options.RefetchOnMount)
+            {
+                _requestPending = true;
+                NotifyPending();
+            }
+        }
+
+        private void SetPendingScope(Hooks.PendingScope? pendingScope)
+        {
+            if (ReferenceEquals(_pendingScope, pendingScope)) return;
+            _pendingScope?.Unregister(this);
+            _pendingScope = pendingScope;
+            _pendingScope?.Register(this, IsBlockingLoad);
+        }
+
+        private bool IsBlockingLoad => _value is AsyncValue<T>.Loading && (_requestPending || _inFlight);
+
+        private void SetValue(AsyncValue<T> value)
+        {
+            _value = value;
+            NotifyPending();
+        }
+
+        private void NotifyPending() => _pendingScope?.SetLoading(this, IsBlockingLoad);
+
+        private void OnCacheEntryChanged(string key)
+        {
+            if (_isDisposed || !StringComparer.Ordinal.Equals(key, _cacheKey) ||
+                _value is not AsyncValue<T>.Data || _cache is null ||
+                _cache.TryGetResource<T>(key, CacheDependencies, out _))
             {
                 return;
             }
 
-            _isDisposed = true;
-            Generation++;
-            CancelCurrent();
+            _requestRender?.Invoke();
+        }
+
+        private object?[]? CacheDependencies => _checkDependencies ? _dependencies : null;
+
+        private void StartAttempt(
+            int attempt,
+            bool inlineSyncResult,
+            long generation,
+            CancellationTokenSource cancellation,
+            Action<Action> dispatch,
+            Action requestRender)
+        {
+            if (!IsCurrent(generation, cancellation) || _fetcher is null) return;
+
+            Task<T> task;
+            try
+            {
+                task = _fetcher(cancellation.Token) ??
+                    throw new InvalidOperationException("A resource fetcher returned a null task.");
+            }
+            catch (Exception exception)
+            {
+                HandleFailure(attempt, exception, generation, cancellation, dispatch, requestRender);
+                return;
+            }
+
+            if (inlineSyncResult && task.IsCompletedSuccessfully)
+            {
+                CompleteSuccess(task.Result, generation, cancellation, dispatch, requestRender);
+                return;
+            }
+
+            if (task.IsCanceled)
+            {
+                if (!cancellation.IsCancellationRequested)
+                    HandleFailure(attempt, new OperationCanceledException("The resource fetch was canceled."),
+                        generation, cancellation, dispatch, requestRender);
+                return;
+            }
+
+            if (task.IsFaulted)
+            {
+                HandleFailure(attempt, task.Exception!.GetBaseException(), generation, cancellation, dispatch, requestRender);
+                return;
+            }
+
+            _ = CompleteAsync(task, attempt, generation, cancellation, dispatch, requestRender);
         }
 
         private async Task CompleteAsync(
             Task<T> task,
-            Action<Action> dispatch,
-            Action requestRender,
+            int attempt,
             long generation,
-            CancellationTokenSource cancellation)
+            CancellationTokenSource cancellation,
+            Action<Action> dispatch,
+            Action requestRender)
         {
-            AsyncValue<T> result;
+            T value;
             try
             {
-                result = new AsyncValue<T>.Data(await task.ConfigureAwait(false));
+                value = await task.ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
@@ -506,52 +721,135 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
             }
             catch (Exception exception)
             {
-                result = new AsyncValue<T>.Error(exception is AggregateException aggregate
-                    ? aggregate.GetBaseException()
-                    : exception);
-            }
-
-            Complete(dispatch, requestRender, generation, cancellation, result);
-        }
-
-        private void Complete(
-            Action<Action> dispatch,
-            Action requestRender,
-            long generation,
-            CancellationTokenSource cancellation,
-            AsyncValue<T> result)
-        {
-            dispatch(() =>
-            {
-                if (_isDisposed || generation != Generation || !ReferenceEquals(_cancellation, cancellation))
-                {
-                    return;
-                }
-
-                _cancellation = null;
-                cancellation.Dispose();
-                Value = result;
-                requestRender();
-            });
-        }
-
-        private void CancelCurrent()
-        {
-            var cancellation = _cancellation;
-            _cancellation = null;
-            if (cancellation is null)
-            {
+                HandleFailure(attempt, NormalizeException(exception), generation, cancellation, dispatch, requestRender);
                 return;
             }
 
+            CompleteSuccess(value, generation, cancellation, dispatch, requestRender);
+        }
+
+        private void CompleteSuccess(
+            T value,
+            long generation,
+            CancellationTokenSource cancellation,
+            Action<Action> dispatch,
+            Action requestRender)
+        {
+            Post(() =>
+            {
+                if (!IsCurrent(generation, cancellation)) return;
+                _cache!.SetResource(_cacheKey, value, _options.EffectiveStaleTime,
+                    _options.EffectiveCacheTime, CacheDependencies);
+                FinishRequest(cancellation);
+                SetValue(new AsyncValue<T>.Data(value));
+                requestRender();
+            }, dispatch);
+        }
+
+        private void HandleFailure(
+            int attempt,
+            Exception exception,
+            long generation,
+            CancellationTokenSource cancellation,
+            Action<Action> dispatch,
+            Action requestRender)
+        {
+            if (!IsCurrent(generation, cancellation)) return;
+            if (attempt < _options.RetryCount)
+            {
+                var delayMs = Math.Min(30_000, 100 * Math.Pow(2, Math.Min(attempt, 16)));
+                _retryTimer?.Dispose();
+                _retryTimer = new Timer(_ =>
+                {
+                    _retryTimer?.Dispose();
+                    _retryTimer = null;
+                    Post(() => StartAttempt(attempt + 1, inlineSyncResult: false,
+                        generation, cancellation, dispatch, requestRender), dispatch);
+                }, null, TimeSpan.FromMilliseconds(delayMs), Timeout.InfiniteTimeSpan);
+                return;
+            }
+
+            var error = NormalizeException(exception);
+            Post(() =>
+            {
+                if (!IsCurrent(generation, cancellation)) return;
+                FinishRequest(cancellation);
+                SetValue(new AsyncValue<T>.Error(error));
+                requestRender();
+            }, dispatch);
+        }
+
+        private void FinishRequest(CancellationTokenSource cancellation)
+        {
+            _inFlight = false;
+            _requestPending = false;
+            _retryTimer?.Dispose();
+            _retryTimer = null;
+            if (ReferenceEquals(_cancellation, cancellation)) _cancellation = null;
+            cancellation.Dispose();
+        }
+
+        private bool IsCurrent(long generation, CancellationTokenSource cancellation) =>
+            !_isDisposed && generation == _generation &&
+            ReferenceEquals(_cancellation, cancellation) && !cancellation.IsCancellationRequested;
+
+        private void CancelCurrent()
+        {
+            _generation++;
+            _requestPending = false;
+            _inFlight = false;
+            _retryTimer?.Dispose();
+            _retryTimer = null;
+            var cancellation = _cancellation;
+            _cancellation = null;
+            if (cancellation is null) return;
+            try { cancellation.Cancel(); }
+            finally { cancellation.Dispose(); }
+        }
+
+        private void UnsubscribeCurrent()
+        {
+            if (!_isSubscribed || _cache is null) return;
+            try { _cache.Unsubscribe(_cacheKey); }
+            catch (InvalidOperationException) { /* defensive against an externally disposed cache */ }
+            _isSubscribed = false;
+        }
+
+        private void Post(Action action, Action<Action> dispatch)
+        {
+            if (_dispatcher is { } dispatcher) dispatcher.Post(() => dispatch(action));
+            else dispatch(action);
+        }
+
+        private static Exception NormalizeException(Exception exception) =>
+            exception is AggregateException aggregate ? aggregate.GetBaseException() : exception;
+
+        private static int DependenciesHash(IReadOnlyList<object?> dependencies)
+        {
+            unchecked
+            {
+                int hash = 17;
+                foreach (var dependency in dependencies)
+                    hash = hash * 31 + (dependency?.GetHashCode() ?? 0);
+                return hash;
+            }
+        }
+
+        private static IHookDispatcher? TryCaptureCurrentDispatcher()
+        {
+#if WINDOWS
             try
             {
-                cancellation.Cancel();
+                var dispatcher = System.Windows.Threading.Dispatcher.FromThread(Thread.CurrentThread);
+                return dispatcher is null ? null : new WpfDispatcherHookDispatcher(dispatcher);
             }
-            finally
+            catch (global::System.Runtime.InteropServices.COMException)
             {
-                cancellation.Dispose();
+                return null;
             }
+#else
+            return null;
+#endif
         }
     }
 

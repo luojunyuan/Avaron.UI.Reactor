@@ -22,7 +22,7 @@ internal sealed class GalleryEntry
 
 internal static class GalleryCatalog
 {
-    private const string ResourceName = "Avaron.UI.Reactor.Gallery.Models.ControlsInfoData.json";
+    private const string ResourceName = "WPFGallery.Models.ControlsInfoData.json";
 
     public static IReadOnlyList<GalleryEntry> Entries { get; } = Load();
 
@@ -42,9 +42,6 @@ internal static class GalleryCatalog
     public static GalleryEntry FindByUniqueId(string uniqueId) =>
         Pages.FirstOrDefault(entry => StringComparer.Ordinal.Equals(entry.UniqueId, uniqueId)) ??
         Pages.First(entry => StringComparer.Ordinal.Equals(entry.PageName, "DashboardPage"));
-
-    public static IReadOnlyList<GalleryEntry> FindItems(string uniqueId) =>
-        Entries.FirstOrDefault(entry => StringComparer.Ordinal.Equals(entry.UniqueId, uniqueId))?.Items ?? [];
 
     public static IReadOnlyList<GalleryEntry> Filter(string? query)
     {
@@ -96,44 +93,10 @@ internal static class GalleryCatalog
     {
         using var stream = typeof(GalleryCatalog).Assembly.GetManifestResourceStream(ResourceName) ??
             throw new InvalidOperationException($"Embedded gallery catalog '{ResourceName}' is missing.");
-        var entries = JsonSerializer.Deserialize<List<GalleryEntry>>(stream, new JsonSerializerOptions
+        return JsonSerializer.Deserialize<List<GalleryEntry>>(stream, new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true
         }) ?? throw new InvalidOperationException("The gallery catalog JSON was empty.");
-
-        var mediaCategory = new GalleryEntry
-        {
-            UniqueId = "Media",
-            Title = "Media",
-            Description = "Image and drawing samples.",
-            IconGlyph = "\uE768",
-            ImagePath = "Assets/ControlImages/Image.png",
-            PageName = "MediaPage",
-            IsGroup = true,
-            Items =
-            [
-                new GalleryEntry
-                {
-                    UniqueId = "Canvas",
-                    Title = "Canvas",
-                    Description = "Draw and position content on a Canvas.",
-                    ImagePath = "Assets/ControlImages/Canvas.png",
-                    PageName = "CanvasPage"
-                },
-                new GalleryEntry
-                {
-                    UniqueId = "Image",
-                    Title = "Image",
-                    Description = "Display a bitmap image from a packaged resource.",
-                    ImagePath = "Assets/ControlImages/Image.png",
-                    PageName = "ImagePage"
-                }
-            ]
-        };
-
-        var navigationIndex = entries.FindIndex(static entry => StringComparer.Ordinal.Equals(entry.UniqueId, "Navigation"));
-        entries.Insert(navigationIndex < 0 ? entries.Count : navigationIndex, mediaCategory);
-        return entries;
     }
 
     private static IEnumerable<GalleryEntry> Flatten(IEnumerable<GalleryEntry> entries)

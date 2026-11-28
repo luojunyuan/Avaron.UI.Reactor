@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Runtime.CompilerServices;
+using Avaron.UI.Reactor.Hooks;
 
 namespace Avaron.UI.Reactor;
 
@@ -16,6 +17,14 @@ public static class ElementExtensions
     /// <summary>Assigns a stable ref to the native control created for this element.</summary>
     public static Element WithElementRef(this Element element, Ref<System.Windows.FrameworkElement?> elementRef) =>
         element with { FrameworkElementRef = elementRef };
+
+    /// <summary>Traps Tab and Shift+Tab focus within this element while the handle is active.</summary>
+    public static T FocusTrap<T>(this T element, FocusTrapHandle handle) where T : Element
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(handle);
+        return (T)(element with { Modifiers = element.Modifiers with { FocusTrap = handle } });
+    }
 
     public static Element WithKey(this Element element, string key) =>
         element with { Key = key };
@@ -34,6 +43,15 @@ public static class ElementExtensions
 
     public static Element MinWidth(this Element element, double minWidth) =>
         element with { Modifiers = element.Modifiers with { MinWidth = minWidth } };
+
+    public static Element MinHeight(this Element element, double minHeight) =>
+        element with { Modifiers = element.Modifiers with { MinHeight = minHeight } };
+
+    public static Element MaxWidth(this Element element, double maxWidth) =>
+        element with { Modifiers = element.Modifiers with { MaxWidth = maxWidth } };
+
+    public static Element MaxHeight(this Element element, double maxHeight) =>
+        element with { Modifiers = element.Modifiers with { MaxHeight = maxHeight } };
 
     public static Element HorizontalAlignment(this Element element, HorizontalAlignment alignment) =>
         element with { Modifiers = element.Modifiers with { HorizontalAlignment = alignment } };

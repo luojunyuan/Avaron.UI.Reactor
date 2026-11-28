@@ -42,6 +42,8 @@
           Pack="true" PackagePath="third-party-licenses/" Visible="false" />
     <None Include="../../third-party-licenses/WPF-Samples.MIT.txt"
           Pack="true" PackagePath="third-party-licenses/" Visible="false" />
+    <None Include="../../third-party-licenses/Yoga.MIT.txt"
+          Pack="true" PackagePath="third-party-licenses/" Visible="false" />
   </ItemGroup>
 
 </Project>
