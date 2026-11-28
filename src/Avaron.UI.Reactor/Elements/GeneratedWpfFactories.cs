@@ -6,7 +6,7 @@ using System.Windows.Shapes;
 namespace Avaron.UI.Reactor;
 
 /// <summary>
-/// Marker class for generated WPF control factories. The analyzer discovers
+/// Marker class for generated WPF control factories. The generator discovers
 /// dependency properties and routed-event signatures from each native control.
 /// </summary>
 [GenerateWpfControlFactory(typeof(Button), "WpfButton",

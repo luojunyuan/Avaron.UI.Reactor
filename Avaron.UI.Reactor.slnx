@@ -1,8 +1,10 @@
 <Solution>
   <Project Path="src/Avaron.UI.Reactor/Avaron.UI.Reactor.csproj" />
   <Project Path="src/Avaron.UI.Reactor.Generators/Avaron.UI.Reactor.Generators.csproj" />
+  <Project Path="src/Avaron.UI.Reactor.Analyzers/Avaron.UI.Reactor.Analyzers.csproj" />
   <Project Path="tests/Avaron.UI.Reactor.Core.Tests/Avaron.UI.Reactor.Core.Tests.csproj" />
   <Project Path="tests/Avaron.UI.Reactor.Generators.Tests/Avaron.UI.Reactor.Generators.Tests.csproj" />
+  <Project Path="tests/Avaron.UI.Reactor.Analyzers.Tests/Avaron.UI.Reactor.Analyzers.Tests.csproj" />
   <Project Path="tests/Avaron.UI.Reactor.Gallery.Tests/Avaron.UI.Reactor.Gallery.Tests.csproj" />
   <Project Path="samples/Avaron.UI.Reactor.Gallery/Avaron.UI.Reactor.Gallery.csproj" />
 </Solution>

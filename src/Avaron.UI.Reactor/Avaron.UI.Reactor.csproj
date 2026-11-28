@@ -8,6 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Avaron.UI.Reactor</RootNamespace>
     <AssemblyName>Avaron.UI.Reactor</AssemblyName>
+    <Description>Declarative WPF components and source generators adapted from Microsoft.UI.Reactor.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseFile>third-party-licenses/Microsoft.UI.Reactor.MIT.txt</PackageLicenseFile>
   </PropertyGroup>
@@ -16,12 +17,19 @@
     <ProjectReference Include="../Avaron.UI.Reactor.Generators/Avaron.UI.Reactor.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Avaron.UI.Reactor.Analyzers/Avaron.UI.Reactor.Analyzers.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>
     <CompilerVisibleProperty Include="AvaronLocDefaultLocale" />
     <CompilerVisibleProperty Include="AvaronLocMissingKeySeverity" />
     <None Include="../Avaron.UI.Reactor.Generators/bin/$(Configuration)/netstandard2.0/Avaron.UI.Reactor.Generators.dll"
+          Pack="true"
+          PackagePath="analyzers/dotnet/cs"
+          Visible="false" />
+    <None Include="../Avaron.UI.Reactor.Analyzers/bin/$(Configuration)/netstandard2.0/Avaron.UI.Reactor.Analyzers.dll"
           Pack="true"
           PackagePath="analyzers/dotnet/cs"
           Visible="false" />

@@ -4,9 +4,9 @@ A .NET 11 WPF adaptation of the declarative component and reconciliation model i
 
 ## WPF runtime
 
-The library renders immutable element trees into native WPF controls. It includes a WPF host and reconciler, keyed children, generated factories for WPF controls, dependency properties, CLR properties and events, and component hooks for state, reducers, memoized values, callbacks, refs, context and effects with cleanup.
+The library renders immutable element trees into native WPF controls. It includes a WPF host and reconciler, keyed children, generated factories for WPF controls, dependency properties, CLR properties and events, and component hooks for state, reducers, memoized values, callbacks, refs, context, effects, cancellable async resources and imperative async mutations, keyboard focus and UI Automation announcements.
 
-The Roslyn generators live in `src/Avaron.UI.Reactor.Generators`. The declarations in `GeneratedWpfFactories.cs` generate typed WPF factory methods while keeping the runtime element model independent of each control's property list. The localization generator creates typed `MessageKey` fields from `.resw` files and reports missing keys across locales. The NuGet package adds embedded `.resw` files as generator inputs; set `AvaronLocDefaultLocale` and `AvaronLocMissingKeySeverity` to configure it.
+The Roslyn generators live in `src/Avaron.UI.Reactor.Generators`. The declarations in `GeneratedWpfFactories.cs` generate typed WPF factory methods and attach source locations to mounted elements. A source-map generator registers factory call sites when each consumer assembly loads; query them with `AvaronSourceMap.GetEntries(typeof(MyComponent).Assembly)`. The localization generator creates typed `MessageKey` fields from `.resw` files and reports missing keys across locales. `Avaron.UI.Reactor.Analyzers` reports unsafe hook ordering and async-void effects. The NuGet package ships the generators and analyzer; it also adds embedded `.resw` files as generator inputs. Set `AvaronLocDefaultLocale` and `AvaronLocMissingKeySeverity` to configure localization diagnostics.
 
 ## Gallery
 
@@ -22,10 +22,11 @@ Requires the .NET 11 SDK.
 dotnet build Avaron.UI.Reactor.slnx
 dotnet run --project tests/Avaron.UI.Reactor.Core.Tests
 dotnet run --project tests/Avaron.UI.Reactor.Generators.Tests
+dotnet run --project tests/Avaron.UI.Reactor.Analyzers.Tests
 dotnet run --project tests/Avaron.UI.Reactor.Gallery.Tests
 ```
 
-The core and generator checks run as cross-platform console programs. Generator checks compile generated WPF factories and localization keys. The gallery contract check confirms every catalog page and source view is represented, every catalog image resolves, copied assets match the pinned source, and the gallery contains no XAML.
+The core, generator, analyzer, and gallery checks run as cross-platform console programs. Generator checks compile generated WPF factories, localization keys, and source maps. The analyzer check exercises the hook diagnostics. The gallery contract check confirms every catalog page and source view is represented, every catalog image resolves, copied assets match the pinned source, the WPF focus and live-announcement hooks are exercised, and the gallery contains no XAML.
 
 ## Source and license notes
 

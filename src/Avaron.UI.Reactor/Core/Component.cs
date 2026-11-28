@@ -1,7 +1,7 @@
 namespace Avaron.UI.Reactor;
 
 /// <summary>Base type for a stateful component that returns an immutable element tree.</summary>
-public abstract class Component
+public abstract partial class Component
 {
     private RenderContext? _context;
 
@@ -44,6 +44,25 @@ public abstract class Component
 
     /// <summary>Reads the current value for a context, or its default when no value is provided.</summary>
     protected T UseContext<T>(Context<T> context) => Hooks.UseContext(context);
+
+    /// <summary>
+    /// Starts an asynchronous request after the current WPF tree is committed and
+    /// restarts it when one of <paramref name="dependencies"/> changes.
+    /// </summary>
+    protected AsyncValue<T> UseResource<T>(
+        Func<CancellationToken, Task<T>> fetcher,
+        params object?[] dependencies) => Hooks.UseResource(fetcher, dependencies);
+
+    /// <summary>Convenience overload for requests that do not need cancellation.</summary>
+    protected AsyncValue<T> UseResource<T>(Func<Task<T>> fetcher, params object?[] dependencies)
+    {
+        ArgumentNullException.ThrowIfNull(fetcher);
+        return Hooks.UseResource(_ => fetcher(), dependencies);
+    }
+
+    /// <summary>Creates an imperative async mutation. Invoke the returned delegate from an event handler.</summary>
+    protected (MutationValue<TResult> Value, Func<TInput, Task<TResult>> Mutate) UseMutation<TInput, TResult>(
+        Func<TInput, CancellationToken, Task<TResult>> mutation) => Hooks.UseMutation(mutation);
 
     internal void Attach(RenderContext context)
     {
@@ -215,6 +234,34 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
         return _contextValues.TryGetValue(context, out var value) ? (T)value! : context.DefaultValue;
     }
 
+    public AsyncValue<T> UseResource<T>(Func<CancellationToken, Task<T>> fetcher, object?[] dependencies)
+    {
+        ArgumentNullException.ThrowIfNull(fetcher);
+        ArgumentNullException.ThrowIfNull(dependencies);
+
+        var slot = GetSlot<ResourceSlot<T>>(() => new ResourceSlot<T>());
+        slot.Fetcher = fetcher;
+        if (!slot.IsInitialized || !DependenciesEqual(slot.Dependencies, dependencies))
+        {
+            slot.Dependencies = dependencies.ToArray();
+            slot.Generation++;
+            slot.IsInitialized = true;
+            slot.IsPending = true;
+            slot.Value = AsyncValue<T>.Loading.Instance;
+        }
+
+        return slot.Value;
+    }
+
+    public (MutationValue<TResult> Value, Func<TInput, Task<TResult>> Mutate) UseMutation<TInput, TResult>(
+        Func<TInput, CancellationToken, Task<TResult>> mutation)
+    {
+        ArgumentNullException.ThrowIfNull(mutation);
+        var slot = GetSlot<MutationSlot<TInput, TResult>>(() => new MutationSlot<TInput, TResult>());
+        slot.Mutation = mutation;
+        return (slot.Value, input => slot.Execute(input, dispatch, requestRender));
+    }
+
     internal IDisposable PushContext<T>(Context<T> context, T value)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -261,6 +308,11 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
             slot.IsPending = false;
             slot.Cleanup = slot.Effect?.Invoke();
         }
+
+        foreach (var slot in _slots.OfType<IResourceSlot>())
+        {
+            slot.Commit(dispatch, requestRender);
+        }
     }
 
     public void Dispose()
@@ -277,6 +329,16 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
             {
                 effectSlot.Cleanup = null;
                 cleanup();
+            }
+
+            if (_slots[index] is IResourceSlot resourceSlot)
+            {
+                resourceSlot.Dispose();
+            }
+
+            if (_slots[index] is IMutationSlot mutationSlot)
+            {
+                mutationSlot.Dispose();
             }
         }
 
@@ -361,6 +423,257 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
     }
 
     private sealed class ContextSlot : IHookSlot { }
+
+    private interface IResourceSlot
+    {
+        void Commit(Action<Action> dispatch, Action requestRender);
+        void Dispose();
+    }
+
+    private sealed class ResourceSlot<T> : IHookSlot, IResourceSlot
+    {
+        private CancellationTokenSource? _cancellation;
+        private bool _isDisposed;
+
+        public Func<CancellationToken, Task<T>>? Fetcher { get; set; }
+        public object?[]? Dependencies { get; set; }
+        public AsyncValue<T> Value { get; set; } = AsyncValue<T>.Loading.Instance;
+        public long Generation { get; set; }
+        public bool IsInitialized { get; set; }
+        public bool IsPending { get; set; }
+
+        public void Commit(Action<Action> dispatch, Action requestRender)
+        {
+            if (!IsPending || _isDisposed)
+            {
+                return;
+            }
+
+            IsPending = false;
+            CancelCurrent();
+            var cancellation = new CancellationTokenSource();
+            _cancellation = cancellation;
+            var generation = Generation;
+
+            Task<T> task;
+            try
+            {
+                task = Fetcher!(cancellation.Token) ??
+                    throw new InvalidOperationException("A resource fetcher returned a null task.");
+            }
+            catch (Exception exception)
+            {
+                Complete(dispatch, requestRender, generation, cancellation, new AsyncValue<T>.Error(exception));
+                return;
+            }
+
+            if (task.IsCompletedSuccessfully)
+            {
+                Complete(dispatch, requestRender, generation, cancellation, new AsyncValue<T>.Data(task.Result));
+                return;
+            }
+
+            _ = CompleteAsync(task, dispatch, requestRender, generation, cancellation);
+        }
+
+        public void Dispose()
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            _isDisposed = true;
+            Generation++;
+            CancelCurrent();
+        }
+
+        private async Task CompleteAsync(
+            Task<T> task,
+            Action<Action> dispatch,
+            Action requestRender,
+            long generation,
+            CancellationTokenSource cancellation)
+        {
+            AsyncValue<T> result;
+            try
+            {
+                result = new AsyncValue<T>.Data(await task.ConfigureAwait(false));
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception)
+            {
+                result = new AsyncValue<T>.Error(exception is AggregateException aggregate
+                    ? aggregate.GetBaseException()
+                    : exception);
+            }
+
+            Complete(dispatch, requestRender, generation, cancellation, result);
+        }
+
+        private void Complete(
+            Action<Action> dispatch,
+            Action requestRender,
+            long generation,
+            CancellationTokenSource cancellation,
+            AsyncValue<T> result)
+        {
+            dispatch(() =>
+            {
+                if (_isDisposed || generation != Generation || !ReferenceEquals(_cancellation, cancellation))
+                {
+                    return;
+                }
+
+                _cancellation = null;
+                cancellation.Dispose();
+                Value = result;
+                requestRender();
+            });
+        }
+
+        private void CancelCurrent()
+        {
+            var cancellation = _cancellation;
+            _cancellation = null;
+            if (cancellation is null)
+            {
+                return;
+            }
+
+            try
+            {
+                cancellation.Cancel();
+            }
+            finally
+            {
+                cancellation.Dispose();
+            }
+        }
+    }
+
+    private interface IMutationSlot
+    {
+        void Dispose();
+    }
+
+    private sealed class MutationSlot<TInput, TResult> : IHookSlot, IMutationSlot
+    {
+        private CancellationTokenSource? _cancellation;
+        private bool _isDisposed;
+        private long _generation;
+
+        public Func<TInput, CancellationToken, Task<TResult>>? Mutation { get; set; }
+        public MutationValue<TResult> Value { get; private set; } = MutationValue<TResult>.Idle.Instance;
+
+        public Task<TResult> Execute(TInput input, Action<Action> dispatch, Action requestRender)
+        {
+            if (_isDisposed)
+            {
+                return Task.FromException<TResult>(new ObjectDisposedException(nameof(RenderContext)));
+            }
+
+            var completion = new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            dispatch(() =>
+            {
+                if (_isDisposed)
+                {
+                    completion.TrySetException(new ObjectDisposedException(nameof(RenderContext)));
+                    return;
+                }
+
+                CancelCurrent();
+                var cancellation = new CancellationTokenSource();
+                _cancellation = cancellation;
+                var generation = ++_generation;
+                Value = MutationValue<TResult>.Pending.Instance;
+                requestRender();
+                _ = RunAsync(input, Mutation!, cancellation, generation, dispatch, requestRender, completion);
+            });
+
+            return completion.Task;
+        }
+
+        public void Dispose()
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            _isDisposed = true;
+            _generation++;
+            CancelCurrent();
+        }
+
+        private async Task RunAsync(
+            TInput input,
+            Func<TInput, CancellationToken, Task<TResult>> mutation,
+            CancellationTokenSource cancellation,
+            long generation,
+            Action<Action> dispatch,
+            Action requestRender,
+            TaskCompletionSource<TResult> completion)
+        {
+            MutationValue<TResult> result;
+            try
+            {
+                var task = mutation(input, cancellation.Token) ??
+                    throw new InvalidOperationException("A mutation returned a null task.");
+                var value = await task.ConfigureAwait(false);
+                result = new MutationValue<TResult>.Success(value);
+                completion.TrySetResult(value);
+            }
+            catch (OperationCanceledException exception)
+            {
+                result = new MutationValue<TResult>.Error(exception);
+                completion.TrySetCanceled(exception.CancellationToken);
+            }
+            catch (Exception exception)
+            {
+                result = new MutationValue<TResult>.Error(exception is AggregateException aggregate
+                    ? aggregate.GetBaseException()
+                    : exception);
+                completion.TrySetException(exception);
+            }
+
+            dispatch(() =>
+            {
+                if (_isDisposed || generation != _generation || !ReferenceEquals(_cancellation, cancellation))
+                {
+                    cancellation.Dispose();
+                    return;
+                }
+
+                _cancellation = null;
+                cancellation.Dispose();
+                Value = result;
+                requestRender();
+            });
+        }
+
+        private void CancelCurrent()
+        {
+            var cancellation = _cancellation;
+            _cancellation = null;
+            if (cancellation is null)
+            {
+                return;
+            }
+
+            try
+            {
+                cancellation.Cancel();
+            }
+            finally
+            {
+                cancellation.Dispose();
+            }
+        }
+    }
 
     private sealed class ContextRestore(Action restore) : IDisposable
     {

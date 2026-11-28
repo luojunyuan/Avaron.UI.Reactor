@@ -45,6 +45,7 @@ internal sealed class Reconciler
         var node = previous ?? new MountedNode(CreateControl(element), element);
         var previousElement = node.Element;
         node.Element = element;
+        UpdateElementRef(previousElement, node.Control, element);
         var eventState = _eventStates.GetValue(node.Control, static _ => new EventState());
         eventState.Current = element;
         if (element is NativeControlElement nativeElement)
@@ -564,6 +565,11 @@ internal sealed class Reconciler
 
     private void Release(MountedNode node)
     {
+        if (node.Element.FrameworkElementRef is { } elementRef && ReferenceEquals(elementRef.Current, node.Control))
+        {
+            elementRef.Current = null;
+        }
+
         foreach (var child in node.Children)
         {
             Release(child);
@@ -573,6 +579,28 @@ internal sealed class Reconciler
         if (_eventStates.TryGetValue(node.Control, out var state))
         {
             state.Current = null;
+        }
+    }
+
+    private static void UpdateElementRef(Element previous, FrameworkElement control, Element next)
+    {
+        if (ReferenceEquals(previous.FrameworkElementRef, next.FrameworkElementRef))
+        {
+            if (next.FrameworkElementRef is { } currentRef)
+            {
+                currentRef.Current = control;
+            }
+            return;
+        }
+
+        if (previous.FrameworkElementRef is { } oldRef && ReferenceEquals(oldRef.Current, control))
+        {
+            oldRef.Current = null;
+        }
+
+        if (next.FrameworkElementRef is { } newRef)
+        {
+            newRef.Current = control;
         }
     }
 

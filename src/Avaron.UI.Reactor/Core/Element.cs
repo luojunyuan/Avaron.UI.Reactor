@@ -13,6 +13,12 @@ public abstract record Element
     /// <summary>Optional stable identity used when reconciling a list of children.</summary>
     public string? Key { get; init; }
 
+    /// <summary>Source call site recorded by generated factories for diagnostics and tooling.</summary>
+    public Diagnostics.SourceLocation? Source { get; init; }
+
+    /// <summary>Optional reference that receives this element's mounted native WPF control.</summary>
+    public Ref<FrameworkElement?>? FrameworkElementRef { get; init; }
+
     /// <summary>Properties shared by all WPF elements.</summary>
     public ElementModifiers Modifiers { get; init; } = new();
 

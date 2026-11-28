@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Automation;
 using Avaron.UI.Reactor;
 using static Avaron.UI.Reactor.Factories;
 using Native = Avaron.UI.Reactor.GeneratedWpfFactories;
@@ -24,7 +25,14 @@ internal sealed class GalleryRoot : Component
         var (selectedDate, setSelectedDate) = UseState<DateTime?>(DateTime.Today);
         var (darkTheme, setDarkTheme) = UseState(false);
         var (colorSectionIndex, setColorSectionIndex) = UseState(0);
+        var (searchFocusGeneration, setSearchFocusGeneration) = UseState(0);
+        var searchRef = UseElementRef();
+        var pageTitleRef = UseElementRef();
         GalleryPalette.SetDarkTheme(darkTheme);
+
+        UseFocus(searchRef, searchFocusGeneration > 0, searchFocusGeneration);
+        var pageTitle = GalleryCatalog.Pages.FirstOrDefault(entry => entry.UniqueId == activeId)?.Title ?? "Settings";
+        UseAnnounce(pageTitleRef, pageTitle, AutomationLiveSetting.Polite, activeId);
 
         void Navigate(string id)
         {
@@ -89,7 +97,8 @@ internal sealed class GalleryRoot : Component
                 [new GridLength(272), new GridLength(1, GridUnitType.Star)],
                 [GridLength.Auto, new GridLength(1, GridUnitType.Star)],
                 TopBar(activeId, search, setSearch, previousId is not null, forwardId is not null,
-                    NavigateBack, NavigateForward, () => Navigate("Settings"), darkTheme, setDarkTheme)
+                    NavigateBack, NavigateForward, () => Navigate("Settings"), darkTheme, setDarkTheme,
+                    searchRef, pageTitleRef, () => setSearchFocusGeneration(searchFocusGeneration + 1))
                     .GridCell(0, 0, columnSpan: 2),
                 Sidebar(activeId, search, Navigate).GridCell(1, 0),
                 ScrollViewer(GalleryPages.Build(selectedEntry, demo, Navigate))
@@ -108,7 +117,10 @@ internal sealed class GalleryRoot : Component
         Action goForward,
         Action openSettings,
         bool darkTheme,
-        Action<bool> setDarkTheme)
+        Action<bool> setDarkTheme,
+        Ref<FrameworkElement?> searchRef,
+        Ref<FrameworkElement?> pageTitleRef,
+        Action requestSearchFocus)
     {
         var title = GalleryCatalog.Pages.FirstOrDefault(entry => entry.UniqueId == activeId)?.Title ?? "Settings";
         var historyButtons = HStack(6,
@@ -120,9 +132,15 @@ internal sealed class GalleryRoot : Component
                 text: search,
                 onTextChanged: (textBox, _) => setSearch(textBox.Text),
                 padding: new Thickness(10, 6, 10, 6),
-                toolTip: "Search pages and controls")
+                toolTip: "Search pages and controls",
+                elementRef: searchRef)
             .Width(280)
             .Height(36);
+        var searchFocusButton = Native.WpfButton(
+            content: "Find",
+            onClick: (_, _) => requestSearchFocus(),
+            padding: new Thickness(10, 6, 10, 6),
+            toolTip: "Focus the search box");
 
         var themeButton = Native.WpfButton(
             content: darkTheme ? "☀" : "◐",
@@ -136,16 +154,17 @@ internal sealed class GalleryRoot : Component
 
         return Border(
             Grid(
-                [GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto],
+                [GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto, GridLength.Auto],
                 [GridLength.Auto],
                 historyButtons.GridCell(0, 0).VerticalAlignment(VerticalAlignment.Center),
-                Native.WpfTextBlock(text: title, fontSize: 16, fontWeight: FontWeights.SemiBold)
+                Native.WpfTextBlock(text: title, fontSize: 16, fontWeight: FontWeights.SemiBold, elementRef: pageTitleRef)
                     .GridCell(0, 1)
                     .VerticalAlignment(VerticalAlignment.Center)
                     .Margin(new Thickness(18, 0, 0, 0)),
                 searchBox.GridCell(0, 2).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0)),
-                themeButton.GridCell(0, 3).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0)),
-                settingsButton.GridCell(0, 4).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0))),
+                searchFocusButton.GridCell(0, 3).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0)),
+                themeButton.GridCell(0, 4).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0)),
+                settingsButton.GridCell(0, 5).VerticalAlignment(VerticalAlignment.Center).Margin(new Thickness(8, 0, 0, 0))),
             background: darkTheme ? GalleryPalette.DarkSurface : Brushes.White,
             borderBrush: darkTheme ? GalleryPalette.DarkBorder : GalleryPalette.Border,
             borderThickness: new Thickness(0, 0, 0, 1),

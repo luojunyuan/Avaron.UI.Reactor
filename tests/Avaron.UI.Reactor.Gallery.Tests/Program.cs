@@ -14,6 +14,9 @@ Collect(catalog.RootElement);
 Require(pageNames.Count == 52, $"expected 52 page names from the pinned WPF Gallery catalog, found {pageNames.Count}");
 
 var gallerySource = File.ReadAllText(routesPath);
+var galleryRootSource = File.ReadAllText(Path.Combine(
+    FindRepositoryRoot(AppContext.BaseDirectory),
+    "samples", "Avaron.UI.Reactor.Gallery", "GalleryRoot.cs"));
 var routePattern = new Regex("\\\"(?<page>[A-Za-z0-9]+Page)\\\"\\s*(?:=>|\\bor\\b)", RegexOptions.CultureInvariant);
 var buildMethod = SliceBetween(gallerySource, "public static Element Build(", "private static Element BuildDashboard");
 var sampleMethod = SliceBetween(gallerySource, "private static Element BuildSample(", "private static Element RadioOption");
@@ -102,6 +105,13 @@ Require(unrepresentedViews.Length == 0, "source Gallery pages not represented by
 Require(gallerySource.Contains("BuildSettings(state)", StringComparison.Ordinal), "the source SettingsPage has no C# implementation");
 Require(gallerySource.Contains("CreateNavigationSamplePage1()", StringComparison.Ordinal) &&
         gallerySource.Contains("CreateNavigationSamplePage2()", StringComparison.Ordinal), "the source Page1/Page2 navigation sample is missing");
+Require(gallerySource.Contains("new ReactorHost(new NavigationSampleComponent", StringComparison.Ordinal) &&
+        !gallerySource.Contains("new TextBlock", StringComparison.Ordinal),
+    "the source navigation pages render their sample content through Avaron UI Reactor");
+Require(galleryRootSource.Contains("UseFocus(searchRef", StringComparison.Ordinal) &&
+        galleryRootSource.Contains("UseAnnounce(pageTitleRef", StringComparison.Ordinal) &&
+        galleryRootSource.Contains("elementRef: searchRef", StringComparison.Ordinal),
+    "the gallery exercises WPF focus, live announcements, and generated element refs");
 Require(upstreamWindowClasses.Contains("FrameWindow") && gallerySource.Contains("OpenFrameWindow", StringComparison.Ordinal),
     "the source FrameWindow sample is missing");
 foreach (var section in new[] { "TextSection", "FillSection", "StrokeSection", "BackgroundSection", "SignalSection", "HighContrastSection" })

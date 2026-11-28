@@ -40,6 +40,14 @@ public sealed class WpfControlFactoryGenerator : IIncrementalGenerator
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor DuplicateFactoryName = new(
+        "AVARONREACTOR004",
+        "Duplicate WPF factory name",
+        "Factory method name '{0}' is declared more than once on '{1}'",
+        "Avaron.UI.Reactor.Generation",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var targets = context.SyntaxProvider.ForAttributeWithMetadataName(
@@ -70,6 +78,7 @@ public sealed class WpfControlFactoryGenerator : IIncrementalGenerator
             }
 
             var factories = new List<FactorySpec>();
+            var methodNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var attribute in symbol.GetAttributes().Where(static attribute =>
                          attribute.AttributeClass?.ToDisplayString() == AttributeName))
             {
@@ -86,6 +95,16 @@ public sealed class WpfControlFactoryGenerator : IIncrementalGenerator
                         InvalidControl,
                         attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation(),
                         control?.ToDisplayString() ?? "<missing control type>"));
+                    continue;
+                }
+
+                if (!methodNames.Add(methodName!))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        DuplicateFactoryName,
+                        attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation(),
+                        methodName,
+                        symbol.ToDisplayString()));
                     continue;
                 }
 
@@ -322,7 +341,10 @@ public sealed class WpfControlFactoryGenerator : IIncrementalGenerator
         var controlName = factory.Control.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var parameterLines = new List<string>
         {
-            "global::System.Collections.Generic.IEnumerable<global::Avaron.UI.Reactor.Element>? children = null"
+            "global::System.Collections.Generic.IEnumerable<global::Avaron.UI.Reactor.Element>? children = null",
+            "global::Avaron.UI.Reactor.Ref<global::System.Windows.FrameworkElement?>? elementRef = null",
+            "[global::System.Runtime.CompilerServices.CallerFilePath] string sourceFilePath = \"\"",
+            "[global::System.Runtime.CompilerServices.CallerLineNumber] int sourceLine = 0"
         };
         parameterLines.AddRange(factory.Events.Select(@event =>
             "global::System.Action<" + controlName + ", " + TypeName(@event.EventArgs) + ">? on" + @event.Name + " = null"));
@@ -382,7 +404,11 @@ public sealed class WpfControlFactoryGenerator : IIncrementalGenerator
         }
 
         builder.Append("        return new(typeof(").Append(controlName)
-            .AppendLine("), properties, clrProperties, events, children is null ? global::System.Array.Empty<global::Avaron.UI.Reactor.Element>() : global::System.Linq.Enumerable.ToArray(children));");
+            .AppendLine("), properties, clrProperties, events, children is null ? global::System.Array.Empty<global::Avaron.UI.Reactor.Element>() : global::System.Linq.Enumerable.ToArray(children))")
+            .AppendLine("        {")
+            .AppendLine("            FrameworkElementRef = elementRef,")
+            .AppendLine("            Source = new global::Avaron.UI.Reactor.Diagnostics.SourceLocation(sourceFilePath, sourceLine)")
+            .AppendLine("        };");
         builder.AppendLine("    }");
         builder.AppendLine();
     }

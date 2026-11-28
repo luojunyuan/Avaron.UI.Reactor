@@ -1,10 +1,22 @@
 using System.Windows;
+using System.Runtime.CompilerServices;
 
 namespace Avaron.UI.Reactor;
 
 /// <summary>Fluent modifiers for immutable WPF element records.</summary>
 public static class ElementExtensions
 {
+    /// <summary>Attaches the calling C# source location to an element for diagnostics and tooling.</summary>
+    public static Element AtSource(
+        this Element element,
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int line = 0) =>
+        element with { Source = new Diagnostics.SourceLocation(filePath, line, 0) };
+
+    /// <summary>Assigns a stable ref to the native control created for this element.</summary>
+    public static Element WithElementRef(this Element element, Ref<System.Windows.FrameworkElement?> elementRef) =>
+        element with { FrameworkElementRef = elementRef };
+
     public static Element WithKey(this Element element, string key) =>
         element with { Key = key };
 

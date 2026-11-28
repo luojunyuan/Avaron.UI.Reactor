@@ -813,40 +813,41 @@ internal static class GalleryPages
     private static Page CreateNavigationSamplePage1()
     {
         var page = new Page { Title = "Page 1" };
-        var link = new Hyperlink(new Run("This is the link to Page 2"));
-        link.Click += (_, _) => page.NavigationService?.Navigate(CreateNavigationSamplePage2());
-
-        var content = new StackPanel
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        content.Children.Add(new TextBlock
-        {
-            Text = "This is Page 1",
-            FontSize = 20,
-            Margin = new Thickness(10),
-            Foreground = GalleryPalette.Ink
-        });
-        var linkText = new TextBlock();
-        linkText.Inlines.Add(link);
-        content.Children.Add(linkText);
-        page.Content = content;
+        page.Content = new ReactorHost(new NavigationSampleComponent(
+            "This is Page 1",
+            () => page.NavigationService?.Navigate(CreateNavigationSamplePage2())));
         return page;
     }
 
-    private static Page CreateNavigationSamplePage2() => new()
+    private static Page CreateNavigationSamplePage2()
     {
-        Title = "Page 2",
-        Content = new TextBlock
+        var page = new Page { Title = "Page 2" };
+        page.Content = new ReactorHost(new NavigationSampleComponent("This is Page 2", null));
+        return page;
+    }
+
+    private sealed class NavigationSampleComponent(string text, Action? navigate) : Component
+    {
+        public override Element Render()
         {
-            Text = "This is Page 2",
-            FontSize = 20,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = GalleryPalette.Ink
+            var content = navigate is null
+                ? new Element[]
+                {
+                    Native.WpfTextBlock(text: text, fontSize: 20, foreground: GalleryPalette.Ink)
+                }
+                : new Element[]
+                {
+                    Native.WpfTextBlock(text: text, fontSize: 20, foreground: GalleryPalette.Ink),
+                    Native.WpfButton(content: "This is the link to Page 2", onClick: (_, _) => navigate(),
+                        foreground: GalleryPalette.Accent, background: Brushes.Transparent,
+                        padding: new Thickness(8, 5, 8, 5))
+                };
+
+            return VStack(8, content)
+                .HorizontalAlignment(HorizontalAlignment.Center)
+                .VerticalAlignment(VerticalAlignment.Center);
         }
-    };
+    }
 
     private sealed record SampleRow(string Name, string Team, string Location, int Projects);
 
