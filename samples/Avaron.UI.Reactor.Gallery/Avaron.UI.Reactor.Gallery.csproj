@@ -38,6 +38,7 @@
     <Compile Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Navigation/NavigatedEventArgs.cs"
              Link="Upstream/Navigation/NavigatedEventArgs.cs" />
     <Page Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Views/**/*.xaml"
+          Exclude="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Views/DashboardPage.xaml;../../upstream/WPF-Samples/Sample Applications/WPFGallery/Views/SettingsPage.xaml"
           Link="Views/%(RecursiveDir)%(Filename)%(Extension)" />
     <Page Include="../../upstream/WPF-Samples/Sample Applications/WPFGallery/Controls/*.xaml"
           Link="Controls/%(Filename)%(Extension)" />

@@ -71,7 +71,7 @@ internal sealed class Reconciler
         {
             ApplyModifiers(node.Control, element.Modifiers);
         }
-        PatchControl(node.Control, element, previousElement);
+        PatchControl(node.Control, element, isNew ? null : previousElement);
         ReconcileChildren(node);
         return node;
     }
@@ -450,7 +450,8 @@ internal sealed class Reconciler
                 }
 
                 if (previousProperties.TryGetValue(property.Key, out var previousValue) &&
-                    Equals(previousValue, property.Value))
+                    Equals(previousValue, property.Value) &&
+                    IsNativeDependencyPropertyValueCurrent(control, property.Key, property.Value))
                 {
                     continue;
                 }
@@ -531,11 +532,49 @@ internal sealed class Reconciler
             }
 
             default:
-                if (!Equals(control.GetValue(property), value))
+                if (!Equals(control.ReadLocalValue(property), value))
                 {
                     control.SetValue(property, value);
                 }
                 break;
+        }
+    }
+
+    private static bool IsNativeDependencyPropertyValueCurrent(
+        FrameworkElement control,
+        DependencyProperty property,
+        object? value)
+    {
+        var localValue = control.ReadLocalValue(property);
+        if (ReferenceEquals(value, DependencyProperty.UnsetValue))
+        {
+            return ReferenceEquals(localValue, DependencyProperty.UnsetValue);
+        }
+
+        switch (value)
+        {
+            case WpfBindingValue binding:
+                return binding.Matches(BindingOperations.GetBindingBase(control, property));
+
+            case WpfResourceValue { IsDynamic: true } resource:
+            {
+                var isDynamicResource = DependencyPropertyHelper.GetValueSource(control, property).IsExpression &&
+                    BindingOperations.GetBindingBase(control, property) is null;
+                var resourceValue = Application.Current?.TryFindResource(resource.Key);
+                return isDynamicResource &&
+                    (resourceValue is null || Equals(control.GetValue(property), resourceValue));
+            }
+
+            case WpfResourceValue resource:
+            {
+                var resourceValue = Application.Current?.TryFindResource(resource.Key);
+                return resourceValue is null
+                    ? ReferenceEquals(localValue, DependencyProperty.UnsetValue)
+                    : Equals(localValue, resourceValue);
+            }
+
+            default:
+                return Equals(localValue, value);
         }
     }
 

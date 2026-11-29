@@ -36,9 +36,9 @@ internal sealed class GalleryWindow : Window
 
     public GalleryWindow()
     {
-        Title = "WPF Gallery";
-        Width = 1000;
-        Height = 650;
+        Title = "WPF Gallery Reactor";
+        Width = 780;
+        Height = 470;
         MinWidth = 780;
         MinHeight = 470;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -114,6 +114,11 @@ internal static class GalleryTheme
 {
     public static void Install(Application application)
     {
+        var highContrastState = new HighContrastState
+        {
+            IsHighContrast = SystemParameters.HighContrast
+        };
+
         foreach (var source in new[]
         {
             "pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml",
@@ -131,23 +136,41 @@ internal static class GalleryTheme
             });
         }
 
-        application.Resources["BorderlessButtonStyle"] = CreateBorderlessButtonStyle(application);
+        // Keep the Gallery source-viewer TextBox size aligned with the intended 14-DIP typography.
+        // This theme token varies between WindowsDesktop runtimes.
+        application.Resources["ControlContentThemeFontSize"] = 14d;
+
+        application.Resources["BorderlessButtonStyle"] = CreateBorderlessButtonStyle(application, highContrastState);
         application.Resources["TitleBarDefaultButtonStyle"] = CreateTitleBarButtonStyle(
             (application.Resources["BorderlessButtonStyle"] as Style)!);
         application.Resources["TitleBarDefaultCloseButtonStyle"] = CreateCloseButtonStyle(
-            (application.Resources["TitleBarDefaultButtonStyle"] as Style)!);
+            (application.Resources["TitleBarDefaultButtonStyle"] as Style)!,
+            highContrastState);
 
-        application.Resources["DeemphasizedTextOpacity"] = SystemParameters.HighContrast ? 1.0 : 0.7;
+        application.Resources["DeemphasizedTextOpacity"] = highContrastState.IsHighContrast ? 1.0 : 0.7;
         SystemParameters.StaticPropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SystemParameters.HighContrast))
             {
-                application.Resources["DeemphasizedTextOpacity"] = SystemParameters.HighContrast ? 1.0 : 0.7;
+                void UpdateHighContrastResources()
+                {
+                    highContrastState.IsHighContrast = SystemParameters.HighContrast;
+                    application.Resources["DeemphasizedTextOpacity"] = highContrastState.IsHighContrast ? 1.0 : 0.7;
+                }
+
+                if (application.Dispatcher.CheckAccess())
+                {
+                    UpdateHighContrastResources();
+                }
+                else
+                {
+                    application.Dispatcher.BeginInvoke(UpdateHighContrastResources);
+                }
             }
         };
     }
 
-    private static Style CreateBorderlessButtonStyle(Application application)
+    private static Style CreateBorderlessButtonStyle(Application application, HighContrastState highContrastState)
     {
         var cornerRadius = application.TryFindResource("ControlCornerRadius") is CornerRadius value
             ? value
@@ -191,7 +214,7 @@ internal static class GalleryTheme
                     new DynamicResourceExtension("TextFillColorDisabledBrush"))
             }
         });
-        style.Triggers.Add(CreateHighContrastHoverTrigger());
+        style.Triggers.Add(CreateHighContrastHoverTrigger(highContrastState));
         return style;
     }
 
@@ -229,7 +252,7 @@ internal static class GalleryTheme
         return style;
     }
 
-    private static Style CreateCloseButtonStyle(Style titleBarButtonStyle)
+    private static Style CreateCloseButtonStyle(Style titleBarButtonStyle, HighContrastState highContrastState)
     {
         var style = new Style(typeof(Button), titleBarButtonStyle);
         style.Triggers.Add(new Trigger
@@ -242,15 +265,15 @@ internal static class GalleryTheme
                 new Setter(Control.ForegroundProperty, Brushes.White)
             }
         });
-        style.Triggers.Add(CreateHighContrastHoverTrigger());
+        style.Triggers.Add(CreateHighContrastHoverTrigger(highContrastState));
         return style;
     }
 
-    private static MultiDataTrigger CreateHighContrastHoverTrigger()
+    private static MultiDataTrigger CreateHighContrastHoverTrigger(HighContrastState highContrastState)
     {
         var trigger = new MultiDataTrigger();
         trigger.Conditions.Add(new Condition(
-            new Binding("(SystemParameters.HighContrast)") { RelativeSource = new RelativeSource(RelativeSourceMode.Self) },
+            new Binding(nameof(HighContrastState.IsHighContrast)) { Source = highContrastState },
             true));
         trigger.Conditions.Add(new Condition(
             new Binding(nameof(UIElement.IsMouseOver)) { RelativeSource = new RelativeSource(RelativeSourceMode.Self) },
@@ -266,4 +289,18 @@ internal static class GalleryTheme
     {
         RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent)
     };
+    private sealed class HighContrastState : DependencyObject
+    {
+        public static readonly DependencyProperty IsHighContrastProperty = DependencyProperty.Register(
+            nameof(IsHighContrast),
+            typeof(bool),
+            typeof(HighContrastState),
+            new PropertyMetadata(false));
+
+        public bool IsHighContrast
+        {
+            get => (bool)GetValue(IsHighContrastProperty);
+            set => SetValue(IsHighContrastProperty, value);
+        }
+    }
 }

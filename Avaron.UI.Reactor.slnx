@@ -6,5 +6,6 @@
   <Project Path="tests/Avaron.UI.Reactor.Generators.Tests/Avaron.UI.Reactor.Generators.Tests.csproj" />
   <Project Path="tests/Avaron.UI.Reactor.Analyzers.Tests/Avaron.UI.Reactor.Analyzers.Tests.csproj" />
   <Project Path="tests/Avaron.UI.Reactor.Gallery.Tests/Avaron.UI.Reactor.Gallery.Tests.csproj" />
+  <Project Path="tests/Avaron.UI.Reactor.Wpf.Tests/Avaron.UI.Reactor.Wpf.Tests.csproj" />
   <Project Path="samples/Avaron.UI.Reactor.Gallery/Avaron.UI.Reactor.Gallery.csproj" />
 </Solution>

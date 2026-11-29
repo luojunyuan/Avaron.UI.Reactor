@@ -24,6 +24,25 @@ public sealed record WpfBindingValue(
     int Delay = 0,
     IReadOnlyList<ValidationRule>? ValidationRules = null)
 {
+    internal bool Matches(BindingBase? candidate)
+    {
+        if (candidate is not Binding binding ||
+            !StringComparer.Ordinal.Equals(binding.Path?.Path, Path) ||
+            binding.Mode != Mode ||
+            !StringComparer.Ordinal.Equals(binding.StringFormat, StringFormat) ||
+            binding.UpdateSourceTrigger != UpdateSourceTrigger ||
+            !Equals(binding.Converter, Converter) ||
+            !Equals(binding.ConverterParameter, ConverterParameter) ||
+            binding.Delay != Delay ||
+            !MatchesSource(binding) ||
+            !binding.ValidationRules.SequenceEqual(ValidationRules ?? Array.Empty<ValidationRule>()))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     internal Binding CreateBinding()
     {
         var binding = new Binding(Path)
@@ -62,6 +81,37 @@ public sealed record WpfBindingValue(
         }
 
         return binding;
+    }
+
+    private bool MatchesSource(Binding binding)
+    {
+        if (!string.IsNullOrWhiteSpace(ElementName))
+        {
+            return StringComparer.Ordinal.Equals(binding.ElementName, ElementName) &&
+                binding.RelativeSource is null && binding.Source is null;
+        }
+
+        var source = binding.RelativeSource;
+        if (RelativeToSelf)
+        {
+            return string.IsNullOrWhiteSpace(binding.ElementName) && binding.Source is null &&
+                source?.Mode == RelativeSourceMode.Self;
+        }
+
+        if (RelativeToTemplatedParent)
+        {
+            return string.IsNullOrWhiteSpace(binding.ElementName) && binding.Source is null &&
+                source?.Mode == RelativeSourceMode.TemplatedParent;
+        }
+
+        if (AncestorType is not null)
+        {
+            return string.IsNullOrWhiteSpace(binding.ElementName) && binding.Source is null &&
+                source?.Mode == RelativeSourceMode.FindAncestor && source.AncestorType == AncestorType &&
+                source.AncestorLevel == 1;
+        }
+
+        return string.IsNullOrWhiteSpace(binding.ElementName) && binding.Source is null && source is null;
     }
 }
 
