@@ -9,9 +9,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Avaron.UI.Reactor;
-using WPFGallery.Navigation;
-using WPFGallery.ViewModels;
-using WPFGallery.Views;
 
 internal static class Program
 {
@@ -25,14 +22,11 @@ internal static class Program
 
         try
         {
-            InstallGalleryTheme(application);
             FirstMountAppliesNativeControlProperties();
             NativeControlPropertiesSurviveStateUpdates(application);
             FirstMountAppliesGeneratedFactoryProperties();
-            GalleryControlContentUsesBodyTextSize();
             FrameHostsPageWithinAvailableWidth();
-            ActualGalleryPageWrapsWithinFrameViewport();
-            ActualGalleryWindowWrapsBasicInput();
+            GalleryWindowUsesReactorAndKeepsShellAligned(application);
             Console.WriteLine("All WPF renderer regression tests passed.");
             return 0;
         }
@@ -112,64 +106,6 @@ internal static class Program
         Require(Math.Abs(textBlock.FontSize - 21d) < 0.01, "generated-factory FontSize is applied on first mount");
     }
 
-    private static void GalleryControlContentUsesBodyTextSize()
-    {
-        var galleryAssembly = typeof(RadioButtonPage).Assembly;
-        var storeType = galleryAssembly.GetType("Avaron.UI.Reactor.Gallery.GalleryPageViewModelStore") ??
-            throw new InvalidOperationException("GalleryPageViewModelStore was not found.");
-        var store = Activator.CreateInstance(storeType, nonPublic: true) ??
-            throw new InvalidOperationException("GalleryPageViewModelStore could not be created.");
-        var catalogType = galleryAssembly.GetType("Avaron.UI.Reactor.Gallery.GalleryCatalog") ??
-            throw new InvalidOperationException("GalleryCatalog was not found.");
-        var entry = catalogType.GetMethod("FindByPageName", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.Invoke(null, ["RadioButtonPage"]) ??
-            throw new InvalidOperationException("RadioButtonPage catalog entry was not found.");
-        var pagesType = galleryAssembly.GetType("Avaron.UI.Reactor.Gallery.GalleryPages") ??
-            throw new InvalidOperationException("GalleryPages was not found.");
-        var pageContent = pagesType.GetMethod("Build", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.Invoke(null, [entry, store]) as Element ??
-            throw new InvalidOperationException("Gallery RadioButton page could not be built.");
-        var frameHost = new ReactorHost(new ElementComponent(
-            WpfNativeControlBuilder.Create<Frame>(
-                properties:
-                [
-                    WpfNativeControlBuilder.Set(nameof(Frame.NavigationUIVisibility), System.Windows.Navigation.NavigationUIVisibility.Hidden)
-                ],
-                children: [pageContent])));
-        var window = new Window
-        {
-            Width = 780,
-            Height = 470,
-            Content = frameHost,
-            ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.Manual,
-            Left = -10000,
-            Top = -10000
-        };
-
-        try
-        {
-            window.Show();
-            window.UpdateLayout();
-            var frame = frameHost.Content as Frame ?? throw new InvalidOperationException("WPF builder did not mount the Gallery Frame.");
-            PumpUntil(() => frame.Content is RadioButtonPage page && page.IsLoaded &&
-                FindVisualChildren<RadioButton>(page).Any() && FindVisualChildren<CheckBox>(page).Any(), TimeSpan.FromSeconds(5));
-            window.UpdateLayout();
-
-            var radioButtonPage = (RadioButtonPage)frame.Content;
-            var radioButton = FindVisualChildren<RadioButton>(radioButtonPage).First();
-            var checkBox = FindVisualChildren<CheckBox>(radioButtonPage).First();
-            Require(Math.Abs(radioButtonPage.FontSize - 14d) < 0.01,
-                $"The Gallery RadioButton Page sets a 14-DIP inheritable body size (actual {radioButtonPage.FontSize:0.0})");
-            Require(Math.Abs(radioButton.FontSize - 14d) < 0.01,
-                $"RadioButton text uses the Gallery's 14-DIP body size (actual {radioButton.FontSize:0.0})");
-            Require(Math.Abs(checkBox.FontSize - 14d) < 0.01,
-                $"CheckBox text uses the Gallery's 14-DIP body size (actual {checkBox.FontSize:0.0})");
-        }
-        finally
-        {
-            window.Close();
-            frameHost.Dispose();
-        }
-    }
     private static void FrameHostsPageWithinAvailableWidth()
     {
         const double windowWidth = 780;
@@ -244,236 +180,119 @@ internal static class Program
         }
     }
 
-    private static void InstallGalleryTheme(Application application)
+    private static void GalleryWindowUsesReactorAndKeepsShellAligned(Application application)
     {
-        var installer = typeof(BasicInputPage).Assembly.GetType("Avaron.UI.Reactor.Gallery.GalleryTheme") ??
-            throw new InvalidOperationException("GalleryTheme was not found.");
-        var install = installer.GetMethod("Install", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static) ??
-            throw new InvalidOperationException("GalleryTheme.Install was not found.");
+        var galleryAssembly = typeof(Avaron.UI.Reactor.Gallery.Program).Assembly;
+        var paletteType = galleryAssembly.GetType("Avaron.UI.Reactor.Gallery.GalleryPalette") ??
+            throw new InvalidOperationException("GalleryPalette was not found.");
+        var install = paletteType.GetMethod("Install", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static) ??
+            throw new InvalidOperationException("GalleryPalette.Install was not found.");
         install.Invoke(null, [application]);
-    }
 
-    private static void ActualGalleryPageWrapsWithinFrameViewport()
-    {
-        const double windowWidth = 780;
-        var page = new BasicInputPage(new BasicInputPageViewModel(new StubNavigationService()));
-        var frameHost = new ReactorHost(new ElementComponent(
-            WpfNativeControlBuilder.Create<Frame>(
-                properties:
-                [
-                    WpfNativeControlBuilder.Set(nameof(Frame.NavigationUIVisibility), System.Windows.Navigation.NavigationUIVisibility.Hidden)
-                ],
-                children: [new WpfNativeInstanceElement(page)])));
-        var shell = new Grid();
-        shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(260) });
-        shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var contentBorder = new Border
-        {
-            Padding = new Thickness(24),
-            Child = frameHost
-        };
-        Grid.SetColumn(contentBorder, 1);
-        shell.Children.Add(contentBorder);
-
-        var window = new Window
-        {
-            Width = windowWidth,
-            Height = 470,
-            Content = shell,
-            ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.Manual,
-            Left = -10000,
-            Top = -10000
-        };
-
-        try
-        {
-            window.Show();
-            window.UpdateLayout();
-            PumpUntil(() => page.IsLoaded && FindVisualChild<WrapPanel>(page) is { ActualWidth: > 0 }, TimeSpan.FromSeconds(5));
-            window.UpdateLayout();
-
-            var frame = frameHost.Content as Frame ?? throw new InvalidOperationException("Reactor did not mount the actual Gallery Frame.");
-            var itemsControl = FindVisualChild<ItemsControl>(page) ??
-                throw new InvalidOperationException("The Basic Input ItemsControl was not created.");
-            var wrapPanel = FindVisualChild<WrapPanel>(itemsControl) ??
-                throw new InvalidOperationException("The Basic Input WrapPanel was not created.");
-            var cards = wrapPanel.Children.Cast<UIElement>().ToArray();
-            Require(cards.Length >= 2, $"expected at least two Basic Input cards, found {cards.Length}");
-            var first = cards[0].TranslatePoint(new Point(0, 0), wrapPanel);
-            var second = cards[1].TranslatePoint(new Point(0, 0), wrapPanel);
-            Require(page.ActualWidth <= frame.ActualWidth + 1,
-                $"the real Basic Input Page should be constrained to Frame width (Page {page.ActualWidth:0.0}, Frame {frame.ActualWidth:0.0})");
-            Require(second.Y > first.Y + 1,
-                "the real Basic Input cards should wrap vertically at Gallery's available width");
-        }
-        finally
-        {
-            window.Close();
-            frameHost.Dispose();
-        }
-    }
-
-    private static void ActualGalleryWindowWrapsBasicInput()
-    {
-        var assembly = typeof(BasicInputPage).Assembly;
-        var windowType = assembly.GetType("Avaron.UI.Reactor.Gallery.GalleryWindow") ??
+        var windowType = galleryAssembly.GetType("Avaron.UI.Reactor.Gallery.GalleryWindow") ??
             throw new InvalidOperationException("GalleryWindow was not found.");
         var window = Activator.CreateInstance(windowType, nonPublic: true) as Window ??
             throw new InvalidOperationException("GalleryWindow could not be constructed.");
-        window.Width = 780;
-        window.Height = 470;
+        window.MinWidth = 0;
+        window.MinHeight = 0;
+        window.Width = 1000;
+        window.Height = 740;
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.Left = -10000;
         window.Top = -10000;
         window.ShowInTaskbar = false;
 
+        var host = window.Content as ReactorHost ??
+            throw new InvalidOperationException("GalleryWindow should host its root through ReactorHost.");
         try
         {
+            Require(host.RootComponent?.GetType().Name == "GalleryRoot",
+                "the GalleryWindow mounts GalleryRoot through Avaron.UI.Reactor");
+
             window.Show();
-            PumpUntil(() => window.IsLoaded && FindVisualChild<TreeView>(window) is not null, TimeSpan.FromSeconds(5));
+            PumpUntil(() => window.IsLoaded &&
+                FindVisualChildren<Button>(window).Any(button =>
+                    StringComparer.Ordinal.Equals(AutomationProperties.GetName(button), "Home")) &&
+                FindVisualChildren<TextBlock>(window).Any(textBlock =>
+                    StringComparer.Ordinal.Equals(textBlock.Text, "WPF Gallery Reactor")),
+                TimeSpan.FromSeconds(5));
             window.UpdateLayout();
 
-            var tree = FindVisualChild<TreeView>(window) ??
-                throw new InvalidOperationException("Gallery navigation TreeView was not created.");
-            var basicInputItem = FindVisualChildren<TreeViewItem>(tree)
-                .SingleOrDefault(item => StringComparer.Ordinal.Equals(item.Tag as string, "Basic Input")) ??
-                throw new InvalidOperationException("Basic Input navigation item was not created.");
-            basicInputItem.IsSelected = true;
+            var title = FindVisualChildren<TextBlock>(window).Single(textBlock =>
+                StringComparer.Ordinal.Equals(textBlock.Text, "WPF Gallery Reactor"));
+            var logo = FindVisualChildren<Border>(window).Single(border =>
+                Math.Abs(border.Width - 38d) < 0.01 &&
+                Math.Abs(border.Height - 38d) < 0.01 &&
+                Math.Abs(border.CornerRadius.TopLeft - 10d) < 0.01);
+            var logoRight = logo.TranslatePoint(new Point(0, 0), window).X + logo.ActualWidth;
+            var titleLeft = title.TranslatePoint(new Point(0, 0), window).X;
+            Require(Math.Abs((titleLeft - logoRight) - 12d) < 1d,
+                $"the Gallery title keeps a 12-DIP gap after its Reactor mark (actual {titleLeft - logoRight:0.00})");
 
-            PumpUntil(() => FindVisualChildren<Frame>(window).Any(frame => frame.Content is BasicInputPage page &&
-                page.IsLoaded && FindVisualChild<WrapPanel>(page) is { ActualWidth: > 0 }), TimeSpan.FromSeconds(5));
-            window.UpdateLayout();
+            Require(FindVisualChildren<TextBlock>(window).Any(textBlock =>
+                    StringComparer.Ordinal.Equals(textBlock.Text, "Avaron.UI.Reactor")),
+                "the Home page is branded Avaron.UI.Reactor");
+            Require(FindVisualChildren<TextBlock>(window).Any(textBlock =>
+                    StringComparer.Ordinal.Equals(textBlock.Text, ".NET 11")),
+                "the Home page advertises .NET 11");
 
-            var frame = FindVisualChildren<Frame>(window).Single(frame => frame.Content is BasicInputPage);
-            var page = (BasicInputPage)frame.Content;
-            var itemsControl = FindVisualChild<ItemsControl>(page) ??
-                throw new InvalidOperationException("The actual Gallery Basic Input ItemsControl was not created.");
-            var wrapPanel = FindVisualChild<WrapPanel>(itemsControl) ??
-                throw new InvalidOperationException("The actual Gallery Basic Input WrapPanel was not created.");
-            var cards = wrapPanel.Children.Cast<UIElement>().ToArray();
-            Require(cards.Length >= 2, $"expected at least two cards in the actual Gallery window, found {cards.Length}");
-            var first = cards[0].TranslatePoint(new Point(0, 0), wrapPanel);
-            var second = cards[1].TranslatePoint(new Point(0, 0), wrapPanel);
-            Require(page.ActualWidth <= frame.ActualWidth + 1,
-                $"the actual Gallery Page should be constrained to Frame width (Page {page.ActualWidth:0.0}, Frame {frame.ActualWidth:0.0})");
-            Require(second.Y > first.Y + 1,
-                "Basic Input cards should wrap vertically in the actual Gallery window");
-
-            var rootItems = tree.Items.OfType<TreeViewItem>().ToArray();
-            Require(rootItems.Length >= 6, $"expected visible root navigation items, found {rootItems.Length}");
-            var visibleRootItems = rootItems.Where(item => item.IsVisible && item.ActualHeight > 0).Take(6).ToArray();
-            Require(visibleRootItems.Length == 6, "at least six root navigation rows should be laid out");
-            var navigationRowMetrics = string.Join("; ", visibleRootItems.Select(item =>
-                $"{item.Tag}: min={item.MinHeight:0.0}, actual={item.ActualHeight:0.0}, desired={item.DesiredSize.Height:0.0}"));
-            Require(visibleRootItems.All(item => Math.Abs(item.ActualHeight - 42d) < 1),
-                $"Gallery root navigation rows should match the original 42-DIP row height ({navigationRowMetrics})");
-            foreach (var item in visibleRootItems)
+            var navigationItems = new[] { "Home", "What's New", "Design Guidance", "Samples", "All Controls", "Basic Input" };
+            foreach (var name in navigationItems)
             {
-                var tag = item.Tag as string ?? "<no tag>";
-                var header = item.Header as FrameworkElement ??
-                    throw new InvalidOperationException($"{tag} navigation item does not expose its header element.");
-                var label = FindVisualChildren<TextBlock>(item)
-                    .Single(textBlock => StringComparer.Ordinal.Equals(textBlock.Text, tag));
-                var icon = FindVisualChildren<TextBlock>(item)
-                    .Single(textBlock => StringComparer.Ordinal.Equals(AutomationProperties.GetName(textBlock), tag + " Page"));
-                var rowCenter = item.ActualHeight / 2;
-                var headerCenter = header.TranslatePoint(new Point(0, header.ActualHeight / 2), item).Y;
-                var labelCenter = label.TranslatePoint(new Point(0, label.ActualHeight / 2), item).Y;
-                var iconCenter = icon.TranslatePoint(new Point(0, icon.ActualHeight / 2), item).Y;
-                Require(Math.Abs(headerCenter - rowCenter) < 0.5,
-                    $"{tag} navigation header should be vertically centered in its {item.ActualHeight:0.0}-DIP row (delta {headerCenter - rowCenter:0.00}).");
-                Require(Math.Abs(labelCenter - rowCenter) < 0.5,
-                    $"{tag} navigation label should be vertically centered in its row (delta {labelCenter - rowCenter:0.00}).");
-                Require(Math.Abs(iconCenter - rowCenter) < 0.5,
-                    $"{tag} navigation icon should be vertically centered in its row (delta {iconCenter - rowCenter:0.00}).");
+                var button = FindNamedButton(window, name);
+                Require(Math.Abs(button.ActualHeight - 38d) < 1d,
+                    $"the '{name}' navigation button uses a consistent 38-DIP row");
+
+                var buttonCenter = button.TranslatePoint(new Point(0, button.ActualHeight / 2), window).Y;
+                var label = FindVisualChildren<TextBlock>(button).Single(textBlock =>
+                    StringComparer.Ordinal.Equals(textBlock.Text, name));
+                var labelCenter = label.TranslatePoint(new Point(0, label.ActualHeight / 2), window).Y;
+                Require(Math.Abs(labelCenter - buttonCenter) < 1d,
+                    $"the '{name}' navigation label is vertically centered in its row");
+
+                var glyph = FindVisualChildren<TextBlock>(button).Single(textBlock =>
+                    StringComparer.Ordinal.Equals(textBlock.FontFamily.Source, "Segoe Fluent Icons"));
+                var glyphCenter = glyph.TranslatePoint(new Point(0, glyph.ActualHeight / 2), window).Y;
+                Require(Math.Abs(glyphCenter - buttonCenter) < 1d,
+                    $"the '{name}' navigation icon is vertically centered in its row");
             }
 
-            var titlebarTitle = FindVisualChildren<TextBlock>(window).Single(textBlock =>
-                StringComparer.Ordinal.Equals(textBlock.Text, "WPF Gallery Reactor") && textBlock.FontSize < 24);
-            var titlebarIcon = FindVisualChildren<Image>(window).Single(image =>
-                Math.Abs(image.ActualWidth - 20d) < 0.5 &&
-                image.TranslatePoint(new Point(0, 0), window).Y < 44d);
-            var titlebarIconRight = titlebarIcon.TranslatePoint(new Point(0, 0), window).X + titlebarIcon.ActualWidth;
-            var titlebarTitleLeft = titlebarTitle.TranslatePoint(new Point(0, 0), window).X;
-            var titlebarGap = titlebarTitleLeft - titlebarIconRight;
-            Require(Math.Abs(titlebarGap - 16d) < 0.5,
-                $"The title icon and title should retain a 16-DIP gap (actual {titlebarGap:0.00}).");
-
-            var basicInputLabel = FindVisualChildren<TextBlock>(basicInputItem)
-                .Single(textBlock => StringComparer.Ordinal.Equals(textBlock.Text, "Basic Input"));
-            Require(Math.Abs(basicInputLabel.FontSize - 14d) < 0.01,
-                "Gallery navigation labels should use the original 14-DIP text size");
-            var backButton = FindVisualChildren<Button>(window).Single(button =>
-                StringComparer.Ordinal.Equals(AutomationProperties.GetName(button), "Back"));
-            var backGlyph = backButton.Content as TextBlock ??
-                throw new InvalidOperationException("Back button should host its glyph in a TextBlock.");
-            Require(backButton.IsEnabled, "Back is enabled after navigating away from Home");
-            Require(backGlyph.Text == "\uE72B" && backGlyph.FontFamily.Source == "Segoe Fluent Icons",
-                "Back button exposes a rendered Fluent glyph TextBlock");
-
-            void RaiseNavigationMouseUp()
-            {
-                var item = FindVisualChildren<TreeViewItem>(tree)
-                    .Single(candidate => StringComparer.Ordinal.Equals(candidate.Tag as string, "Basic Input"));
-                item.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
-                {
-                    RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent
-                });
-            }
-
-            RaiseNavigationMouseUp();
-            PumpUntil(() => FindVisualChildren<TreeViewItem>(tree)
-                .Single(item => StringComparer.Ordinal.Equals(item.Tag as string, "Basic Input")).IsExpanded,
+            Click(FindNamedButton(window, "Expand Basic Input"));
+            PumpUntil(() => FindVisualChildren<Button>(window).Any(button =>
+                StringComparer.Ordinal.Equals(AutomationProperties.GetName(button), "RadioButton")),
                 TimeSpan.FromSeconds(5));
-            Require(true, "clicking a selected navigation category expands its child pages");
-            RaiseNavigationMouseUp();
-            PumpUntil(() => !FindVisualChildren<TreeViewItem>(tree)
-                .Single(item => StringComparer.Ordinal.Equals(item.Tag as string, "Basic Input")).IsExpanded,
+            Click(FindNamedButton(window, "RadioButton"));
+            PumpUntil(() => FindVisualChildren<RadioButton>(window).Count() >= 2 &&
+                FindVisualChildren<TextBox>(window).Any(textBox =>
+                    textBox.Text.Contains("using Avaron.UI.Reactor;", StringComparison.Ordinal)),
                 TimeSpan.FromSeconds(5));
-            Require(true, "clicking an expanded navigation category collapses its child pages");
-
-            backButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            PumpUntil(() => frame.Content is DashboardPage, TimeSpan.FromSeconds(5));
             window.UpdateLayout();
-            Require(!FindVisualChildren<Button>(window).Single(button =>
-                    StringComparer.Ordinal.Equals(AutomationProperties.GetName(button), "Back")).IsEnabled,
-                "Back returns to Home and becomes disabled when history is empty");
-            var homeItem = FindVisualChildren<TreeViewItem>(tree)
-                .Single(item => StringComparer.Ordinal.Equals(item.Tag as string, "Home"));
-            var homeOrigin = homeItem.TranslatePoint(new Point(0, 0), tree);
-            Require(homeItem.IsSelected, "Back restores the Home navigation item selection");
-            Require(homeItem.ActualHeight > 0 && homeOrigin.Y >= -1 &&
-                homeOrigin.Y + homeItem.ActualHeight <= tree.ActualHeight + 1,
-                $"Home remains visible in the navigation pane after returning (y={homeOrigin.Y:0.0}, height={homeItem.ActualHeight:0.0}, pane={tree.ActualHeight:0.0})");
-            var homePage = frame.Content as DashboardPage ??
-                throw new InvalidOperationException("Back navigation did not restore the Home page.");
-            var homeTexts = FindVisualChildren<TextBlock>(homePage).Select(textBlock => textBlock.Text).ToArray();
-            Require(homeTexts.Contains("WPF Gallery Reactor", StringComparer.Ordinal),
-                "The Home page title identifies the Reactor Gallery");
-            Require(homeTexts.Contains(".NET 11", StringComparer.Ordinal),
-                "The Home page advertises .NET 11");
+
+            var radioButtons = FindVisualChildren<RadioButton>(window).ToArray();
+            Require(radioButtons.Length >= 2,
+                $"the RadioButton gallery preview is rendered from Reactor elements (found {radioButtons.Length})");
+            var codeSample = FindVisualChildren<TextBox>(window).First(textBox =>
+                textBox.Text.Contains("using Avaron.UI.Reactor;", StringComparison.Ordinal));
+            Require(codeSample.IsReadOnly && codeSample.Text.Contains(": Component", StringComparison.Ordinal),
+                "the live Gallery code panel displays a copyable Reactor C# component");
+            Require(!codeSample.Text.Contains(".xaml", StringComparison.OrdinalIgnoreCase) &&
+                !codeSample.Text.Contains("xmlns:", StringComparison.OrdinalIgnoreCase),
+                "the live Gallery example contains C# only, not XAML markup");
         }
         finally
         {
             window.Close();
+            host.Dispose();
         }
     }
-    private sealed class StubNavigationService : INavigationService
-    {
-        public event EventHandler<NavigatingEventArgs>? Navigating
-        {
-            add { }
-            remove { }
-        }
 
-        public void Navigate(Type type, bool adjustFocus = true) { }
-        public void NavigateTo(Type type) { }
-        public void SetFrame(Frame frame) { }
-        public void NavigateBack() { }
-        public void NavigateForward() { }
-        public bool IsBackHistoryNonEmpty() => false;
-    }
+    private static Button FindNamedButton(DependencyObject root, string name) =>
+        FindVisualChildren<Button>(root).SingleOrDefault(button =>
+            StringComparer.Ordinal.Equals(AutomationProperties.GetName(button), name)) ??
+        throw new InvalidOperationException($"Button '{name}' was not found.");
+
+    private static void Click(Button button) =>
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     private static Border CreateCard(string label) => new()
     {
         Width = 360,

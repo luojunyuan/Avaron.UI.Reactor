@@ -1,228 +1,156 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 var repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
 var galleryRoot = Path.Combine(repoRoot, "samples", "Avaron.UI.Reactor.Gallery");
-var upstreamGalleryRoot = Path.Combine(repoRoot, "upstream", "WPF-Samples", "Sample Applications", "WPFGallery");
-var catalogPath = Path.Combine(upstreamGalleryRoot, "Models", "ControlsInfoData.json");
-var catalog = JsonDocument.Parse(File.ReadAllText(catalogPath));
-var pageNames = new HashSet<string>(StringComparer.Ordinal);
-var categoryPageNames = new HashSet<string>(StringComparer.Ordinal);
-var leafPageNames = new HashSet<string>(StringComparer.Ordinal);
-var imagePaths = new HashSet<string>(StringComparer.Ordinal);
-Collect(catalog.RootElement);
-
-Require(pageNames.Count == 52, $"expected 52 page names from the pinned WPF Gallery catalog, found {pageNames.Count}");
-
-var galleryProject = File.ReadAllText(Path.Combine(galleryRoot, "Avaron.UI.Reactor.Gallery.csproj"));
-Require(galleryProject.Contains("<Page Include=\"../../upstream/WPF-Samples/Sample Applications/WPFGallery/Views/**/*.xaml\"", StringComparison.Ordinal),
-    "the WPF SDK compiles every source view from the pinned Gallery submodule");
-Require(galleryProject.Contains("<Page Include=\"../../upstream/WPF-Samples/Sample Applications/WPFGallery/Controls/*.xaml\"", StringComparison.Ordinal),
-    "the WPF SDK compiles the upstream Gallery controls");
-Require(galleryProject.Contains("<Page Include=\"../../upstream/WPF-Samples/Sample Applications/WPFGallery/Resources/*.xaml\"", StringComparison.Ordinal),
-    "the WPF SDK compiles the source theme and template dictionaries");
-Require(galleryProject.Contains("Views/**/*.xaml.cs", StringComparison.Ordinal) &&
-        galleryProject.Contains("Controls/*.xaml.cs", StringComparison.Ordinal),
-    "source view and control code-behind files are compiled with their XAML");
-Require(galleryProject.Contains("Microsoft.Xaml.Behaviors.Wpf", StringComparison.Ordinal),
-    "source pages that use WPF behaviors have their required package");
-Require(galleryProject.Contains("WPFGallery.Models.ControlsInfoData.json", StringComparison.Ordinal),
-    "the upstream catalog is embedded under the resource name consumed by the Gallery catalog loader");
-
-var sourceViewsRoot = Path.Combine(upstreamGalleryRoot, "Views");
-var sourceViewFiles = Directory.EnumerateFiles(sourceViewsRoot, "*.xaml", SearchOption.AllDirectories).ToArray();
-var sourceViewRoots = sourceViewFiles.Select(path => (Path: path, Root: XDocument.Load(path).Root!)).ToArray();
-var sourcePageClasses = sourceViewRoots
-    .Where(static item => StringComparer.Ordinal.Equals(item.Root.Name.LocalName, "Page"))
-    .Select(static item => ReadClassName(item.Root))
-    .Where(static name => name is not null)
-    .Select(static name => name!.Split('.').Last())
-    .ToHashSet(StringComparer.Ordinal);
-var sourceWindowClasses = sourceViewRoots
-    .Where(static item => StringComparer.Ordinal.Equals(item.Root.Name.LocalName, "Window"))
-    .Select(static item => ReadClassName(item.Root))
-    .Where(static name => name is not null)
-    .Select(static name => name!.Split('.').Last())
-    .ToHashSet(StringComparer.Ordinal);
-var missingSourcePages = pageNames.Except(sourcePageClasses, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-Require(missingSourcePages.Length == 0,
-    "every catalog page has a source Page class: " + string.Join(", ", missingSourcePages));
-Require(sourcePageClasses.Count == 64, $"expected 64 source Page classes, found {sourcePageClasses.Count}");
-Require(sourceWindowClasses.Contains("FrameWindow"), "the source FrameWindow exists in the pinned Views tree");
-
-foreach (var (path, root) in sourceViewRoots)
-{
-    if (ReadClassName(root) is not null)
-    {
-        Require(File.Exists(Path.ChangeExtension(path, ".xaml.cs")),
-            "missing source code-behind for " + Path.GetRelativePath(upstreamGalleryRoot, path));
-    }
-}
-
-var supplementalPages = new HashSet<string>(StringComparer.Ordinal)
-{
-    "MediaPage", "CanvasPage", "ImagePage", "SettingsPage", "Page1", "Page2",
-    "TextSection", "FillSection", "StrokeSection", "BackgroundSection", "SignalSection", "HighContrastSection"
-};
-var unrepresentedViews = sourcePageClasses.Except(pageNames, StringComparer.Ordinal)
-    .Except(supplementalPages, StringComparer.Ordinal)
-    .Order(StringComparer.Ordinal)
+var projectPath = Path.Combine(galleryRoot, "Avaron.UI.Reactor.Gallery.csproj");
+var project = XDocument.Load(projectPath);
+var projectText = File.ReadAllText(projectPath);
+var sourceFiles = Directory.EnumerateFiles(galleryRoot, "*", SearchOption.AllDirectories)
+    .Where(path => !Path.GetRelativePath(galleryRoot, path)
+        .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+        .Any(static part => part is "bin" or "obj"))
     .ToArray();
-Require(unrepresentedViews.Length == 0,
-    "source pages are either navigable catalog entries or explicitly included supplemental pages: " + string.Join(", ", unrepresentedViews));
+var csharpFiles = sourceFiles.Where(static path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).ToArray();
+var projectSource = string.Join(Environment.NewLine, csharpFiles.Select(File.ReadAllText));
+
+Require(projectText.Contains("<EnableDefaultPageItems>false</EnableDefaultPageItems>", StringComparison.Ordinal),
+    "the Gallery explicitly disables WPF SDK default Page/XAML items");
+Require(!projectText.Contains("upstream", StringComparison.OrdinalIgnoreCase) &&
+        !project.Descendants().Any(static element => element.Name.LocalName is "Page" or "ApplicationDefinition"),
+    "the Gallery project does not compile upstream or local XAML/Page items");
+Require(!sourceFiles.Any(static path => path.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase) ||
+        path.EndsWith(".xaml.cs", StringComparison.OrdinalIgnoreCase)),
+    "the Gallery source tree contains no XAML files or XAML code-behind");
+Require(!projectSource.Contains("WPFGallery", StringComparison.Ordinal) &&
+        !projectSource.Contains("XamlReader", StringComparison.Ordinal) &&
+        !projectSource.Contains("Application.LoadComponent", StringComparison.Ordinal),
+    "the Gallery runtime does not reference upstream pages or load XAML at runtime");
+Require(projectSource.Contains("class GalleryRoot : Component", StringComparison.Ordinal) &&
+        projectSource.Contains("new ReactorHost(new GalleryRoot())", StringComparison.Ordinal) &&
+        projectSource.Contains("class GalleryPages", StringComparison.Ordinal),
+    "the Gallery window, root, and page renderer are mounted as Reactor components");
+
+var samplePath = Path.Combine(galleryRoot, "Models", "GalleryCodeSamples.json");
+var samples = JsonSerializer.Deserialize<List<GallerySample>>(File.ReadAllText(samplePath),
+    new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
+Require(samples.Count == 77, $"expected 77 copyable C# examples, found {samples.Count}");
+
+var catalogPath = Path.Combine(galleryRoot, "Models", "ControlsInfoData.json");
+using var catalogDocument = JsonDocument.Parse(File.ReadAllText(catalogPath));
+var catalogPages = new HashSet<string>(StringComparer.Ordinal);
+CollectPages(catalogDocument.RootElement, catalogPages);
+Require(catalogPages.Contains("CanvasPage"), "the Canvas sample is reachable from the local Gallery navigation catalog");
+Require(catalogPages.Contains("CalendarPage") && catalogPages.Contains("DatePickerPage"),
+    "Calendar and DatePicker examples are reachable from the local Gallery navigation catalog");
 
 var galleryPagesSource = File.ReadAllText(Path.Combine(galleryRoot, "GalleryPages.cs"));
-var galleryRootSource = File.ReadAllText(Path.Combine(galleryRoot, "GalleryRoot.cs"));
-var galleryViewModelsSource = File.ReadAllText(Path.Combine(galleryRoot, "GalleryViewModels.cs"));
-var upstreamAppSource = File.ReadAllText(Path.Combine(upstreamGalleryRoot, "App.xaml.cs"));
-Require(galleryPagesSource.Contains("viewModels.GetPage(pageName)", StringComparison.Ordinal) &&
-        galleryPagesSource.Contains("new WpfNativeInstanceElement(page)", StringComparison.Ordinal) &&
-        galleryPagesSource.Contains("Key = pageName", StringComparison.Ordinal),
-    "each source page is mounted as a keyed native WPF visual inside the Reactor tree");
-Require(galleryRootSource.Contains("GalleryPages.Build(selectedEntry, _viewModels)", StringComparison.Ordinal) &&
-        galleryRootSource.Contains("UseAnnounce(pageTitleRef", StringComparison.Ordinal),
-    "the Reactor shell navigates source views and announces the active page title");
-Require(galleryViewModelsSource.Contains("candidate.Name", StringComparison.Ordinal) &&
-        galleryViewModelsSource.Contains("typeof(Page).IsAssignableFrom(candidate)", StringComparison.Ordinal) &&
-        galleryViewModelsSource.Contains("SetNavigation", StringComparison.Ordinal) &&
-        galleryRootSource.Contains("NavigateToPage", StringComparison.Ordinal),
-    "the source page store resolves compiled source Page types by name, instantiates code-behind, and connects navigation");
-
-var upstreamSingletonPages = Regex.Matches(upstreamAppSource, @"services\.AddSingleton<([A-Za-z0-9_]+Page)>\(\)")
-    .Cast<Match>()
-    .Select(static match => match.Groups[1].Value)
-    .ToHashSet(StringComparer.Ordinal);
-var gallerySingletonPagesMatch = Regex.Match(galleryViewModelsSource, @"SingletonPageNames\s*=\s*\[(?<items>[^\]]*)\]");
-var gallerySingletonPages = Regex.Matches(gallerySingletonPagesMatch.Groups["items"].Value, @"""([A-Za-z0-9_]+Page)""")
-    .Cast<Match>()
-    .Select(static match => match.Groups[1].Value)
-    .ToHashSet(StringComparer.Ordinal);
-Require(gallerySingletonPagesMatch.Success && upstreamSingletonPages.SetEquals(gallerySingletonPages),
-    "the Gallery page store mirrors the source app's singleton page registrations");
-Require(galleryViewModelsSource.Contains("SetActivePage(string pageName)", StringComparison.Ordinal) &&
-        galleryViewModelsSource.Contains("_pages.Remove(cachedPageName)", StringComparison.Ordinal) &&
-        galleryViewModelsSource.Contains("_items.Remove(cachedPageName)", StringComparison.Ordinal),
-    "transient source pages and view models are released when navigation changes");
-Require(galleryViewModelsSource.Contains("FocusNavigationDirection.First", StringComparison.Ordinal) &&
-        galleryRootSource.Contains("RequestPageFocus(adjustFocus)", StringComparison.Ordinal),
-    "navigation restores the source Gallery's focus-first behavior");
-
-var reconcilerSource = File.ReadAllText(Path.Combine(repoRoot, "src", "Avaron.UI.Reactor", "Core", "Reconciler.cs"));
-Require(reconcilerSource.Contains("WpfNativeInstanceElement native => native.Instance", StringComparison.Ordinal) &&
-        reconcilerSource.Contains("if (node.Element is WpfNativeInstanceElement)", StringComparison.Ordinal),
-    "the reconciler mounts native pages without rebuilding their WPF-generated visual tree");
-
-var galleryProgram = File.ReadAllText(Path.Combine(galleryRoot, "Program.cs"));
-foreach (var resourcePath in new[]
+var samplePages = samples.Select(static sample => sample.PageName)
+    .Distinct(StringComparer.Ordinal)
+    .ToArray();
+foreach (var pageName in samplePages)
 {
-    "Resources/PageStyles.xaml", "Resources/Templates.xaml", "Controls/ControlExample.xaml",
-    "Controls/PageHeader.xaml", "Controls/ColorPageExample.xaml", "Controls/ColorTile.xaml"
-})
-{
-    Require(galleryProgram.Contains(resourcePath, StringComparison.Ordinal), "source resource dictionary is loaded: " + resourcePath);
+    Require(catalogPages.Contains(pageName), $"sample page '{pageName}' is present in the local navigation catalog");
+    Require(galleryPagesSource.Contains($"\"{pageName}\"", StringComparison.Ordinal),
+        $"sample page '{pageName}' has a dedicated Reactor preview route");
 }
 
-var localXamlFiles = Directory.EnumerateFiles(galleryRoot, "*.xaml", SearchOption.AllDirectories)
-    .Where(static path => !path.Split(Path.DirectorySeparatorChar).Any(static part => part is "obj" or "bin"))
-    .ToArray();
-Require(localXamlFiles.Length == 0,
-    "Gallery markup comes from the pinned upstream submodule rather than copied or drifted local XAML: " + string.Join(", ", localXamlFiles));
-
-var galleryAssetPaths = Directory.EnumerateFiles(Path.Combine(galleryRoot, "Assets"), "*", SearchOption.AllDirectories)
-    .Select(path => Path.GetRelativePath(galleryRoot, path).Replace(Path.DirectorySeparatorChar, '/'))
-    .ToHashSet(StringComparer.OrdinalIgnoreCase);
-var missingImages = imagePaths.Where(path => !galleryAssetPaths.Contains(path)).ToArray();
-Require(missingImages.Length == 0, "catalog images missing from the Gallery assets: " + string.Join(", ", missingImages));
-
-var galleryCatalogSource = File.ReadAllText(Path.Combine(galleryRoot, "GalleryCatalog.cs"));
-Require(galleryCatalogSource.Contains("JsonSerializer.Deserialize<List<GalleryEntry>>(stream", StringComparison.Ordinal) &&
-        !galleryCatalogSource.Contains("UniqueId = \"Media\"", StringComparison.Ordinal) &&
-        !galleryCatalogSource.Contains("PageName = \"CanvasPage\"", StringComparison.Ordinal),
-    "navigation uses the pinned source catalog without adding routes absent from the source Gallery");
-foreach (var (catalogImageName, resourcePath) in new[]
+var directWpfControlTypes = new HashSet<string>(StringComparer.Ordinal)
 {
-    ("CheckBox.png", "Checkbox.png"),
-    ("Listbox.png", "ListBox.png")
-})
+    "Button", "CheckBox", "RadioButton", "TextBox", "TextBlock", "Border", "Grid", "StackPanel",
+    "WrapPanel", "Canvas", "DockPanel", "ItemsControl", "ListBox", "ListView", "TreeView", "ComboBox",
+    "ComboBoxItem", "DataGrid", "Frame", "Page", "TabControl", "TabItem", "Menu", "MenuItem", "Image",
+    "Slider", "PasswordBox", "RichTextBox", "Calendar", "DatePicker", "ProgressBar", "Expander", "GroupBox",
+    "Label", "Hyperlink", "ResizeGrip", "ToolTip"
+};
+var galleryTrees = csharpFiles.Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), path: path)).ToArray();
+var galleryConstructsNativeControlsDirectly = galleryTrees
+    .SelectMany(static tree => tree.GetRoot().DescendantNodes())
+    .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ObjectCreationExpressionSyntax>()
+    .Select(static creation => creation.Type.ToString().Split('.').Last())
+    .Any(directWpfControlTypes.Contains);
+Require(!galleryConstructsNativeControlsDirectly,
+    "Gallery page and preview visual trees are composed through Reactor elements and builders");
+
+var xmlTagPattern = new Regex(@"(?m)^\s*</?[A-Za-z][A-Za-z0-9_.:-]*(?:\s+[^<>]*)?/?>\s*$", RegexOptions.CultureInvariant);
+foreach (var sample in samples)
 {
-    Require(galleryCatalogSource.Contains($"{catalogImageName}\" => \"Assets/ControlImages/{resourcePath}", StringComparison.Ordinal),
-        $"catalog image casing is mapped for {catalogImageName}");
-    Require(galleryAssetPaths.Contains("Assets/ControlImages/" + resourcePath),
-        $"canonical image asset is present for {catalogImageName}");
+    Require(!string.IsNullOrWhiteSpace(sample.PageName) && !string.IsNullOrWhiteSpace(sample.Header),
+        $"sample metadata is complete for '{sample.PageName}'");
+    Require(sample.Code.Contains("using Avaron.UI.Reactor;", StringComparison.Ordinal) &&
+            sample.Code.Contains(": Component", StringComparison.Ordinal),
+        $"'{sample.Header}' is presented as an Avaron.UI.Reactor component");
+    Require(!sample.Code.Contains("WPFGallery", StringComparison.Ordinal) &&
+            !sample.Code.Contains(".xaml", StringComparison.OrdinalIgnoreCase) &&
+            !sample.Code.Contains("XamlCode", StringComparison.OrdinalIgnoreCase) &&
+            !sample.Code.Contains("xmlns:", StringComparison.OrdinalIgnoreCase) &&
+            !xmlTagPattern.IsMatch(sample.Code),
+        $"'{sample.Header}' contains only C# and no XAML markup or upstream references");
+
+    var syntaxTree = CSharpSyntaxTree.ParseText(sample.Code,
+        new CSharpParseOptions(LanguageVersion.Preview), path: $"{sample.PageName}/{sample.Header}.cs");
+    var syntaxErrors = syntaxTree.GetDiagnostics()
+        .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+        .ToArray();
+    Require(syntaxErrors.Length == 0,
+        $"'{sample.Header}' parses as C#: {string.Join(" | ", syntaxErrors.Select(static error => error.ToString()))}");
+
+    var constructsNativeControlsDirectly = syntaxTree.GetRoot()
+        .DescendantNodes()
+        .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ObjectCreationExpressionSyntax>()
+        .Select(static creation => creation.Type.ToString().Split('.').Last())
+        .Any(directWpfControlTypes.Contains);
+    Require(!constructsNativeControlsDirectly,
+        $"'{sample.Header}' builds its visual tree through Reactor elements instead of direct WPF control constructors");
 }
 
-var upstreamAssetFiles = Directory.EnumerateFiles(Path.Combine(upstreamGalleryRoot, "Assets"), "*", SearchOption.AllDirectories)
-    .Select(path => Path.GetRelativePath(upstreamGalleryRoot, path))
-    .ToArray();
-var missingAssets = upstreamAssetFiles.Select(relativePath => Path.Combine(galleryRoot, relativePath))
-    .Where(path => !File.Exists(path))
-    .ToArray();
-Require(missingAssets.Length == 0, "assets omitted from the pinned WPF Gallery source: " + string.Join(", ", missingAssets));
-var changedAssets = upstreamAssetFiles
-    .Where(relativePath => !File.ReadAllBytes(Path.Combine(upstreamGalleryRoot, relativePath))
-        .SequenceEqual(File.ReadAllBytes(Path.Combine(galleryRoot, relativePath))))
-    .ToArray();
-Require(changedAssets.Length == 0, "source assets differ from the pinned WPF Gallery commit: " + string.Join(", ", changedAssets));
-
-Console.WriteLine($"PASS: {pageNames.Count} catalog pages; {sourcePageClasses.Count} source Page classes and {sourceWindowClasses.Count} source Window classes are compiled; {imagePaths.Count} catalog images resolve; all {upstreamAssetFiles.Length} source assets match the pinned commit.");
-
-void Collect(JsonElement node)
+var requiredSamples = new[] { "CalendarPage", "DatePickerPage", "CanvasPage" };
+foreach (var pageName in requiredSamples)
 {
-    if (node.ValueKind == JsonValueKind.Array)
+    Require(samples.Any(sample => StringComparer.Ordinal.Equals(sample.PageName, pageName)),
+        $"the '{pageName}' page has a C# Reactor sample");
+}
+
+Console.WriteLine($"Gallery Reactor contract passed: {samples.Count} C# examples across {samplePages.Length} pages; no Gallery XAML is compiled or loaded.");
+
+static void CollectPages(JsonElement element, ISet<string> pages)
+{
+    if (element.ValueKind == JsonValueKind.Array)
     {
-        foreach (var child in node.EnumerateArray())
+        foreach (var child in element.EnumerateArray())
         {
-            Collect(child);
+            CollectPages(child, pages);
         }
 
         return;
     }
 
-    if (node.ValueKind != JsonValueKind.Object)
+    if (element.ValueKind != JsonValueKind.Object)
     {
         return;
     }
 
-    if (node.TryGetProperty("PageName", out var pageName) && pageName.ValueKind == JsonValueKind.String)
+    if (element.TryGetProperty("PageName", out var pageName) && pageName.ValueKind == JsonValueKind.String)
     {
-        var name = pageName.GetString()!;
-        if (!pageNames.Add(name))
-        {
-            throw new InvalidOperationException("Duplicate page name in the pinned catalog: " + name);
-        }
-
-        var hasItems = node.TryGetProperty("Items", out var children) && children.ValueKind == JsonValueKind.Array && children.GetArrayLength() > 0;
-        if (hasItems)
-        {
-            categoryPageNames.Add(name);
-        }
-        else
-        {
-            leafPageNames.Add(name);
-        }
+        pages.Add(pageName.GetString()!);
     }
 
-    if (node.TryGetProperty("ImagePath", out var imagePath) && imagePath.ValueKind == JsonValueKind.String)
+    if (element.TryGetProperty("Items", out var items))
     {
-        imagePaths.Add(imagePath.GetString()!);
-    }
-
-    if (node.TryGetProperty("Items", out var items))
-    {
-        Collect(items);
+        CollectPages(items, pages);
     }
 }
 
-static string? ReadClassName(XElement root) =>
-    root.Attributes().FirstOrDefault(static attribute => StringComparer.Ordinal.Equals(attribute.Name.LocalName, "Class"))?.Value;
-
-static string FindRepositoryRoot(string startPath)
+static string FindRepositoryRoot(string start)
 {
-    var directory = new DirectoryInfo(startPath);
+    var directory = new DirectoryInfo(start);
     while (directory is not null)
     {
-        if (File.Exists(Path.Combine(directory.FullName, ".gitmodules")))
+        if (Directory.Exists(Path.Combine(directory.FullName, "samples", "Avaron.UI.Reactor.Gallery")) &&
+            Directory.Exists(Path.Combine(directory.FullName, "src", "Avaron.UI.Reactor")))
         {
             return directory.FullName;
         }
@@ -230,13 +158,15 @@ static string FindRepositoryRoot(string startPath)
         directory = directory.Parent;
     }
 
-    throw new DirectoryNotFoundException("Could not find the repository root from " + startPath);
+    throw new DirectoryNotFoundException($"Could not locate repository root from '{start}'.");
 }
 
-static void Require(bool condition, string failure)
+static void Require(bool condition, string message)
 {
     if (!condition)
     {
-        throw new InvalidOperationException("FAIL: " + failure);
+        throw new InvalidOperationException(message);
     }
 }
+
+internal sealed record GallerySample(string PageName, string Header, string Code);

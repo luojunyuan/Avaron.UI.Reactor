@@ -22,7 +22,7 @@ internal sealed class GalleryEntry
 
 internal static class GalleryCatalog
 {
-    private const string ResourceName = "WPFGallery.Models.ControlsInfoData.json";
+    private const string ResourceName = "Avaron.UI.Reactor.Gallery.Models.ControlsInfoData.json";
 
     public static IReadOnlyList<GalleryEntry> Entries { get; } = Load();
 
