@@ -16,6 +16,7 @@ internal sealed class Reconciler
     private readonly ConditionalWeakTable<FrameworkElement, EventState> _eventStates = new();
     private readonly ConditionalWeakTable<FrameworkElement, Dictionary<PropertyInfo, object?>> _clrPropertyDefaults = new();
     private readonly ConditionalWeakTable<FrameworkElement, NameScopeState> _nameScopes = new();
+    private readonly ConditionalWeakTable<FrameworkElement, AppliedStackMargin> _stackMargins = new();
     private MountedNode? _root;
 
     public FrameworkElement Reconcile(Element element)
@@ -265,9 +266,17 @@ internal sealed class Reconciler
             case HeaderedContentControl headeredContentControl:
             {
                 var headerOffset = SetHeaderElement(headeredContentControl, node);
-                var content = node.Children.Skip(headerOffset).FirstOrDefault()?.Control;
-                SetIfDifferent(headeredContentControl, headeredContentControl.Content, content,
-                    static (target, value) => target.Content = value);
+                var contentNode = node.Children.Skip(headerOffset).FirstOrDefault();
+                if (contentNode is not null)
+                {
+                    SetIfDifferent(headeredContentControl, headeredContentControl.Content, contentNode.Control,
+                        static (target, value) => target.Content = value);
+                }
+                else if (!HasNativeProperty(node.Element, ContentControl.ContentProperty) && oldNodes.Count > 0)
+                {
+                    SetIfDifferent(headeredContentControl, headeredContentControl.Content, null,
+                        static (target, value) => target.Content = value);
+                }
                 break;
             }
 
@@ -279,18 +288,48 @@ internal sealed class Reconciler
             }
 
             case Decorator decorator:
-                SetIfDifferent(decorator, decorator.Child, nextNodes.FirstOrDefault()?.Control, static (target, value) => target.Child = value);
+            {
+                var childNode = nextNodes.FirstOrDefault();
+                if (childNode is not null)
+                {
+                    SetIfDifferent(decorator, decorator.Child, childNode.Control, static (target, value) => target.Child = value);
+                }
+                else if (!HasNativeClrProperty(node.Element, nameof(Decorator.Child)) && oldNodes.Count > 0)
+                {
+                    SetIfDifferent(decorator, decorator.Child, null, static (target, value) => target.Child = value);
+                }
                 break;
+            }
 
             case ContentControl contentControl:
-                SetIfDifferent(contentControl, contentControl.Content, nextNodes.FirstOrDefault()?.Control, static (target, value) => target.Content = value);
+            {
+                var contentNode = nextNodes.FirstOrDefault();
+                if (contentNode is not null)
+                {
+                    SetIfDifferent(contentControl, contentControl.Content, contentNode.Control,
+                        static (target, value) => target.Content = value);
+                }
+                else if (!HasNativeProperty(node.Element, ContentControl.ContentProperty) && oldNodes.Count > 0)
+                {
+                    SetIfDifferent(contentControl, contentControl.Content, null,
+                        static (target, value) => target.Content = value);
+                }
                 break;
+            }
 
             case ItemsControl itemsControl:
                 SynchronizeItemsControl(itemsControl, node);
                 break;
         }
     }
+
+    private static bool HasNativeProperty(Element element, DependencyProperty property) =>
+        element is NativeControlElement nativeElement &&
+        nativeElement.Properties.Any(candidate => candidate.Property == property);
+
+    private static bool HasNativeClrProperty(Element element, string propertyName) =>
+        element is NativeControlElement nativeElement &&
+        nativeElement.ClrProperties.Any(candidate => StringComparer.Ordinal.Equals(candidate.Property.Name, propertyName));
 
     private static int SetHeaderElement(HeaderedContentControl control, MountedNode node)
     {
@@ -825,17 +864,56 @@ internal sealed class Reconciler
         }
     }
 
-    private static void ApplyChildMargin(Element parent, Element child, FrameworkElement control, int index, int count)
+    private void ApplyChildMargin(Element parent, Element child, FrameworkElement control, int index, int count)
     {
-        var margin = child.Modifiers.Margin ?? new Thickness(0);
-        if (parent is StackPanelElement { Spacing: > 0 } stack && index < count - 1)
+        var stack = parent as StackPanelElement;
+        var spacing = stack is { Spacing: > 0 } && index < count - 1
+            ? stack.Spacing
+            : 0;
+        var modifierMargin = child.Modifiers.Margin;
+        AppliedStackMargin? previousInstanceMargin = null;
+        if (child is WpfNativeInstanceElement)
         {
-            margin = stack.Orientation == Orientation.Vertical
-                ? new Thickness(margin.Left, margin.Top, margin.Right, margin.Bottom + stack.Spacing)
-                : new Thickness(margin.Left, margin.Top, margin.Right + stack.Spacing, margin.Bottom);
+            _stackMargins.TryGetValue(control, out previousInstanceMargin);
         }
 
-        control.Margin = margin;
+        var hasMarginModifier = modifierMargin.HasValue;
+        var hasPreviousInstanceMargin = previousInstanceMargin is not null &&
+            control.Margin.Equals(previousInstanceMargin.AppliedMargin);
+
+        var margin = modifierMargin ?? (hasPreviousInstanceMargin
+            ? previousInstanceMargin!.BaseMargin
+            : control.Margin);
+
+        if (spacing <= 0)
+        {
+            if (modifierMargin is { } explicitMargin)
+            {
+                control.Margin = explicitMargin;
+            }
+            else if (hasPreviousInstanceMargin)
+            {
+                control.Margin = margin;
+            }
+
+            _stackMargins.Remove(control);
+            return;
+        }
+
+        var spacedMargin = stack!.Orientation == Orientation.Vertical
+            ? new Thickness(margin.Left, margin.Top, margin.Right, margin.Bottom + spacing)
+            : new Thickness(margin.Left, margin.Top, margin.Right + spacing, margin.Bottom);
+        control.Margin = spacedMargin;
+
+        if (child is WpfNativeInstanceElement && !hasMarginModifier)
+        {
+            _stackMargins.Remove(control);
+            _stackMargins.Add(control, new AppliedStackMargin(margin, spacedMargin));
+        }
+        else
+        {
+            _stackMargins.Remove(control);
+        }
     }
 
     private static void ApplyModifiers(FrameworkElement control, ElementModifiers modifiers)
@@ -1076,4 +1154,6 @@ internal sealed class Reconciler
         public NameScope Scope { get; } = scope;
         public HashSet<string> RegisteredNames { get; } = new(StringComparer.Ordinal);
     }
+
+    private sealed record AppliedStackMargin(Thickness BaseMargin, Thickness AppliedMargin);
 }

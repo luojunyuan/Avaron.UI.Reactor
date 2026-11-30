@@ -1,8 +1,11 @@
 using System.Diagnostics;
 using System.IO;
+using System.Globalization;
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -15,61 +18,109 @@ using static Avaron.UI.Reactor.Factories;
 
 namespace Avaron.UI.Reactor.Gallery;
 
-internal static class GalleryPages
+internal static partial class GalleryPages
 {
+    private sealed record GalleryPerson(string FirstName, string LastName, string Company)
+    {
+        public string Name => FirstName + " " + LastName;
+    }
+
+    private sealed record GalleryProduct(
+        int ProductId,
+        int ProductCode,
+        string ProductName,
+        string QuantityPerUnit,
+        double UnitPrice,
+        int UnitsInStock);
+
+    private sealed class GalleryValidatedTextValue
+    {
+        public string Value { get; set; } = string.Empty;
+    }
+
+    private sealed class GalleryAlphabeticValidationRule : ValidationRule
+    {
+        public override ValidationResult Validate(object value, CultureInfo cultureInfo)
+        {
+            if (value is not string text || text.Length == 0 ||
+                text.All(character => character is >= 'a' and <= 'z' or >= 'A' and <= 'Z'))
+            {
+                return ValidationResult.ValidResult;
+            }
+
+            return new ValidationResult(false, "Only English alphabetic characters (a-z, A-Z) are allowed.");
+        }
+    }
+
     public static Element Build(
         GalleryEntry? entry,
         string activeId,
-        string searchText,
-        Action<string> setSearchText,
         GalleryPalette palette,
-        bool isDarkTheme,
+        ThemeMode themeMode,
         GalleryDemoState demoState,
         Action<string, string, object?> changeDemo,
         Action<string> navigate,
-        Action<bool> setIsDarkTheme,
-        Action resetDemo)
+        Action<ThemeMode> setThemeMode,
+        Ref<FrameworkElement?> homeTileScrollViewerRef,
+        (double HorizontalOffset, double ScrollableWidth) homeTileScrollMetrics,
+        Action<double> scrollHomeTiles,
+        Action<ScrollChangedEventArgs> updateHomeTileScrollMetrics)
     {
         if (StringComparer.Ordinal.Equals(activeId, "Settings") || entry is null)
         {
-            return SettingsPage(palette, isDarkTheme, setIsDarkTheme, resetDemo);
+            return AlignedSettingsPage(palette, themeMode, setThemeMode);
         }
 
         if (StringComparer.Ordinal.Equals(activeId, "Home") ||
             StringComparer.Ordinal.Equals(entry.PageName, "DashboardPage"))
         {
-            return HomePage(palette, navigate);
+            return HomePage(
+                palette,
+                navigate,
+                homeTileScrollViewerRef,
+                homeTileScrollMetrics,
+                scrollHomeTiles,
+                updateHomeTileScrollMetrics);
         }
 
         if (StringComparer.Ordinal.Equals(entry.PageName, "AllSamplesPage"))
         {
-            return AllControlsPage(palette, searchText, setSearchText, navigate);
+            return AlignedAllControlsPage(palette, navigate);
         }
 
         if (StringComparer.Ordinal.Equals(entry.PageName, "UserDashboardPage"))
         {
-            return UserDashboardPage(palette, demoState, changeDemo);
+            return AlignedUserDashboardPage(palette, demoState, changeDemo);
         }
 
-        if (StringComparer.Ordinal.Equals(entry.PageName, "ColorsPage") ||
-            StringComparer.Ordinal.Equals(entry.PageName, "SpacingPage") ||
-            StringComparer.Ordinal.Equals(entry.PageName, "IconsPage"))
+        if (StringComparer.Ordinal.Equals(entry.PageName, "WhatsNewPage"))
         {
-            return DesignGuidePage(entry, palette);
+            return AlignedWhatsNewPage(entry, palette, demoState, changeDemo, navigate);
+        }
+
+        if (entry.PageName is "ColorsPage" or "TypographyPage" or "SpacingPage" or "GeometryPage" or "IconsPage")
+        {
+            return AlignedDesignGuidePage(entry, palette, demoState, changeDemo);
         }
 
         var samples = GalleryCodeSampleCatalog.ForPage(entry.PageName);
         if (samples.Count > 0)
         {
-            return SamplePage(entry, samples, palette, demoState, changeDemo);
+            return AlignedSamplePage(entry, samples, palette, demoState, changeDemo);
         }
 
         return entry.Items.Count > 0
-            ? CategoryPage(entry, palette, navigate)
-            : DesignGuidePage(entry, palette);
+            ? AlignedCategoryPage(entry, palette, navigate)
+            : AlignedDesignGuidePage(entry, palette, demoState, changeDemo);
     }
 
-    private static Element HomePage(GalleryPalette palette, Action<string> navigate)
+    private static Element HomePage(
+        GalleryPalette palette,
+        Action<string> navigate,
+        Ref<FrameworkElement?> tileScrollViewerRef,
+        (double HorizontalOffset, double ScrollableWidth) tileScrollMetrics,
+        Action<double> scrollTiles,
+        Action<ScrollChangedEventArgs> onTileScrollChanged)
     {
         var wallpaper = LoadImage("Assets/win11-dashboard.light.png");
         Brush wallpaperBrush = wallpaper is null
@@ -89,33 +140,35 @@ internal static class GalleryPages
         fadeMask.GradientStops.Add(new GradientStop(Colors.Transparent, 0.9));
         fadeMask.Freeze();
 
-        var hero = Grid(
-            [new GridLength(1, GridUnitType.Star)],
-            [new GridLength(220)],
-            WpfNativeControlBuilder.Create<Border>(
-                    properties:
-                    [
-                        Set(nameof(System.Windows.Controls.Border.Background), wallpaperBrush),
-                        Set(nameof(UIElement.OpacityMask), fadeMask),
-                        Set(nameof(System.Windows.Controls.Border.CornerRadius), new CornerRadius(8, 0, 0, 0))
-                    ])
-                .GridCell(0, 0),
-            VStack(0,
-                    Text(".NET 11", 20, FontWeights.SemiBold, Brushes.Black, TextWrapping.NoWrap)
-                        .Margin(new Thickness(0, 0, 0, 2)),
-                    Text("WPF Gallery Reactor", 36, FontWeights.SemiBold, Brushes.Black, TextWrapping.NoWrap)
-                        .Margin(new Thickness(0, 0, 0, 8)),
+        var heroBackground = WpfNativeControlBuilder.Create<Border>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.Border.Background), wallpaperBrush),
+                    Set(nameof(UIElement.OpacityMask), fadeMask),
+                    Set(nameof(System.Windows.Controls.Border.CornerRadius), new CornerRadius(8, 0, 0, 0))
+                ]);
+
+        var hero = VStack(0,
+                Text(".NET 10", 20, FontWeights.SemiBold, Brushes.Black, TextWrapping.NoWrap)
+                    .Margin(new Thickness(0, 0, 0, 2)),
+                Text("WPF Gallery", 40, FontWeights.SemiBold, Brushes.Black, TextWrapping.NoWrap)
+                    .Margin(new Thickness(0, 0, 0, 8)),
+                Border(
                     Text("A collection of controls, guidelines and samples to build great WPF applications",
                             14,
                             FontWeights.SemiBold,
-                            Brushes.Black)
-                        .Width(300))
-                .Margin(new Thickness(36, 48, 24, 0))
-                .HorizontalAlignment(HorizontalAlignment.Left)
-                .VerticalAlignment(VerticalAlignment.Top)
-                .GridCell(0, 0));
+                            Brushes.Black),
+                    background: Brushes.Transparent,
+                    cornerRadius: new CornerRadius(8),
+                    padding: new Thickness(0, 8, 12, 8))
+                    .MaxWidth(300)
+                    .HorizontalAlignment(HorizontalAlignment.Left))
+            .Margin(new Thickness(36, 48, 0, 0))
+            .HorizontalAlignment(HorizontalAlignment.Left)
+            .VerticalAlignment(VerticalAlignment.Top);
 
-        var tiles = WpfNativeControlBuilder.Create<ScrollViewer>(
+        var homeTileStyle = HomeTileButtonStyle(palette);
+        var tileScrollViewer = WpfNativeControlBuilder.Create<ScrollViewer>(
                 properties:
                 [
                     Set(nameof(System.Windows.Controls.ScrollViewer.HorizontalScrollBarVisibility), ScrollBarVisibility.Hidden),
@@ -131,58 +184,106 @@ internal static class GalleryPages
                             GalleryImage("Assets/AppIcons/WPFGallery_48px.png"),
                             palette,
                             new Thickness(24, 0, 6, 0),
-                            NavigateToPage("SamplesPage", navigate)),
+                            homeTileStyle,
+                            OpenLink("https://learn.microsoft.com/windows/apps/get-started/")),
                         HomeTile(
                             "Windows design",
                             "Design guidelines and toolkits for creating native app experiences.",
                             GalleryImage("Assets/HomeHeaderTiles/Header-WindowsDesign.png"),
                             palette,
-                            new Thickness(6, 0, 6, 0),
-                            NavigateToPage("DesignGuidancePage", navigate)),
+                            default,
+                            homeTileStyle,
+                            OpenLink("https://learn.microsoft.com/windows/apps/design/")),
                         HomeTile(
                             "WPF GitHub",
                             "A robust UI framework for your desktop applications.",
-                            Glyph("\uE943", palette.Text, 48).Width(52).Height(52),
+                            GitHubIcon(palette),
                             palette,
-                            new Thickness(6, 0, 6, 0),
-                            NavigateToPage("AllSamplesPage", navigate)),
+                            default,
+                            homeTileStyle,
+                            OpenLink("https://github.com/dotnet/wpf")),
                         HomeTile(
                             "Code samples",
                             "Find WPF samples that demonstrate specific tasks, features, and APIs.",
-                            Glyph("\uE943", palette.Text, 48).Width(52).Height(52),
+                            GitHubIcon(palette),
                             palette,
-                            new Thickness(6, 0, 6, 0),
-                            NavigateToPage("AllSamplesPage", navigate)),
+                            default,
+                            homeTileStyle,
+                            OpenLink("https://github.com/microsoft/WPF-Samples")),
                         HomeTile(
                             "Partner Center",
                             "Upload your app to the Store.",
                             GalleryImage("Assets/HomeHeaderTiles/Header-Store.dark.png"),
                             palette,
-                            new Thickness(6, 0, 6, 0),
-                            NavigateToPage("SettingsPage", navigate)))
+                            default,
+                            homeTileStyle,
+                            OpenLink("https://developer.microsoft.com/windows/")))
+                ],
+                events:
+                [
+                    WpfNativeControlBuilder.On<ScrollViewer, ScrollChangedEventArgs>(
+                        "ScrollChanged",
+                        (_, args) => onTileScrollChanged(args))
                 ])
+            .WithElementRef(tileScrollViewerRef);
+
+        var scrollButtonStyle = TileGalleryScrollButtonStyle();
+        var showScrollBack = tileScrollMetrics.HorizontalOffset > 0.5;
+        var showScrollForward = tileScrollMetrics.ScrollableWidth > tileScrollMetrics.HorizontalOffset + 0.5;
+        var tiles = Grid(
+                [new GridLength(1, GridUnitType.Star)],
+                [new GridLength(1, GridUnitType.Star)],
+                tileScrollViewer.GridCell(0, 0),
+                TileGalleryScrollButton(
+                        "\uEDD9",
+                        "Scroll left",
+                        showScrollBack,
+                        scrollButtonStyle,
+                        palette,
+                        () => scrollTiles(-210))
+                    .GridCell(0, 0)
+                    .HorizontalAlignment(HorizontalAlignment.Left)
+                    .Margin(new Thickness(8, -16, 0, 0)),
+                TileGalleryScrollButton(
+                        "\uEDDA",
+                        "Scroll right",
+                        showScrollForward,
+                        scrollButtonStyle,
+                        palette,
+                        () => scrollTiles(210))
+                    .GridCell(0, 0)
+                    .HorizontalAlignment(HorizontalAlignment.Right)
+                    .Margin(new Thickness(0, -16, 8, 0)))
             .Height(220);
 
         var overviewEntries = GalleryCatalog.Entries
-            .Where(static entry => entry.IsGroup && entry.Items.Count > 0)
+            .Where(static entry => entry.IsGroup &&
+                entry.Items.Count > 0 &&
+                !StringComparer.Ordinal.Equals(entry.UniqueId, "Design Guidance") &&
+                !StringComparer.Ordinal.Equals(entry.UniqueId, "Samples"))
             .ToArray();
-        var overview = VStack(14,
-                Text("Overview", 16, FontWeights.SemiBold, palette.Text),
-                CatalogTiles(overviewEntries, palette, navigate))
-            .Margin(new Thickness(32, 24, 24, 0));
+        var overviewCards = CatalogTiles(overviewEntries, palette, navigate, new Thickness(-10, 10, 10, 10));
 
-        var recentlyUpdated = GalleryCatalog.Pages
+        var recentlyUpdated = GalleryCatalog.Entries
+            .SelectMany(static entry => new[] { entry }.Concat(entry.Items))
             .Where(static entry => entry.IsNew || entry.IsUpdated)
-            .Take(8)
             .ToArray();
-        Element? recentSection = recentlyUpdated.Length == 0
-            ? null
-            : VStack(14,
-                    Text("Recently added and updated", 16, FontWeights.SemiBold, palette.Text),
-                    CatalogTiles(recentlyUpdated, palette, navigate))
-                .Margin(new Thickness(32, 24, 24, 0));
+        var recentCards = CatalogTiles(recentlyUpdated, palette, navigate, new Thickness(-8, 10, 10, 10));
+        var sections = VStack(0,
+                Text("Overview", 16, FontWeights.SemiBold, palette.Text),
+                overviewCards,
+                Text("Recently added and updated", 16, FontWeights.SemiBold, palette.Text),
+                recentCards)
+            .Margin(new Thickness(32, 24, 0, 0));
 
-        return VStack(0, hero, tiles, overview, recentSection)
+        return ScrollViewer(
+                Grid(
+                    [new GridLength(1, GridUnitType.Star)],
+                    [new GridLength(220), new GridLength(220), GridLength.Auto],
+                    heroBackground.GridCell(0, 0, rowSpan: 2),
+                    hero.GridCell(0, 0),
+                    tiles.GridCell(1, 0),
+                    sections.GridCell(2, 0)))
             .Margin(new Thickness(-24, -16, -24, 12));
     }
 
@@ -192,26 +293,30 @@ internal static class GalleryPages
         Element icon,
         GalleryPalette palette,
         Thickness margin,
+        Style style,
         Action onClick)
     {
         var content = Grid(
             [new GridLength(1, GridUnitType.Star)],
             [new GridLength(56), new GridLength(1, GridUnitType.Star)],
-            icon.GridCell(0, 0),
-            VStack(6,
-                    Text(title, 18, foreground: palette.Text, wrapping: TextWrapping.NoWrap),
-                    Text(description, 12, foreground: palette.Text))
+            Glyph("\uE8A7", palette.Text, 16, HorizontalAlignment.Right, VerticalAlignment.Bottom)
+                .GridCell(0, 0, rowSpan: 3)
+                .Margin(new Thickness(-12)),
+            icon
+                .HorizontalAlignment(HorizontalAlignment.Left)
+                .VerticalAlignment(VerticalAlignment.Top)
+                .GridCell(0, 0),
+            VStack(0,
+                    Text(title, 18, foreground: palette.Text, wrapping: TextWrapping.Wrap)
+                        .Margin(new Thickness(0, 0, 0, 8)),
+                    TextWithTrimming(description, 12, palette.Text))
+                .Margin(new Thickness(0, 16, 0, 0))
                 .GridCell(1, 0));
 
-        return WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+        var button = WpfNativeControlBuilder.Create<Button>(
                 properties:
                 [
-                    Set(nameof(System.Windows.Controls.Control.Background), AcrylicTileBackground(palette)),
-                    Set(nameof(System.Windows.Controls.Control.BorderBrush), palette.Border),
-                    Set(nameof(System.Windows.Controls.Control.BorderThickness), new Thickness(1)),
-                    Set(nameof(System.Windows.Controls.Control.Padding), new Thickness(24)),
-                    Set(nameof(System.Windows.Controls.Control.HorizontalContentAlignment), HorizontalAlignment.Stretch),
-                    Set(nameof(System.Windows.Controls.Control.VerticalContentAlignment), VerticalAlignment.Stretch),
+                    Set(nameof(Control.Style), style),
                     Set("AutomationProperties.Name", title + ". " + description)
                 ],
                 children: [content],
@@ -219,6 +324,12 @@ internal static class GalleryPages
                 [
                     WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) => onClick())
                 ])
+            .Margin(new Thickness(6));
+
+        return Grid(
+                [new GridLength(1, GridUnitType.Star)],
+                [new GridLength(1, GridUnitType.Star)],
+                button)
             .Width(198)
             .Height(220)
             .Margin(margin);
@@ -234,14 +345,77 @@ internal static class GalleryPages
             .Width(52)
             .Height(52);
 
-    private static Action NavigateToPage(string pageName, Action<string> navigate)
+    private static Action OpenLink(string url) =>
+        () => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+
+    private static Element GitHubIcon(GalleryPalette palette)
     {
-        var entry = GalleryCatalog.Pages.FirstOrDefault(candidate =>
-            StringComparer.Ordinal.Equals(candidate.PageName, pageName));
-        return entry is null ? static () => { } : () => navigate(entry.UniqueId);
+        const string geometryData = "M21.7999992370605,0L19.220495223999,0.26007080078125 16.81787109375,1.00595712661743 14.6436157226563,2.18616962432861 12.7492189407349,3.74921894073486 11.1861696243286,5.64361572265625 10.0059566497803,7.81787109375 9.26007080078125,10.2204961776733 9,12.8000001907349 9.65248012542725,16.8459720611572 11.4694375991821,20.3591785430908 14.2401514053345,23.1291217803955 17.7539005279541,24.9453010559082 18.4305686950684,24.8080005645752 18.6273498535156,24.3296756744385 18.6207065582275,23.4247951507568 18.609375,21.9468746185303 16.4340572357178,22.0373229980469 15.1187467575073,21.4822216033936 14.4708204269409,20.7821025848389 14.2976503372192,20.4375 13.8297338485718,19.5214366912842 13.3685493469238,18.947265625 12.8765497207642,18.5656261444092 12.3995819091797,18.1091804504395 12.4844465255737,17.87890625 12.7874250411987,17.7974605560303 12.9647998809814,17.7875003814697 13.8134965896606,18.0311241149902 14.4276065826416,18.4802703857422 14.8007507324219,18.9127178192139 14.926549911499,19.1062507629395 15.8880548477173,20.1437015533447 16.9443283081055,20.494140625 17.9229640960693,20.416259765625 18.6515502929688,20.1687507629395 18.9645938873291,19.1242198944092 19.4640502929688,18.4593753814697 17.3543262481689,18.0241260528564 15.4833002090454,17.014066696167 14.1450357437134,15.1450166702271 13.6336002349854,12.1328001022339 13.9853601455688,10.2268438339233 14.9500007629395,8.69764995574951 14.7027282714844,7.54188776016235 14.7441072463989,6.53565359115601 15.0765495300293,5.30859994888306 15.2825078964233,5.28076791763306 15.9191312789917,5.34375619888306 17.0145378112793,5.71729135513306 18.596851348877,6.62109994888306 21.799976348877,6.19062519073486 25.004674911499,6.62265014648438 26.5845413208008,5.71818733215332 27.6791000366211,5.34472513198853 28.315746307373,5.28210020065308 28.5218753814697,5.31015014648438 28.8556652069092,6.53784370422363 28.8976573944092,7.5438346862793 28.6499996185303,8.69764995574951 29.6154251098633,10.2268533706665 29.9656257629395,12.1328001022339 29.453296661377,15.1497011184692 28.1123065948486,17.0164012908936 26.2366523742676,18.020601272583 24.120325088501,18.4500007629395 24.7275562286377,19.3355484008789 24.9890747070313,20.8187503814697 24.9804744720459,23.0584030151367 24.9718742370605,24.3312511444092 25.1693305969238,24.8128852844238 25.8531246185303,24.9453010559082 29.3641395568848,23.1273632049561 32.1326217651367,20.3568344116211 33.948070526123,16.8442134857178 34.5999984741211,12.8000001907349 34.3399276733398,10.2204961776733 33.5940399169922,7.81787109375 32.4138298034668,5.64361572265625 30.8507804870605,3.74921894073486 28.9563827514648,2.18616962432861 26.7821273803711,1.00595712661743 24.3795032501221,0.26007080078125 21.7999992370605,0z";
+        var path = WpfNativeControlBuilder.Create<System.Windows.Shapes.Path>(properties:
+        [
+            Set(nameof(System.Windows.Shapes.Path.Data), Geometry.Parse(geometryData)),
+            Set(nameof(System.Windows.Shapes.Path.Fill), palette.Text)
+        ]);
+        return WpfNativeControlBuilder.Create<Viewbox>(
+                children: [path])
+            .Height(52)
+            .Margin(new Thickness(-20, 0, 0, 0));
     }
 
-    private static Brush AcrylicTileBackground(GalleryPalette palette)
+    private static Style HomeTileButtonStyle(GalleryPalette palette)
+    {
+        var defaultStyle = Application.Current?.TryFindResource("DefaultButtonStyle") as Style;
+        var style = defaultStyle is null ? new Style(typeof(Button)) : new Style(typeof(Button), defaultStyle);
+        style.Setters.Add(new Setter(Control.BackgroundProperty, AcrylicTileBackground(palette, 0.8)));
+        style.Setters.Add(new Setter(Control.BorderBrushProperty, palette.Border));
+        style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
+        style.Setters.Add(new Setter(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(8)));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(24)));
+        style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+        style.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Stretch));
+        style.Triggers.Add(TileBackgroundTrigger(palette, 0.9, UIElement.IsMouseOverProperty));
+        style.Triggers.Add(TileBackgroundTrigger(palette, 1.0, ButtonBase.IsPressedProperty));
+        return style;
+    }
+
+    private static Style TileGalleryScrollButtonStyle()
+    {
+        var defaultStyle = Application.Current?.TryFindResource("DefaultButtonStyle") as Style;
+        var style = defaultStyle is null ? new Style(typeof(Button)) : new Style(typeof(Button), defaultStyle);
+        style.Setters.Add(new Setter(Control.WidthProperty, 16d));
+        style.Setters.Add(new Setter(Control.HeightProperty, 38d));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
+        style.Setters.Add(new Setter(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(4)));
+        return style;
+    }
+
+    private static Element TileGalleryScrollButton(
+        string glyph,
+        string label,
+        bool isVisible,
+        Style style,
+        GalleryPalette palette,
+        Action onClick) =>
+        WpfNativeControlBuilder.Create<Button>(
+                properties:
+                [
+                    Set(nameof(Control.Style), style),
+                    Set("AutomationProperties.Name", label),
+                    Set("ToolTip", label)
+                ],
+                children: [Glyph(glyph, palette.Text, 8)],
+                events: [WpfNativeControlBuilder.On<Button, RoutedEventArgs>("Click", (_, _) => onClick())])
+            .IsVisible(isVisible)
+            .VerticalAlignment(VerticalAlignment.Center);
+
+    private static Trigger TileBackgroundTrigger(GalleryPalette palette, double opacity, DependencyProperty property)
+    {
+        var trigger = new Trigger { Property = property, Value = true };
+        trigger.Setters.Add(new Setter(Control.BackgroundProperty, AcrylicTileBackground(palette, opacity)));
+        return trigger;
+    }
+
+    private static Brush AcrylicTileBackground(GalleryPalette palette, double opacity)
     {
         var fallback = palette.SurfaceAlt is SolidColorBrush fallbackBrush
             ? fallbackBrush.Color
@@ -253,10 +427,21 @@ internal static class GalleryPages
             SolidColorBrush resourceBrush => resourceBrush.Color,
             _ => fallback
         };
-        var brush = new SolidColorBrush(color) { Opacity = 0.86 };
+        var brush = new SolidColorBrush(color) { Opacity = opacity };
         brush.Freeze();
         return brush;
     }
+
+    private static Element TextWithTrimming(string text, double fontSize, Brush foreground) =>
+        WpfNativeControlBuilder.Create<System.Windows.Controls.TextBlock>(properties:
+        [
+            Set(nameof(System.Windows.Controls.TextBlock.Text), text),
+            Set(nameof(System.Windows.Controls.TextBlock.FontSize), fontSize),
+            Set(nameof(System.Windows.Controls.TextBlock.Foreground), foreground),
+            Set(nameof(System.Windows.Controls.TextBlock.TextWrapping), TextWrapping.Wrap),
+            Set(nameof(System.Windows.Controls.TextBlock.TextTrimming), TextTrimming.CharacterEllipsis),
+            Set(nameof(System.Windows.Controls.TextBlock.LineStackingStrategy), LineStackingStrategy.MaxHeight)
+        ]);
     private static Element SettingsPage(
         GalleryPalette palette,
         bool isDarkTheme,
@@ -297,86 +482,75 @@ internal static class GalleryPages
                 padding: new Thickness(20)));
     }
 
-    private static Element AllControlsPage(
-        GalleryPalette palette,
-        string searchText,
-        Action<string> setSearchText,
-        Action<string> navigate)
+    private static Element AllControlsPage(GalleryPalette palette, Action<string> navigate)
     {
-        var groups = string.IsNullOrWhiteSpace(searchText)
-            ? GalleryCatalog.Entries
-                .Where(static entry => entry.IsGroup && entry.Items.Count > 0)
-                .ToArray()
-            : GalleryCatalog.Filter(searchText)
-                .Where(static entry => entry.IsGroup)
-                .ToArray();
-        var search = Border(
-                HStack(8,
-                    Glyph("\uE721", palette.Muted, 14),
-                    new TextBoxElement(searchText, setSearchText, Background: palette.SurfaceAlt, Foreground: palette.Text, Padding: new Thickness(0))
-                        .WithKey("gallery-search")
-                        .Height(30)
-                        .VerticalAlignment(VerticalAlignment.Center)),
-                background: palette.SurfaceAlt,
-                borderBrush: palette.Border,
-                borderThickness: new Thickness(1),
-                cornerRadius: new CornerRadius(6),
-                padding: new Thickness(10, 0, 8, 0))
-            .Width(320)
-            .Height(38);
+        var entries = GalleryCatalog.Entries
+            .Where(static entry => !StringComparer.Ordinal.Equals(entry.UniqueId, "Samples"))
+            .SelectMany(static entry => entry.Items)
+            .ToArray();
 
-        return VStack(20,
-            PageHeading("All Controls", "Browse every control category. Open a control to see its live preview and Reactor C# source.", palette),
-            search,
-            CatalogTiles(groups, palette, navigate));
+        return VStack(0,
+            PageHeading("All Controls", string.Empty, palette)
+                .Margin(new Thickness(0, 0, 0, 40)),
+            CatalogTiles(entries, palette, navigate, new Thickness(-2, 10, 10, 10)));
     }
 
     private static Element CategoryPage(GalleryEntry entry, GalleryPalette palette, Action<string> navigate) =>
-        VStack(20,
-            PageHeading(entry.Title, string.IsNullOrWhiteSpace(entry.Description)
-                ? "Explore the controls and examples in this section."
-                : entry.Description,
-                palette),
+        VStack(0,
+            PageHeading(entry.Title, entry.Description, palette)
+                .Margin(new Thickness(0, 0, 0, 40)),
             CatalogTiles(entry.Items, palette, navigate));
 
-    private static Element CatalogTiles(IReadOnlyList<GalleryEntry> entries, GalleryPalette palette, Action<string> navigate)
+    private static Element CatalogTiles(
+        IReadOnlyList<GalleryEntry> entries,
+        GalleryPalette palette,
+        Action<string> navigate,
+        Thickness? panelMargin = null)
     {
-        if (entries.Count == 0)
-        {
-            return EmptyState("No matching controls", "Try another search term or choose a category from the navigation.", palette);
-        }
+        var cards = entries
+            .Select(entry => NavigationCard(entry, palette, () => navigate(entry.UniqueId)))
+            .ToArray();
 
-        var rows = Enumerable.Repeat(GridLength.Auto, (entries.Count + 1) / 2).ToArray();
-        var tiles = entries.Select((entry, index) => CategoryTile(entry, palette, () => navigate(entry.UniqueId))
-            .GridCell(index / 2, index % 2)
-            .Margin(new Thickness(index % 2 == 0 ? 0 : 8, 0, index % 2 == 0 ? 8 : 0, 16)))
-            .Cast<Element?>().ToArray();
-        return Grid([new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star)], rows, tiles);
+        return WpfNativeControlBuilder.Create<WrapPanel>(
+            properties:
+            [
+                Set(nameof(WrapPanel.Orientation), Orientation.Horizontal)
+            ],
+            children: cards)
+            .Margin(panelMargin ?? new Thickness(10));
     }
 
-    private static Element CategoryTile(GalleryEntry entry, GalleryPalette palette, Action onClick)
+    private static Element NavigationCard(GalleryEntry entry, GalleryPalette palette, Action onClick)
     {
-        var sampleCount = GalleryCodeSampleCatalog.ForPage(entry.PageName).Count;
-        var description = string.IsNullOrWhiteSpace(entry.Description)
-            ? "Open this page to explore its Reactor-rendered example."
-            : entry.Description;
-        return Border(
-            VStack(13,
-                HStack(12,
-                    Border(Glyph(string.IsNullOrWhiteSpace(entry.IconGlyph) ? "\uE8A5" : entry.IconGlyph, palette.Accent, 19),
-                        background: palette.AccentSoft,
-                        cornerRadius: new CornerRadius(10),
-                        padding: new Thickness(11)),
-                    VStack(3,
-                        Text(entry.Title, 16, FontWeights.SemiBold, palette.Text),
-                        Text(sampleCount == 0 ? "Section" : $"{sampleCount} C# sample{(sampleCount == 1 ? "" : "s")}", 12, foreground: palette.Muted))),
-                Text(description, 13, foreground: palette.Muted),
-                ActionButton(sampleCount == 0 ? "Open section" : "View examples", onClick, palette)),
-            background: palette.Surface,
-            borderBrush: palette.Border,
-            borderThickness: new Thickness(1),
-            cornerRadius: new CornerRadius(12),
-            padding: new Thickness(16));
+        Element image = string.IsNullOrWhiteSpace(entry.ImagePath)
+            ? Glyph(entry.IconGlyph, palette.Text, 50).Width(50).Height(50)
+            : GalleryImage(entry.ImagePath).Width(50).Height(50);
+        var content = HStack(0,
+            image.Margin(new Thickness(0, 0, 8, 0)),
+            VStack(0,
+                Text(entry.Title, 14, FontWeights.SemiBold, palette.Text, TextWrapping.NoWrap)
+                    .Margin(new Thickness(10, 0, 0, 0)),
+                Text(entry.Description, 12, foreground: palette.Muted, wrapping: TextWrapping.Wrap)
+                    .Width(240)
+                    .Margin(new Thickness(10, 0, 0, 0))));
+
+        var properties = new List<WpfNamedProperty>();
+        if (Application.Current?.TryFindResource("DefaultButtonStyle") is Style buttonStyle)
+        {
+            properties.Add(Set(nameof(Control.Style), buttonStyle));
+        }
+
+        properties.Add(Set(nameof(Control.HorizontalContentAlignment), HorizontalAlignment.Left));
+        properties.Add(Set(nameof(Control.Padding), new Thickness(20, 10, 20, 10)));
+        properties.Add(Set("AutomationProperties.Name", $"{entry.Title}Page. {entry.Description}"));
+
+        return WpfNativeControlBuilder.Create<Button>(
+                properties: properties,
+                children: [content],
+                events: [WpfNativeControlBuilder.On<Button, RoutedEventArgs>("Click", (_, _) => onClick())])
+            .Width(360)
+            .Height(90)
+            .Margin(new Thickness(7));
     }
 
     private static Element DesignGuidePage(GalleryEntry entry, GalleryPalette palette)
@@ -550,14 +724,63 @@ internal static class GalleryPages
         GalleryDemoState state,
         Action<string, string, object?> changeDemo)
     {
-        var key = Key(index, "clicks");
-        var clicks = state.Get(entry.PageName, key, 0);
-        var label = sample.Header.Contains("Accent", StringComparison.OrdinalIgnoreCase)
-            ? "Accent action"
-            : "Click me";
-        return VStack(12,
-            ActionButton(label, () => changeDemo(entry.PageName, key, clicks + 1), palette, primary: sample.Header.Contains("Accent", StringComparison.OrdinalIgnoreCase)),
-            Text(clicks == 0 ? "The button is ready." : $"Clicked {clicks} time{(clicks == 1 ? "" : "s")}.", 13, foreground: palette.Muted));
+        var isAccent = index == 1;
+        var enabledKey = Key(index, "enabled");
+        var isEnabled = state.Get(entry.PageName, enabledKey, true);
+        var clickKey = Key(index, "clicks");
+        var clicks = state.Get(entry.PageName, clickKey, 0);
+        var button = WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+            properties:
+            [
+                Set(nameof(System.Windows.Controls.Control.IsEnabled), isEnabled),
+                Set("AutomationProperties.Name", isAccent ? "WPF Accent" : "Standard WPF"),
+                .. (isAccent
+                    ? new[]
+                    {
+                        Set(nameof(System.Windows.Controls.Control.Style), Application.Current?.TryFindResource("AccentButtonStyle")),
+                        Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left)
+                    }
+                    : new[]
+                    {
+                        Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left)
+                    })
+            ],
+            children:
+            [
+                isAccent
+                    ? HStack(6, Text("WPF Accent Button", 14))
+                    : Text("Standard WPF button", 14, foreground: palette.Text)
+            ],
+            events:
+            [
+                WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                    changeDemo(entry.PageName, clickKey, clicks + 1))
+            ]);
+
+        if (isAccent)
+        {
+            return button;
+        }
+
+        var disableCheckBox = WpfNativeControlBuilder.Create<System.Windows.Controls.CheckBox>(
+            properties:
+            [
+                Set(nameof(System.Windows.Controls.ContentControl.Content), "Disable button"),
+                Set(nameof(System.Windows.Controls.Primitives.ToggleButton.IsChecked), !isEnabled),
+                Set("AutomationProperties.Name", "Disable button"),
+                Set(nameof(System.Windows.FrameworkElement.VerticalAlignment), VerticalAlignment.Center)
+            ],
+            events:
+            [
+                WpfNativeControlBuilder.On<System.Windows.Controls.CheckBox, RoutedEventArgs>("Click", (control, _) =>
+                    changeDemo(entry.PageName, enabledKey, control.IsChecked != true))
+            ]);
+
+        return Grid(
+            [new GridLength(1, GridUnitType.Star), GridLength.Auto],
+            [GridLength.Auto],
+            button.GridCell(0, 0),
+            disableCheckBox.GridCell(0, 1).Margin(new Thickness(16, 0, 0, 0)));
     }
 
     private static Element CheckBoxPreview(
@@ -568,33 +791,87 @@ internal static class GalleryPages
         GalleryDemoState state,
         Action<string, string, object?> changeDemo)
     {
-        var key = Key(index, "checked");
-        var isThreeState = sample.Header.Contains("3-state", StringComparison.OrdinalIgnoreCase);
-        if (isThreeState)
+        if (index == 2)
         {
-            var value = state.Get<bool?>(entry.PageName, key, false);
-            return VStack(10,
+            var selectAllKey = Key(index, "select-all");
+            var optionOneKey = Key(index, "option-one");
+            var optionTwoKey = Key(index, "option-two");
+            var optionThreeKey = Key(index, "option-three");
+            var selectAll = state.Get<bool?>(entry.PageName, selectAllKey, null);
+            var optionOne = state.Get(entry.PageName, optionOneKey, false);
+            var optionTwo = state.Get(entry.PageName, optionTwoKey, true);
+            var optionThree = state.Get(entry.PageName, optionThreeKey, false);
+
+            Element Option(string label, string key, bool value) =>
                 WpfNativeControlBuilder.Create<System.Windows.Controls.CheckBox>(
                     properties:
                     [
-                        Set(nameof(System.Windows.Controls.ContentControl.Content), "Allow mixed state"),
-                        Set(nameof(System.Windows.Controls.Primitives.ToggleButton.IsThreeState), true),
+                        Set(nameof(System.Windows.Controls.ContentControl.Content), label),
                         Set(nameof(System.Windows.Controls.Primitives.ToggleButton.IsChecked), value),
-                        Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                        Set(nameof(System.Windows.Controls.Control.FontSize), 14d)
+                        Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(24, 0, 0, 0))
                     ],
                     events:
                     [
                         WpfNativeControlBuilder.On<System.Windows.Controls.CheckBox, RoutedEventArgs>("Click", (control, _) =>
-                            changeDemo(entry.PageName, key, control.IsChecked))
-                    ]),
-                Text(value is null ? "Current value: indeterminate" : $"Current value: {value.Value}", 12, foreground: palette.Muted));
+                        {
+                            var next = control.IsChecked == true;
+                            changeDemo(entry.PageName, key, next);
+                            var allSelected = key == optionOneKey
+                                ? next && optionTwo && optionThree
+                                : key == optionTwoKey
+                                    ? optionOne && next && optionThree
+                                    : optionOne && optionTwo && next;
+                            var allClear = key == optionOneKey
+                                ? !next && !optionTwo && !optionThree
+                                : key == optionTwoKey
+                                    ? !optionOne && !next && !optionThree
+                                    : !optionOne && !optionTwo && !next;
+                            changeDemo(entry.PageName, selectAllKey, allSelected ? true : allClear ? false : null);
+                        })
+                    ]);
+
+            var selectAllCheckBox = WpfNativeControlBuilder.Create<System.Windows.Controls.CheckBox>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.ContentControl.Content), "Select all"),
+                    Set(nameof(System.Windows.Controls.Primitives.ToggleButton.IsThreeState), true),
+                    Set(nameof(System.Windows.Controls.Primitives.ToggleButton.IsChecked), selectAll)
+                ],
+                events:
+                [
+                    WpfNativeControlBuilder.On<System.Windows.Controls.CheckBox, RoutedEventArgs>("Click", (control, _) =>
+                    {
+                        var next = control.IsChecked;
+                        var setAll = next == true;
+                        changeDemo(entry.PageName, optionOneKey, setAll);
+                        changeDemo(entry.PageName, optionTwoKey, setAll);
+                        changeDemo(entry.PageName, optionThreeKey, setAll);
+                        changeDemo(entry.PageName, selectAllKey, setAll);
+                    })
+                ]);
+
+            return VStack(0,
+                selectAllCheckBox,
+                Option("Option 1", optionOneKey, optionOne),
+                Option("Option 2", optionTwoKey, optionTwo),
+                Option("Option 3", optionThreeKey, optionThree));
         }
 
-        var isChecked = state.Get(entry.PageName, key, index == 0);
-        return VStack(10,
-            new CheckBoxElement("Enable this option", isChecked, value => changeDemo(entry.PageName, key, value == true)),
-            Text(isChecked ? "The option is enabled." : "The option is disabled.", 12, foreground: palette.Muted));
+        var key = Key(index, "checked");
+        var checkedValue = state.Get<bool?>(entry.PageName, key, index == 1 ? null : false);
+        return WpfNativeControlBuilder.Create<System.Windows.Controls.CheckBox>(
+            properties:
+            [
+                Set(nameof(System.Windows.Controls.ContentControl.Content), index == 0 ? "Two-state CheckBox" : "Three-state CheckBox"),
+                Set(nameof(System.Windows.Controls.Primitives.ToggleButton.IsThreeState), index == 1),
+                Set(nameof(System.Windows.Controls.Primitives.ToggleButton.IsChecked), checkedValue),
+                Set("AutomationProperties.Name", index == 0 ? "Sample Two State" : "Sample Three State")
+            ],
+            events:
+            [
+                WpfNativeControlBuilder.On<System.Windows.Controls.CheckBox, RoutedEventArgs>("Click", (control, _) =>
+                    changeDemo(entry.PageName, key, control.IsChecked))
+            ]);
     }
 
     private static Element ComboBoxPreview(
@@ -605,29 +882,58 @@ internal static class GalleryPages
         Action<string, string, object?> changeDemo)
     {
         var key = Key(index, "selected");
-        var options = new[] { "Avaron.UI.Reactor", "WPF", ".NET 11", "C#" };
-        var selected = state.Get(entry.PageName, key, Math.Min(index, options.Length - 1));
+        var options = index switch
+        {
+            0 => new[] { "Blue", "Green", "Red", "Yellow" },
+            1 => new[] { "Arial", "Comic Sans MS", "Segoe UI", "Times New Roman" },
+            _ => new[] { "8", "9", "10", "11", "12", "14", "16", "18", "20", "24", "28", "36", "48", "72" }
+        };
+        var selected = state.Get(entry.PageName, key, 0);
         var isEditable = index == 2;
-        var items = options.Select(option => WpfNativeControlBuilder.Create<System.Windows.Controls.ComboBoxItem>(
-            properties: [Set(nameof(System.Windows.Controls.ContentControl.Content), option)])).Cast<Element?>().ToArray();
-        return VStack(10,
-            WpfNativeControlBuilder.Create<System.Windows.Controls.ComboBox>(
+        var comboBoxProperties = new List<WpfNamedProperty>
+        {
+            Set(nameof(System.Windows.FrameworkElement.MinWidth), 200d),
+            Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+            Set(nameof(System.Windows.Controls.ComboBox.IsEditable), isEditable),
+            Set(nameof(System.Windows.Controls.Primitives.Selector.SelectedIndex), selected),
+            Set("AutomationProperties.Name", index switch
+            {
+                0 => "Sample defined inline",
+                1 => "Sample item source set",
+                _ => "Editable"
+            })
+        };
+        if (index == 1)
+        {
+            comboBoxProperties.Add(Set(nameof(System.Windows.Controls.ItemsControl.ItemsSource), options));
+        }
+        else if (index == 2)
+        {
+            comboBoxProperties.Add(Set(nameof(System.Windows.Controls.ItemsControl.ItemsSource), options.Select(int.Parse).ToArray()));
+            comboBoxProperties.Add(Set(nameof(System.Windows.Controls.ComboBox.IsTabStop), false));
+        }
+
+        var items = index == 0
+            ? options.Select(option => WpfNativeControlBuilder.Create<System.Windows.Controls.ComboBoxItem>(
+                properties: [Set(nameof(System.Windows.Controls.ContentControl.Content), option)])).Cast<Element?>().ToArray()
+            : Array.Empty<Element?>();
+
+        return WpfNativeControlBuilder.Create<System.Windows.Controls.ComboBox>(
                 properties:
-                [
-                    Set(nameof(System.Windows.Controls.Primitives.Selector.SelectedIndex), selected),
-                    Set(nameof(System.Windows.Controls.ComboBox.IsEditable), isEditable),
-                    Set(nameof(System.Windows.Controls.Control.MinWidth), 230d),
-                    Set(nameof(System.Windows.Controls.Control.Padding), new Thickness(8, 5, 8, 5)),
-                    Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                    Set(nameof(System.Windows.Controls.Control.Background), palette.Surface)
-                ],
+                comboBoxProperties,
                 children: items,
                 events:
                 [
+                    WpfNativeControlBuilder.On<System.Windows.Controls.ComboBox, RoutedEventArgs>("Loaded", (control, _) =>
+                        control.SelectedIndex = selected),
                     WpfNativeControlBuilder.On<System.Windows.Controls.ComboBox, SelectionChangedEventArgs>("SelectionChanged", (control, _) =>
-                        changeDemo(entry.PageName, key, control.SelectedIndex))
-                ]),
-            Text($"Selected: {options[Math.Clamp(selected, 0, options.Length - 1)]}", 12, foreground: palette.Muted));
+                    {
+                        if (control.SelectedIndex >= 0 && control.SelectedIndex != selected)
+                        {
+                            changeDemo(entry.PageName, key, control.SelectedIndex);
+                        }
+                    })
+                ]);
     }
 
     private static Element RadioPreview(
@@ -639,46 +945,86 @@ internal static class GalleryPages
     {
         var key = Key(index, "choice");
         var selected = state.Get(entry.PageName, key, 0);
-        var options = new[] { "Reactor", "Native WPF" };
         var rightToLeft = index == 1;
-        return VStack(10,
-            WpfNativeControlBuilder.Create<StackPanel>(
+        var groupName = rightToLeft ? "radio_group_two" : "radio_group_one";
+        var radios = new[] { "Option 1", "Option 2", "Option 3" }
+            .Select((label, optionIndex) => WpfNativeControlBuilder.Create<System.Windows.Controls.RadioButton>(
                 properties:
                 [
-                    Set(nameof(StackPanel.Orientation), Orientation.Horizontal),
-                    Set(nameof(FrameworkElement.FlowDirection), rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight)
+                    Set(nameof(System.Windows.Controls.ContentControl.Content), label),
+                    Set(nameof(System.Windows.Controls.RadioButton.GroupName), groupName),
+                    Set(nameof(System.Windows.Controls.Primitives.ToggleButton.IsChecked), optionIndex == selected),
+                    Set(nameof(System.Windows.FrameworkElement.FlowDirection), rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight),
+                    Set("AutomationProperties.Name", $"{(rightToLeft ? "Left Flow" : "Default")} Radio Option {optionIndex + 1}")
                 ],
-                children:
+                events:
                 [
-                    RadioOption(entry, key, 0, options[0], selected, palette, changeDemo, rightToLeft),
-                    RadioOption(entry, key, 1, options[1], selected, palette, changeDemo, rightToLeft)
-                ]),
-            Text("Choose one option.", 12, foreground: palette.Muted));
-    }
+                    WpfNativeControlBuilder.On<System.Windows.Controls.RadioButton, RoutedEventArgs>("Checked", (_, _) =>
+                        changeDemo(entry.PageName, key, optionIndex))
+                ]))
+            .Cast<Element?>().ToArray();
 
-    private static Element RadioOption(
-        GalleryEntry entry,
-        string key,
-        int value,
-        string label,
-        int selected,
-        GalleryPalette palette,
-        Action<string, string, object?> changeDemo,
-        bool rightToLeft) =>
-        WpfNativeControlBuilder.Create<System.Windows.Controls.RadioButton>(
+        var radioPanel = WpfNativeControlBuilder.Create<System.Windows.Controls.StackPanel>(
             properties:
             [
-                Set(nameof(System.Windows.Controls.ContentControl.Content), label),
-                Set(nameof(System.Windows.Controls.Primitives.ToggleButton.IsChecked), selected == value),
-                Set(nameof(System.Windows.Controls.RadioButton.GroupName), "gallery-radio-" + key),
-                Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                Set(nameof(System.Windows.FrameworkElement.FlowDirection), rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight)
+                Set(nameof(System.Windows.Controls.StackPanel.Orientation), Orientation.Vertical),
+                Set("KeyboardNavigation.TabNavigation", KeyboardNavigationMode.Once),
+                Set("KeyboardNavigation.DirectionalNavigation", KeyboardNavigationMode.Cycle)
+            ],
+            children: radios);
+
+        if (rightToLeft)
+        {
+            return radioPanel;
+        }
+
+        var enabledKey = Key(index, "enabled");
+        var isEnabled = state.Get(entry.PageName, enabledKey, true);
+        var disableCheckBox = WpfNativeControlBuilder.Create<System.Windows.Controls.CheckBox>(
+            properties:
+            [
+                Set(nameof(System.Windows.Controls.ContentControl.Content), "Disable RadioButton's"),
+                Set(nameof(System.Windows.Controls.Primitives.ToggleButton.IsChecked), !isEnabled),
+                Set("AutomationProperties.Name", "Disable RadioButton's"),
+                Set(nameof(System.Windows.FrameworkElement.VerticalAlignment), VerticalAlignment.Center)
             ],
             events:
             [
-                WpfNativeControlBuilder.On<System.Windows.Controls.RadioButton, RoutedEventArgs>("Checked", (_, _) =>
-                    changeDemo(entry.PageName, key, value))
+                WpfNativeControlBuilder.On<System.Windows.Controls.CheckBox, RoutedEventArgs>("Click", (control, _) =>
+                    changeDemo(entry.PageName, enabledKey, control.IsChecked != true))
             ]);
+        // Keep the native checkbox as a separate grid child, as in the upstream example.
+        var enabledRadioItems = new[] { "Option 1", "Option 2", "Option 3" }
+            .Select((label, optionIndex) => WpfNativeControlBuilder.Create<System.Windows.Controls.RadioButton>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.ContentControl.Content), label),
+                    Set(nameof(System.Windows.Controls.RadioButton.GroupName), groupName),
+                    Set(nameof(System.Windows.Controls.Primitives.ToggleButton.IsChecked), optionIndex == selected),
+                    Set(nameof(System.Windows.Controls.Control.IsEnabled), isEnabled),
+                    Set("AutomationProperties.Name", $"Default Radio Option {optionIndex + 1}")
+                ],
+                events:
+                [
+                    WpfNativeControlBuilder.On<System.Windows.Controls.RadioButton, RoutedEventArgs>("Checked", (_, _) =>
+                        changeDemo(entry.PageName, key, optionIndex))
+                ]))
+            .Cast<Element?>().ToArray();
+        var enabledRadios = WpfNativeControlBuilder.Create<System.Windows.Controls.StackPanel>(
+            properties:
+            [
+                Set(nameof(System.Windows.Controls.StackPanel.Orientation), Orientation.Vertical),
+                Set("KeyboardNavigation.TabNavigation", KeyboardNavigationMode.Once),
+                Set("KeyboardNavigation.DirectionalNavigation", KeyboardNavigationMode.Cycle)
+            ],
+            children: enabledRadioItems);
+
+        return Grid(
+            [new GridLength(1, GridUnitType.Star), GridLength.Auto],
+            [GridLength.Auto],
+            enabledRadios.GridCell(0, 0),
+            disableCheckBox.GridCell(0, 1).Margin(new Thickness(16, 0, 0, 0)));
+    }
 
     private static Element SliderPreview(
         GalleryEntry entry,
@@ -688,47 +1034,120 @@ internal static class GalleryPages
         Action<string, string, object?> changeDemo)
     {
         var key = Key(index, "value");
-        var value = state.Get(entry.PageName, key, 38d + index * 12);
-        var minimum = index == 1 ? -20 : 0;
-        var maximum = index == 1 ? 80 : 100;
-        var slider = new SliderElement(value, minimum, maximum, next => changeDemo(entry.PageName, key, next))
-            .Width(index == 3 ? 190 : 320)
-            .Height(index == 3 ? 180 : 30);
-        if (index == 3)
+        var initialValue = index == 1 ? 500d : 0d;
+        var value = state.Get(entry.PageName, key, initialValue);
+        var minimum = index == 1 ? 500d : 0d;
+        var maximum = index == 1 ? 1000d : 100d;
+        var sliderProperties = new List<WpfNamedProperty>
         {
-            return HStack(20,
-                slider,
-                Text($"{value:0}", 13, FontWeights.SemiBold, palette.Text).VerticalAlignment(VerticalAlignment.Center));
+            Set(nameof(System.Windows.FrameworkElement.Width), 200d),
+            Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0)),
+            Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+            Set(nameof(System.Windows.FrameworkElement.VerticalAlignment), VerticalAlignment.Center),
+            Set(nameof(System.Windows.Controls.Primitives.RangeBase.Minimum), minimum),
+            Set(nameof(System.Windows.Controls.Primitives.RangeBase.Maximum), maximum),
+            Set(nameof(System.Windows.Controls.Primitives.RangeBase.Value), value),
+            Set(nameof(System.Windows.Controls.Slider.IsSnapToTickEnabled), true),
+            Set("AutomationProperties.Name", index switch
+            {
+                0 => "Simple",
+                1 => "Range and steps specified",
+                2 => "Tick marks",
+                _ => "Vertical"
+            })
+        };
+        if (index == 1)
+        {
+            sliderProperties.Add(Set(nameof(System.Windows.Controls.Slider.TickFrequency), 50d));
+        }
+        else if (index >= 2)
+        {
+            sliderProperties.Add(Set(nameof(System.Windows.Controls.Slider.TickFrequency), 20d));
         }
 
-        return VStack(8,
-            slider,
-            Text($"Value: {value:0.0}", 12, foreground: palette.Muted));
+        if (index == 2)
+        {
+            sliderProperties.Add(Set(nameof(System.Windows.Controls.Slider.TickPlacement), TickPlacement.Both));
+        }
+        else if (index == 3)
+        {
+            sliderProperties.Add(Set(nameof(System.Windows.Controls.Slider.Orientation), Orientation.Vertical));
+            sliderProperties.Add(Set(nameof(System.Windows.Controls.Slider.TickPlacement), TickPlacement.Both));
+        }
+
+        var slider = WpfNativeControlBuilder.Create<System.Windows.Controls.Slider>(
+            properties: sliderProperties,
+            events:
+            [
+                WpfNativeControlBuilder.On<System.Windows.Controls.Slider, RoutedPropertyChangedEventArgs<double>>("ValueChanged", (control, _) =>
+                    changeDemo(entry.PageName, key, control.Value))
+            ]);
+        var output = VStack(0,
+                Text("Output:", 12, foreground: palette.Text),
+                Text(value.ToString("0", System.Globalization.CultureInfo.InvariantCulture), 12, foreground: palette.Text))
+            .VerticalAlignment(VerticalAlignment.Center)
+            .Margin(new Thickness(16, 0, 0, 0));
+
+        return Grid(
+            [new GridLength(1, GridUnitType.Star), GridLength.Auto],
+            [new GridLength(index == 3 ? 140 : 48)],
+            slider.GridCell(0, 0),
+            output.GridCell(0, 1));
     }
 
     private static Element DataGridPreview(GalleryPalette palette)
     {
-        var rows = new[]
+        var rows = new ObservableCollection<GalleryProduct>();
+        var random = new Random(771);
+        var adjectives = new[] { "Red", "Blueberry" };
+        var names = new[] { "Marmalade", "Dumplings", "Soup" };
+        var quantities = new[] { "6", "10", "12", "16", "24", "48" };
+        for (var index = 0; index < 50; index++)
         {
-            new { Name = "ReactorHost", Kind = "Component host", Status = "Ready" },
-            new { Name = "GalleryRoot", Kind = "Reactor component", Status = "Active" },
-            new { Name = "CodeSample", Kind = "C# source", Status = "Copied" }
-        };
+            rows.Add(new GalleryProduct(
+                index,
+                index,
+                adjectives[random.Next(adjectives.Length)] + " " + names[random.Next(names.Length)],
+                quantities[random.Next(quantities.Length)],
+                Math.Round(random.NextDouble() * 20, 3),
+                random.Next(100)));
+        }
+
         return WpfNativeControlBuilder.Create<System.Windows.Controls.DataGrid>(
             properties:
             [
                 Set(nameof(System.Windows.Controls.ItemsControl.ItemsSource), rows),
-                Set(nameof(System.Windows.Controls.DataGrid.AutoGenerateColumns), true),
-                Set(nameof(System.Windows.Controls.DataGrid.IsReadOnly), true),
-                Set(nameof(System.Windows.Controls.DataGrid.CanUserAddRows), false),
-                Set(nameof(System.Windows.Controls.DataGrid.HeadersVisibility), DataGridHeadersVisibility.Column),
-                Set(nameof(System.Windows.Controls.DataGrid.GridLinesVisibility), DataGridGridLinesVisibility.Horizontal),
-                Set(nameof(System.Windows.Controls.DataGrid.RowBackground), palette.Surface),
-                Set(nameof(System.Windows.Controls.DataGrid.AlternatingRowBackground), palette.SurfaceAlt),
-                Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                Set(nameof(System.Windows.Controls.Control.BorderBrush), palette.Border),
-                Set(nameof(System.Windows.FrameworkElement.Height), 170d)
+                Set(nameof(System.Windows.FrameworkElement.Height), 400d),
+                Set("AutomationProperties.Name", "Sample Data Grid")
             ]);
+    }
+
+    private static IReadOnlyList<GalleryPerson> GenerateGalleryPeople(int seed)
+    {
+        var random = new Random(seed);
+        var firstNames = new[]
+        {
+            "John", "Winston", "Adrianna", "Spencer", "Phoebe", "Lucas", "Carl",
+            "Marissa", "Brandon", "Antoine", "Arielle", "Arielle", "Jamie", "Alexander"
+        };
+        var surnames = new[]
+        {
+            "Doe", "Tapia", "Cisneros", "Lynch", "Munoz", "Marsh", "Hudson",
+            "Bartlett", "Gregory", "Banks", "Hood", "Fry", "Carroll"
+        };
+        var companies = new[]
+        {
+            "Luminary Nexus", "CrestWave Dynamics", "Horizon Ventures",
+            "Sapphire Pulse Technologies", "EmberLight Industries",
+            "StellarEdge Ventrues", "Elysium Crest Holdings"
+        };
+
+        return Enumerable.Range(0, 50)
+            .Select(_ => new GalleryPerson(
+                firstNames[random.Next(firstNames.Length)],
+                surnames[random.Next(surnames.Length)],
+                companies[random.Next(companies.Length)]))
+            .ToArray();
     }
 
     private static Element ListPreview(
@@ -739,73 +1158,234 @@ internal static class GalleryPages
         Action<string, string, object?> changeDemo,
         bool listView)
     {
-        var key = Key(index, "selected");
-        var selected = state.Get(entry.PageName, key, 1);
-        var names = new[] { "Getting started", "Reactor components", "WPF integration", "API reference" };
-        var type = listView ? typeof(System.Windows.Controls.ListView) : typeof(System.Windows.Controls.ListBox);
-        var items = names.Select(name => WpfNativeControlBuilder.Create<System.Windows.Controls.ListBoxItem>(
-            properties: [Set(nameof(System.Windows.Controls.ContentControl.Content), Text(name, 13, foreground: palette.Text))])).Cast<Element?>().ToArray();
-        var control = WpfNativeControlBuilder.Create(
-            type,
+        if (!listView)
+        {
+            if (index == 0)
+            {
+                var colors = new[] { "Blue", "Green", "Red", "Yellow" };
+                var items = colors.Select(value => WpfNativeControlBuilder.Create<System.Windows.Controls.ListBoxItem>(
+                    properties: [Set(nameof(System.Windows.Controls.ContentControl.Content), value)])).Cast<Element?>().ToArray();
+                return WpfNativeControlBuilder.Create<System.Windows.Controls.ListBox>(
+                    properties:
+                    [
+                        Set(nameof(System.Windows.Controls.Primitives.Selector.SelectedIndex), 0),
+                        Set("AutomationProperties.Name", "Color ListBox")
+                    ],
+                    children: items);
+            }
+
+            var fonts = new[] { "Arial", "Comic Sans MS", "Courier New", "Segoe UI", "Times New Roman" };
+            return WpfNativeControlBuilder.Create<System.Windows.Controls.ListBox>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.ItemsControl.ItemsSource), fonts),
+                    Set(nameof(System.Windows.FrameworkElement.Height), 164d),
+                    Set(nameof(System.Windows.Controls.Primitives.Selector.SelectedIndex), 2),
+                    Set("AutomationProperties.Name", "Font ListBox")
+                ]);
+        }
+
+        var people = GenerateGalleryPeople(index == 2 ? 773 : 771);
+        if (index == 0)
+        {
+            var items = people.Select(person => WpfNativeControlBuilder.Create<System.Windows.Controls.ListViewItem>(
+                properties: [Set("AutomationProperties.Name", person.Name)],
+                children:
+                [
+                    Text(person.Name, 14, foreground: palette.Text)
+                        .Margin(new Thickness(8, 4, 8, 4))
+                ])).Cast<Element?>().ToArray();
+            return WpfNativeControlBuilder.Create<System.Windows.Controls.ListView>(
+                properties:
+                [
+                    Set(nameof(System.Windows.FrameworkElement.Height), 200d),
+                    Set(nameof(System.Windows.Controls.Primitives.Selector.SelectedIndex), 2),
+                    Set(nameof(System.Windows.Controls.ListBox.SelectionMode), SelectionMode.Single),
+                    Set("AutomationProperties.Name", "Basic ListView")
+                ],
+                children: items,
+                events:
+                [
+                    WpfNativeControlBuilder.On<System.Windows.Controls.ListView, RoutedEventArgs>("Loaded", (control, _) =>
+                        control.SelectedIndex = 2)
+                ]);
+        }
+
+        if (index == 1)
+        {
+            var selectionKey = Key(index, "selection-mode");
+            var selectionIndex = state.Get(entry.PageName, selectionKey, 0);
+            var selectionMode = selectionIndex switch
+            {
+                1 => SelectionMode.Multiple,
+                2 => SelectionMode.Extended,
+                _ => SelectionMode.Single
+            };
+            var rows = people.Select(person =>
+            {
+                var name = Text(person.Name, 14, FontWeights.Bold, palette.Text)
+                    .Margin(new Thickness(12, 6, 0, 0))
+                    .GridCell(0, 1);
+                var company = Text(person.Company, 12, foreground: palette.Text)
+                    .Margin(new Thickness(12, 0, 0, 6))
+                    .GridCell(1, 1);
+                var avatar = WpfNativeControlBuilder.Create<System.Windows.Shapes.Ellipse>(
+                    properties:
+                    [
+                        Set(nameof(System.Windows.FrameworkElement.Width), 32d),
+                        Set(nameof(System.Windows.FrameworkElement.Height), 32d),
+                        Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(6)),
+                        Set(nameof(System.Windows.Shapes.Shape.Fill), palette.Accent)
+                    ]).GridCell(0, 0, rowSpan: 2);
+                var row = Grid(
+                    [GridLength.Auto, new GridLength(1, GridUnitType.Star)],
+                    [GridLength.Auto, GridLength.Auto],
+                    avatar,
+                    name,
+                    company)
+                    .Margin(new Thickness(8, 0, 8, 0));
+                return WpfNativeControlBuilder.Create<System.Windows.Controls.ListViewItem>(
+                    properties: [Set("AutomationProperties.Name", person.Name)],
+                    children: [row]);
+            }).Cast<Element?>().ToArray();
+
+            var list = WpfNativeControlBuilder.Create<System.Windows.Controls.ListView>(
+                properties:
+                [
+                    Set(nameof(System.Windows.FrameworkElement.Height), 200d),
+                    Set(nameof(System.Windows.Controls.Primitives.Selector.SelectedIndex), 1),
+                    Set(nameof(System.Windows.Controls.ListBox.SelectionMode), selectionMode),
+                    Set("AutomationProperties.Name", "ListView with Selection Support.")
+                ],
+                children: rows,
+                events:
+                [
+                    WpfNativeControlBuilder.On<System.Windows.Controls.ListView, RoutedEventArgs>("Loaded", (control, _) =>
+                        control.SelectedIndex = 1)
+                ]);
+            var modeItems = new[] { "Single", "Multiple", "Extended" }
+                .Select(value => WpfNativeControlBuilder.Create<System.Windows.Controls.ComboBoxItem>(
+                    properties: [Set(nameof(System.Windows.Controls.ContentControl.Content), value)])).Cast<Element?>().ToArray();
+            var selector = WpfNativeControlBuilder.Create<System.Windows.Controls.ComboBox>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.Primitives.Selector.SelectedIndex), selectionIndex),
+                    Set(nameof(System.Windows.FrameworkElement.MinWidth), 120d),
+                    Set("AutomationProperties.Name", "Selection Mode")
+                ],
+                children: modeItems,
+                events:
+                [
+                    WpfNativeControlBuilder.On<System.Windows.Controls.ComboBox, RoutedEventArgs>("Loaded", (control, _) =>
+                        control.SelectedIndex = selectionIndex),
+                    WpfNativeControlBuilder.On<System.Windows.Controls.ComboBox, SelectionChangedEventArgs>("SelectionChanged", (control, _) =>
+                    {
+                        if (control.SelectedIndex >= 0 && control.SelectedIndex != selectionIndex)
+                        {
+                            changeDemo(entry.PageName, selectionKey, control.SelectedIndex);
+                        }
+                    })
+                ]);
+
+            return Grid(
+                [new GridLength(1, GridUnitType.Star), GridLength.Auto],
+                [GridLength.Auto],
+                list.GridCell(0, 0),
+                VStack(0,
+                    WpfNativeControlBuilder.Create<System.Windows.Controls.Label>(
+                        properties:
+                        [
+                            Set(nameof(System.Windows.Controls.ContentControl.Content), "Selection mode"),
+                            Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
+                            Set(nameof(System.Windows.Controls.Control.Opacity), 0.8)
+                        ]),
+                    selector)
+                    .Margin(new Thickness(12, 0, 0, 0))
+                    .VerticalAlignment(VerticalAlignment.Top)
+                    .GridCell(0, 1));
+        }
+
+        var gridView = new GridView();
+        gridView.Columns.Add(new GridViewColumn
+        {
+            Header = "First Name",
+            Width = 150,
+            DisplayMemberBinding = new Binding(nameof(GalleryPerson.FirstName))
+        });
+        gridView.Columns.Add(new GridViewColumn
+        {
+            Header = "Last Name",
+            Width = 150,
+            DisplayMemberBinding = new Binding(nameof(GalleryPerson.LastName))
+        });
+        gridView.Columns.Add(new GridViewColumn
+        {
+            Header = "Company",
+            Width = 200,
+            DisplayMemberBinding = new Binding(nameof(GalleryPerson.Company))
+        });
+
+        return WpfNativeControlBuilder.Create<System.Windows.Controls.ListView>(
             properties:
             [
-                WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Primitives.Selector.SelectedIndex), selected),
-                WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.Background), palette.Surface),
-                WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.BorderBrush), palette.Border),
-                WpfNativeControlBuilder.Set(nameof(System.Windows.FrameworkElement.Height), 145d),
-                WpfNativeControlBuilder.Set(nameof(System.Windows.FrameworkElement.MinWidth), 260d)
-            ],
-            children: items,
-            events:
-            [
-                WpfNativeControlBuilder.On(type, "SelectionChanged", (control, _) =>
-                {
-                    var selector = (System.Windows.Controls.Primitives.Selector)control;
-                    changeDemo(entry.PageName, key, selector.SelectedIndex);
-                })
+                Set(nameof(System.Windows.FrameworkElement.Height), 280d),
+                Set(nameof(System.Windows.Controls.ItemsControl.ItemsSource), people),
+                Set(nameof(System.Windows.Controls.ListView.View), gridView),
+                Set("AutomationProperties.Name", "ListView with GridView")
             ]);
-        return VStack(8,
-            control,
-            Text(selected >= 0 && selected < names.Length ? $"Selected: {names[selected]}" : "No selection", 12, foreground: palette.Muted));
     }
     private static Element TreeViewPreview(GalleryPalette palette)
     {
-        var files = WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(
-            header: Text("Files", 13, foreground: palette.Text),
+        var featureSchedule = WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(
+            properties: [Set(nameof(System.Windows.Controls.HeaderedItemsControl.Header), "Feature Schedule")]);
+        var projectPlan = WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(
+            properties: [Set(nameof(System.Windows.Controls.HeaderedItemsControl.Header), "Overall Project Plan")]);
+        var workDocuments = WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(
+            properties:
+            [
+                Set(nameof(System.Windows.Controls.HeaderedItemsControl.Header), "Work Documents"),
+                Set(nameof(System.Windows.Controls.TreeViewItem.IsExpanded), true),
+                Set(nameof(System.Windows.Controls.TreeViewItem.IsSelected), true)
+            ],
             children:
             [
-                WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(header: Text("Gallery.cs", 12, foreground: palette.Text)),
-                WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(header: Text("GalleryPages.cs", 12, foreground: palette.Text))
+                featureSchedule,
+                projectPlan
             ]);
-        var source = WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(
-            header: Text("Source", 13, foreground: palette.Text),
+        var contractorInfo = WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(
+            properties: [Set(nameof(System.Windows.Controls.HeaderedItemsControl.Header), "Contractor contact info")]);
+        var remodel = WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(
+            properties: [Set(nameof(System.Windows.Controls.HeaderedItemsControl.Header), "Home Remodel")],
             children:
             [
-                WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(header: Text("Components", 12, foreground: palette.Text)),
-                WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(header: Text("Elements", 12, foreground: palette.Text))
+                WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(
+                    properties: [Set(nameof(System.Windows.Controls.HeaderedItemsControl.Header), "Paint Color Scheme")]),
+                WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(
+                    properties: [Set(nameof(System.Windows.Controls.HeaderedItemsControl.Header), "Flooring Woodgrain Type")]),
+                WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(
+                    properties: [Set(nameof(System.Windows.Controls.HeaderedItemsControl.Header), "Kitchen Cabinet Style")])
             ]);
+        var personalDocuments = WpfNativeControlBuilder.Create<System.Windows.Controls.TreeViewItem>(
+            properties: [Set(nameof(System.Windows.Controls.HeaderedItemsControl.Header), "Personal Documents")],
+            children: [contractorInfo, remodel]);
+
         return WpfNativeControlBuilder.Create<System.Windows.Controls.TreeView>(
             properties:
             [
-                Set(nameof(System.Windows.Controls.Control.Background), palette.Surface),
-                Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                Set(nameof(System.Windows.Controls.Control.BorderBrush), palette.Border),
-                Set(nameof(System.Windows.FrameworkElement.Height), 160d),
-                Set(nameof(System.Windows.FrameworkElement.MinWidth), 280d)
+                Set(nameof(System.Windows.Controls.TreeView.AllowDrop), true),
+                Set("ScrollViewer.CanContentScroll", false),
+                Set("AutomationProperties.Name", "Sample TreeView")
             ],
-            children: [files, source]);
+            children: [workDocuments, personalDocuments]);
     }
 
     private static Element CalendarPreview(GalleryPalette palette) =>
         WpfNativeControlBuilder.Create<System.Windows.Controls.Calendar>(
             properties:
             [
-                Set(nameof(System.Windows.Controls.Calendar.DisplayDate), DateTime.Today),
-                Set(nameof(System.Windows.Controls.Calendar.SelectedDate), DateTime.Today),
-                Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                Set(nameof(System.Windows.Controls.Control.Background), palette.Surface),
-                Set(nameof(System.Windows.FrameworkElement.MinWidth), 290d)
+                Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                Set("KeyboardNavigation.IsTabStop", false),
+                Set("AutomationProperties.Name", "Default")
             ]);
 
     private static Element DatePickerPreview(
@@ -815,15 +1395,14 @@ internal static class GalleryPages
         GalleryDemoState state,
         Action<string, string, object?> changeDemo)
     {
-        var date = state.Get(entry.PageName, Key(index, "date"), DateTime.Today.Date);
-        return VStack(10,
-            WpfNativeControlBuilder.Create<System.Windows.Controls.DatePicker>(
+        DateTime? date = state.Get<DateTime?>(entry.PageName, Key(index, "date"), null);
+        return WpfNativeControlBuilder.Create<System.Windows.Controls.DatePicker>(
                 properties:
                 [
                     Set(nameof(System.Windows.Controls.DatePicker.SelectedDate), date),
-                    Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                    Set(nameof(System.Windows.Controls.Control.Background), palette.Surface),
-                    Set(nameof(System.Windows.FrameworkElement.MinWidth), 230d)
+                    Set(nameof(System.Windows.FrameworkElement.MinWidth), 200d),
+                    Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                    Set("AutomationProperties.Name", "Pick a date")
                 ],
                 events:
                 [
@@ -834,8 +1413,7 @@ internal static class GalleryPages
                             changeDemo(entry.PageName, Key(index, "date"), selectedDate.Date);
                         }
                     })
-                ]),
-            Text($"Selected: {date:d}", 12, foreground: palette.Muted));
+                ]);
     }
 
     private static Element ExpanderPreview(
@@ -845,19 +1423,15 @@ internal static class GalleryPages
         Action<string, string, object?> changeDemo)
     {
         var key = Key(index, "expanded");
-        var expanded = state.Get("ExpanderPage", key, true);
+        var expanded = state.Get("ExpanderPage", key, false);
         return WpfNativeControlBuilder.Create<System.Windows.Controls.Expander>(
             properties:
             [
                 Set(nameof(System.Windows.Controls.Expander.IsExpanded), expanded),
-                Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                Set(nameof(System.Windows.Controls.Control.Background), palette.Surface),
-                Set(nameof(System.Windows.Controls.Control.BorderBrush), palette.Border),
-                Set(nameof(System.Windows.Controls.Control.BorderThickness), new Thickness(1)),
-                Set(nameof(System.Windows.Controls.Control.Padding), new Thickness(10))
+                Set(nameof(System.Windows.Controls.HeaderedContentControl.Header), "This text is in the header"),
+                Set(nameof(System.Windows.Controls.ContentControl.Content), "This is in the content"),
+                Set("AutomationProperties.Name", "Expander")
             ],
-            header: Text("Reactor details", 14, FontWeights.SemiBold, palette.Text),
-            children: [Text("This content is part of the Reactor element tree.", 13, foreground: palette.Muted)],
             events:
             [
                 WpfNativeControlBuilder.On<System.Windows.Controls.Expander, RoutedEventArgs>("Expanded", (_, _) =>
@@ -869,25 +1443,77 @@ internal static class GalleryPages
 
     private static Element GridPreview(int index, GalleryPalette palette)
     {
-        var columns = index == 1
-            ? new[] { new GridLength(1, GridUnitType.Star), new GridLength(92), new GridLength(2, GridUnitType.Star) }
-            : new[] { new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star) };
-        var rows = index == 1
-            ? new[] { new GridLength(42), new GridLength(58) }
-            : new[] { new GridLength(42), new GridLength(42), new GridLength(42) };
-        var names = new[] { "Row 0 · Col 0", "Row 0 · Col 1", "Row 0 · Col 2", "Row 1 · Col 0", "Row 1 · Col 1", "Row 1 · Col 2", "Row 2 · Col 0", "Row 2 · Col 1", "Row 2 · Col 2" };
-        var cells = names.Select((name, cellIndex) => Border(
-                Text(name, 11, FontWeights.SemiBold, palette.Text, TextWrapping.Wrap, TextAlignment.Center)
-                    .VerticalAlignment(VerticalAlignment.Center),
-                background: cellIndex % 2 == 0 ? palette.AccentSoft : palette.Surface,
-                borderBrush: palette.Border,
-                borderThickness: new Thickness(1),
-                padding: new Thickness(5))
-            .GridCell(cellIndex / 3, cellIndex % 3, rowSpan: index == 2 && cellIndex == 2 ? 2 : 1))
-            .Cast<Element?>().ToArray();
-        return Grid(columns, rows, cells).Width(480).Height(126);
-    }
+        if (index == 0)
+        {
+            var names = Enumerable.Range(1, 9).Select(number =>
+                    Text("Cell " + number, 14, foreground: palette.Text)
+                        .GridCell((number - 1) / 3, (number - 1) % 3))
+                .Cast<Element?>().ToArray();
+            return WpfNativeControlBuilder.Create<System.Windows.Controls.Grid>(
+                properties:
+                [
+                    Set(nameof(System.Windows.FrameworkElement.Height), 250d),
+                    Set(nameof(System.Windows.Controls.Grid.ShowGridLines), true)
+                ],
+                gridColumns: [new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star)],
+                gridRows: [new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star)],
+                children: names);
+        }
 
+        var columns = index == 1
+            ? new[] { new GridLength(1, GridUnitType.Star), new GridLength(2, GridUnitType.Star), new GridLength(1, GridUnitType.Star) }
+            : new[] { new GridLength(100), new GridLength(2, GridUnitType.Star), new GridLength(1, GridUnitType.Star) };
+        var rows = new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto };
+        var defaultFill = ThemeBrush("ControlFillColorDefaultBrush", palette.SurfaceAlt);
+        var secondaryFill = ThemeBrush("ControlFillColorSecondaryBrush", palette.SurfaceAlt);
+        var alternateFill = ThemeBrush("ControlAltFillColorSecondaryBrush", palette.SurfaceAlt);
+
+        Element Cell(string text, Brush fill, int row, int column, int columnSpan = 1, VerticalAlignment vertical = VerticalAlignment.Top) =>
+            Border(
+                    Text(text, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap)
+                        .VerticalAlignment(vertical),
+                    background: fill,
+                    padding: new Thickness(10))
+                .Margin(new Thickness(5))
+                .GridCell(row, column, columnSpan: columnSpan);
+
+        if (index == 1)
+        {
+            return WpfNativeControlBuilder.Create<System.Windows.Controls.Grid>(
+                properties: [Set(nameof(System.Windows.FrameworkElement.Height), 300d)],
+                gridColumns: columns,
+                gridRows: rows,
+                children:
+                [
+                    Cell("Row 0, Column 0", defaultFill, 0, 0),
+                    Cell("Row 0, Column 1 (2x width)", defaultFill, 0, 1),
+                    Cell("Row 0, Column 2", defaultFill, 0, 2),
+                    Cell("Row 1, Spans all columns", secondaryFill, 1, 0, columnSpan: 3),
+                    Cell("Row 2, Spans 2 columns", defaultFill, 2, 0, columnSpan: 2),
+                    Cell("Row 2, Column 2", defaultFill, 2, 2)
+                ]);
+        }
+
+        return WpfNativeControlBuilder.Create<System.Windows.Controls.Grid>(
+            properties: [Set(nameof(System.Windows.FrameworkElement.Height), 300d)],
+            gridColumns: columns,
+            gridRows: rows,
+            children:
+            [
+                Cell("Header (100px)", defaultFill, 0, 0),
+                Cell("Title (2*)", secondaryFill, 0, 1),
+                Cell("Actions (*)", defaultFill, 0, 2),
+                Border(
+                        Text("Main Content Area (fills available space)", 14, foreground: palette.Text)
+                            .VerticalAlignment(VerticalAlignment.Center)
+                            .HorizontalAlignment(HorizontalAlignment.Center),
+                        background: alternateFill,
+                        padding: new Thickness(10))
+                    .Margin(new Thickness(5))
+                    .GridCell(1, 0, columnSpan: 3),
+                Cell("Footer (Auto height, spans all columns)", defaultFill, 2, 0, columnSpan: 3)
+            ]);
+    }
     private static Element CanvasPreview(GalleryPalette palette)
     {
         var canvas = WpfNativeControlBuilder.Create<System.Windows.Controls.Canvas>(
@@ -927,170 +1553,292 @@ internal static class GalleryPages
     }
 
     private static Element ResizeGripPreview(GalleryPalette palette) =>
-        Border(
-            Grid([new GridLength(1, GridUnitType.Star)], [new GridLength(1, GridUnitType.Star)],
-                Text("Resize the host window from the corner grip.", 13, foreground: palette.Muted)
-                    .Margin(new Thickness(14))
-                    .GridCell(0, 0),
-                WpfNativeControlBuilder.Create<ResizeGrip>(properties:
-                [
-                    Set(nameof(FrameworkElement.Width), 18d),
-                    Set(nameof(FrameworkElement.Height), 18d),
-                    Set(nameof(FrameworkElement.HorizontalAlignment), HorizontalAlignment.Right),
-                    Set(nameof(FrameworkElement.VerticalAlignment), VerticalAlignment.Bottom)
-                ]).GridCell(0, 0)),
-            background: palette.Surface,
-            borderBrush: palette.Border,
-            borderThickness: new Thickness(1),
-            cornerRadius: new CornerRadius(8))
-            .Width(340)
-            .Height(120);
+        VStack(0,
+            Text("Resize grip control is only used along with a Window in WPF. It can not be used in other places as such. To see the resize grip in action click the button.",
+                    14,
+                    foreground: palette.Text,
+                    wrapping: TextWrapping.Wrap)
+                .Margin(new Thickness(0, 10, 0, 40)),
+            WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                    properties: [Set(nameof(System.Windows.Controls.ContentControl.Content), "Open window with resize grip")],
+                    events:
+                    [
+                        WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                        {
+                            var window = new Window
+                            {
+                                Width = 500,
+                                Height = 300,
+                                ResizeMode = ResizeMode.CanResizeWithGrip,
+                                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                                Background = palette.Surface,
+                                Content = new ReactorHost(new PreviewMessageComponent(
+                                    "ResizeGrip is present at the bottom right corner of the window",
+                                    palette))
+                            };
+                            window.Show();
+                        })
+                    ])
+                .HorizontalAlignment(HorizontalAlignment.Center));
 
     private static Element GridSplitterPreview(GalleryPalette palette)
     {
-        var grid = WpfNativeControlBuilder.Create<System.Windows.Controls.Grid>(
-            properties: [Set(nameof(FrameworkElement.Width), 420d), Set(nameof(FrameworkElement.Height), 108d)],
-            gridColumns: [new GridLength(1, GridUnitType.Star), new GridLength(6), new GridLength(1, GridUnitType.Star)],
-            gridRows: [new GridLength(1, GridUnitType.Star)],
+        const string sampleText = "Lorem Ipsum is simply dummy text of the printing and typesetting industry. Lorem Ipsum has been the industry's standard dummy text ever since the 1500s.";
+        const string sampleText2 = "When an unknown printer took a galley of type and scrambled it to make a type specimen book.";
+
+        var contentGrid = WpfNativeControlBuilder.Create<System.Windows.Controls.Grid>(
+            properties: [Set(nameof(System.Windows.Controls.Panel.Background), ThemeBrush("ControlAltFillColorSecondaryBrush", palette.SurfaceAlt))],
+            gridColumns:
+            [
+                new GridLength(1, GridUnitType.Star),
+                GridLength.Auto,
+                new GridLength(1, GridUnitType.Star)
+            ],
+            gridRows:
+            [
+                new GridLength(1, GridUnitType.Star), GridLength.Auto,
+                new GridLength(1, GridUnitType.Star), GridLength.Auto,
+                new GridLength(1, GridUnitType.Star), GridLength.Auto,
+                new GridLength(1, GridUnitType.Star)
+            ],
             children:
             [
-                Border(Text("Left pane", 13, FontWeights.SemiBold, palette.Text, alignment: TextAlignment.Center).VerticalAlignment(VerticalAlignment.Center),
-                    background: palette.AccentSoft, padding: new Thickness(8)).GridCell(0, 0),
-                WpfNativeControlBuilder.Create<GridSplitter>(properties:
-                [
-                    Set("Grid.Column", 1),
-                    Set(nameof(GridSplitter.Width), 6d),
-                    Set(nameof(GridSplitter.HorizontalAlignment), HorizontalAlignment.Stretch),
-                    Set(nameof(GridSplitter.VerticalAlignment), VerticalAlignment.Stretch),
-                    Set(nameof(GridSplitter.ResizeDirection), GridResizeDirection.Columns),
-                    Set(nameof(GridSplitter.Background), palette.Border)
-                ]),
-                Border(Text("Right pane", 13, FontWeights.SemiBold, palette.Text, alignment: TextAlignment.Center).VerticalAlignment(VerticalAlignment.Center),
-                    background: palette.SurfaceAlt, padding: new Thickness(8)).GridCell(0, 2)
+                Text(sampleText, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap).GridCell(0, 0),
+                Text(sampleText2, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap).GridCell(0, 2),
+                Text(sampleText, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap).GridCell(2, 2),
+                Text(sampleText2, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap).GridCell(2, 0),
+                Text(sampleText2, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap).GridCell(4, 2),
+                Text(sampleText, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap).GridCell(4, 0),
+                WpfNativeControlBuilder.Create<System.Windows.Controls.GridSplitter>(
+                    properties: [Set(nameof(System.Windows.Controls.GridSplitter.ResizeDirection), GridResizeDirection.Columns)])
+                    .GridCell(0, 1, rowSpan: 5),
+                WpfNativeControlBuilder.Create<System.Windows.Controls.GridSplitter>(
+                    properties: [Set(nameof(System.Windows.Controls.GridSplitter.ResizeDirection), GridResizeDirection.Rows)])
+                    .GridCell(1, 0, columnSpan: 3),
+                WpfNativeControlBuilder.Create<System.Windows.Controls.GridSplitter>(
+                    properties: [Set(nameof(System.Windows.Controls.GridSplitter.ResizeDirection), GridResizeDirection.Rows)])
+                    .GridCell(3, 0)
             ]);
-        return grid;
-    }
 
-    private static Element GroupBoxPreview(GalleryPalette palette) =>
-        WpfNativeControlBuilder.Create<System.Windows.Controls.GroupBox>(
+        var innerBorder = WpfNativeControlBuilder.Create<System.Windows.Controls.Border>(
             properties:
             [
-                Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                Set(nameof(System.Windows.Controls.Control.BorderBrush), palette.Border),
-                Set(nameof(System.Windows.Controls.Control.Padding), new Thickness(12)),
-                Set(nameof(System.Windows.FrameworkElement.MinWidth), 300d)
+                Set(nameof(System.Windows.Controls.Border.BorderBrush), ThemeBrush("ControlElevationBorderBrush", palette.Border)),
+                Set(nameof(System.Windows.Controls.Border.BorderThickness), new Thickness(2)),
+                Set(nameof(System.Windows.Controls.Border.Padding), new Thickness(10)),
+                Set(nameof(System.Windows.Controls.Border.CornerRadius), new CornerRadius(4))
             ],
-            header: Text("Reactor options", 14, FontWeights.SemiBold, palette.Text),
+            children: [contentGrid])
+            .GridCell(1, 0);
+
+        return WpfNativeControlBuilder.Create<System.Windows.Controls.Grid>(
+            properties: [Set(nameof(System.Windows.FrameworkElement.Height), 400d)],
+            gridColumns: [new GridLength(1, GridUnitType.Star)],
+            gridRows: [GridLength.Auto, new GridLength(1, GridUnitType.Star)],
             children:
             [
-                VStack(8,
-                    new CheckBoxElement("Enable state updates", true),
-                    new CheckBoxElement("Use keyed children", true))
+                WpfNativeControlBuilder.Create<System.Windows.Controls.TextBlock>(properties:
+                [
+                    Set(nameof(System.Windows.Controls.TextBlock.Text), "Grid Splitter"),
+                    Set(nameof(System.Windows.Controls.TextBlock.Style), Application.Current?.TryFindResource("TitleTextBlockStyle")),
+                    Set(nameof(System.Windows.Controls.TextBlock.Margin), new Thickness(0, 0, 0, 10))
+                ]).GridCell(0, 0),
+                innerBorder
             ]);
+    }
+
+    private static Element GroupBoxPreview(GalleryPalette palette)
+    {
+        var nameTextBox = WpfNativeControlBuilder.Create<System.Windows.Controls.TextBox>(
+            properties:
+            [
+                Set(nameof(System.Windows.FrameworkElement.Width), 280d),
+                Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(10, 0, 0, 20)),
+                Set("AutomationProperties.Name", "Name Field")
+            ]);
+        var genderTextBox = WpfNativeControlBuilder.Create<System.Windows.Controls.TextBox>(
+            properties:
+            [
+                Set(nameof(System.Windows.FrameworkElement.Width), 280d),
+                Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(10, 0, 0, 20)),
+                Set("AutomationProperties.Name", "Gender Field")
+            ]);
+        var form = VStack(0,
+            HStack(0, Text("Name:", 14, foreground: palette.Text).Width(100), nameTextBox),
+            HStack(0,
+                Text("Gender:", 14, foreground: palette.Text).Width(100).Margin(new Thickness(0, 10, 0, 0)),
+                genderTextBox),
+            WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                    properties:
+                    [
+                        Set(nameof(System.Windows.Controls.ContentControl.Content), "Submit"),
+                        Set(nameof(System.Windows.FrameworkElement.Width), 100d),
+                        Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Right),
+                        Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 10, 0, 0))
+                    ])
+                .HorizontalAlignment(HorizontalAlignment.Right));
+
+        return WpfNativeControlBuilder.Create<System.Windows.Controls.GroupBox>(
+            properties:
+            [
+                Set(nameof(System.Windows.Controls.HeaderedContentControl.Header), "User Information"),
+                Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                Set(nameof(System.Windows.FrameworkElement.VerticalAlignment), VerticalAlignment.Center),
+                Set(nameof(System.Windows.FrameworkElement.MaxWidth), 400d)
+            ],
+            children: [form]);
+    }
 
     private static Element StackPanelPreview(int index, GalleryPalette palette)
     {
-        var blocks = new Element[]
+        Element RectangleView(Brush fill) => WpfNativeControlBuilder.Create<System.Windows.Shapes.Rectangle>(
+            properties:
+            [
+                Set(nameof(System.Windows.FrameworkElement.Width), 100d),
+                Set(nameof(System.Windows.FrameworkElement.Height), 30d),
+                Set(nameof(System.Windows.Shapes.Shape.Fill), fill),
+                Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(5))
+            ]);
+
+        var blocks = new[]
         {
-            Badge("First", palette.AccentSoft, palette.Accent),
-            Badge("Second", palette.SurfaceAlt, palette.Text),
-            Badge("Third", palette.SurfaceAlt, palette.Text)
+            RectangleView(Brushes.CornflowerBlue),
+            RectangleView(Brushes.LightCoral),
+            RectangleView(Brushes.MediumSeaGreen)
         };
         return index == 1
-            ? HStack(12, blocks).VerticalAlignment(VerticalAlignment.Center)
-            : VStack(8, blocks);
+            ? HStack(0, blocks).VerticalAlignment(VerticalAlignment.Center)
+            : VStack(0, blocks);
     }
 
     private static Element BorderPreview(int index, GalleryPalette palette)
     {
-        var corner = index == 1 ? new CornerRadius(18) : new CornerRadius(3);
-        var thickness = index == 2 ? new Thickness(2, 5, 2, 5) : new Thickness(2);
+        if (index == 0)
+        {
+            return Border(
+                Text("Content inside a Border", 14, foreground: palette.Text),
+                borderBrush: Brushes.Gray,
+                borderThickness: new Thickness(2),
+                padding: new Thickness(10));
+        }
+
+        if (index == 1)
+        {
+            return Border(
+                WpfNativeControlBuilder.Create<System.Windows.Controls.TextBlock>(properties:
+                [
+                    Set(nameof(System.Windows.Controls.TextBlock.Text), "Rounded Border"),
+                    Set(nameof(System.Windows.Controls.TextBlock.Foreground), Brushes.Black)
+                ]),
+                background: Brushes.LightBlue,
+                borderBrush: Brushes.CornflowerBlue,
+                borderThickness: new Thickness(2),
+                cornerRadius: new CornerRadius(10),
+                padding: new Thickness(15));
+        }
+
         return Border(
-            Text("Border contains a Reactor-rendered child.", 14, FontWeights.Medium, palette.Text)
-                .Margin(new Thickness(8)),
-            background: palette.AccentSoft,
-            borderBrush: palette.Accent,
-            borderThickness: thickness,
-            cornerRadius: corner,
-            padding: new Thickness(12));
+            Text("Different border thickness (Left=1, Top=2, Right=4, Bottom=8)", 14, foreground: palette.Text),
+            borderBrush: Brushes.DarkSlateGray,
+            borderThickness: new Thickness(1, 2, 4, 8),
+            padding: new Thickness(10));
     }
 
     private static Element MenuPreview(GalleryPalette palette)
     {
+        Element MenuItem(string label, params Element?[] children) =>
+            WpfNativeControlBuilder.Create<System.Windows.Controls.MenuItem>(
+                properties: [Set(nameof(System.Windows.Controls.HeaderedContentControl.Header), label)],
+                children: children);
+
+        var file = MenuItem("File",
+            MenuItem("New"),
+            MenuItem("New window"),
+            MenuItem("Open"),
+            MenuItem("Save"),
+            MenuItem("Save As"),
+            WpfNativeControlBuilder.Create<System.Windows.Controls.Separator>(),
+            MenuItem("Exit"));
+        var edit = MenuItem("Edit",
+            MenuItem("Undo"),
+            WpfNativeControlBuilder.Create<System.Windows.Controls.Separator>(),
+            MenuItem("Cut"),
+            MenuItem("Copy"),
+            MenuItem("Paste"),
+            WpfNativeControlBuilder.Create<System.Windows.Controls.MenuItem>(
+                properties: [Set(nameof(System.Windows.Controls.Control.IsEnabled), false)]),
+            WpfNativeControlBuilder.Create<System.Windows.Controls.Separator>(),
+            MenuItem("Search with browser"),
+            MenuItem("Find"),
+            MenuItem("Find next"),
+            WpfNativeControlBuilder.Create<System.Windows.Controls.Separator>(),
+            MenuItem("Select All"));
         var menu = WpfNativeControlBuilder.Create<System.Windows.Controls.Menu>(
             properties:
             [
-                Set(nameof(System.Windows.Controls.Control.Background), palette.Surface),
+                Set(nameof(System.Windows.Controls.Control.Background), ThemeBrush("MenuFlyoutPresenterBackground", palette.Surface)),
                 Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text)
             ],
             children:
             [
+                file,
+                edit,
+                WpfNativeControlBuilder.Create<System.Windows.Controls.Separator>(),
                 WpfNativeControlBuilder.Create<System.Windows.Controls.MenuItem>(
-                    header: Text("File", 13, foreground: palette.Text),
-                    children:
-                    [
-                        WpfNativeControlBuilder.Create<System.Windows.Controls.MenuItem>(properties: [Set(nameof(System.Windows.Controls.HeaderedContentControl.Header), "New")]),
-                        WpfNativeControlBuilder.Create<System.Windows.Controls.MenuItem>(properties: [Set(nameof(System.Windows.Controls.HeaderedContentControl.Header), "Open")])
-                    ]),
-                WpfNativeControlBuilder.Create<System.Windows.Controls.MenuItem>(header: Text("Help", 13, foreground: palette.Text))
+                    properties: [Set("AutomationProperties.Name", "Bold"), Set(nameof(System.Windows.Controls.HeaderedContentControl.Tag), "Bold")],
+                    header: Glyph("\uE8DD", palette.Text, 12)),
+                WpfNativeControlBuilder.Create<System.Windows.Controls.MenuItem>(
+                    properties: [Set("AutomationProperties.Name", "Italic"), Set(nameof(System.Windows.Controls.HeaderedContentControl.Tag), "Italic")],
+                    header: Glyph("\uE8DB", palette.Text, 12)),
+                WpfNativeControlBuilder.Create<System.Windows.Controls.MenuItem>(
+                    properties: [Set("AutomationProperties.Name", "Underlined"), Set(nameof(System.Windows.Controls.HeaderedContentControl.Tag), "Underlined")],
+                    header: Glyph("\uE8DC", palette.Text, 12))
             ]);
-        return VStack(8, menu, Text("Open the File menu to see child items.", 12, foreground: palette.Muted));
+        return VStack(0, Text(string.Empty, 12, foreground: palette.Text), menu);
     }
 
     private static Element FramePreview(GalleryPalette palette) =>
-        WpfNativeControlBuilder.Create<Frame>(
-            properties:
-            [
-                Set(nameof(Frame.NavigationUIVisibility), NavigationUIVisibility.Hidden),
-                Set(nameof(System.Windows.FrameworkElement.Width), 390d),
-                Set(nameof(System.Windows.FrameworkElement.Height), 110d),
-                Set(nameof(System.Windows.Controls.Control.BorderBrush), palette.Border),
-                Set(nameof(System.Windows.Controls.Control.BorderThickness), new Thickness(1))
-            ],
-            children:
-            [
-                Border(
-                    VStack(7,
-                        Text("Reactor content in a Frame", 15, FontWeights.SemiBold, palette.Text),
-                        Text("This view is composed from C# Avaron.UI.Reactor elements.", 12, foreground: palette.Muted)),
-                    background: palette.SurfaceAlt,
-                    padding: new Thickness(16))
-            ]);
+        WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.ContentControl.Content), "Open window to view Frame"),
+                    Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Center)
+                ],
+                events:
+                [
+                    WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) => OpenFramePreviewWindow(palette))
+                ]);
 
     private static Element NavigationWindowPreview(GalleryPalette palette) =>
-        VStack(10,
-            ActionButton("Open Reactor navigation window", () =>
-            {
-                var window = new NavigationWindow
-                {
-                    Title = "Reactor navigation sample",
-                    Width = 540,
-                    Height = 330,
-                    WindowStartupLocation = WindowStartupLocation.CenterScreen
-                };
-                window.Content = new ReactorHost(new PreviewWindowComponent(palette));
-                window.Show();
-            }, palette, primary: true),
-            Text("The new window hosts a separate Avaron.UI.Reactor component.", 12, foreground: palette.Muted));
+        WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.ContentControl.Content), "Open window to view NavigationWindow"),
+                    Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Center)
+                ],
+                events:
+                [
+                    WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) => OpenNavigationWindowPreview(palette))
+                ]);
 
     private static Element TabControlPreview(GalleryPalette palette) =>
         WpfNativeControlBuilder.Create<System.Windows.Controls.TabControl>(
-            properties:
-            [
-                Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                Set(nameof(System.Windows.Controls.Control.Background), palette.Surface),
-                Set(nameof(System.Windows.FrameworkElement.Width), 390d),
-                Set(nameof(System.Windows.FrameworkElement.Height), 150d)
-            ],
             children:
             [
                 WpfNativeControlBuilder.Create<System.Windows.Controls.TabItem>(
-                    header: Text("Overview", 12, foreground: palette.Text),
-                    children: [Text("Avaron.UI.Reactor", 14, FontWeights.SemiBold, palette.Text).Margin(new Thickness(12))]),
+                    properties: [Set("AutomationProperties.Name", "Hello Tab")],
+                    header: HStack(0, Text("Hello", 14, foreground: palette.Text)),
+                    children: [Text("World", 14, foreground: palette.Text).Margin(new Thickness(12))]),
                 WpfNativeControlBuilder.Create<System.Windows.Controls.TabItem>(
-                    header: Text("Details", 12, foreground: palette.Text),
-                    children: [Text("Built from immutable C# elements.", 13, foreground: palette.Muted).Margin(new Thickness(12))])
+                    properties:
+                    [
+                        Set("AutomationProperties.Name", "The cake Tab"),
+                        Set(nameof(System.Windows.Controls.TabItem.IsSelected), true)
+                    ],
+                    header: HStack(0, Text("The cake", 14, foreground: palette.Text)),
+                    children: [Text("Is a lie.", 14, foreground: palette.Text).Margin(new Thickness(12))])
             ]);
+
     private static Element ProgressPreview(
         GalleryEntry entry,
         int index,
@@ -1098,32 +1846,78 @@ internal static class GalleryPages
         GalleryDemoState state,
         Action<string, string, object?> changeDemo)
     {
-        var indeterminate = index == 1;
+        var isIndeterminate = index == 1;
         var key = Key(index, "value");
-        var value = state.Get(entry.PageName, key, 62d);
-        return VStack(10,
-            new ProgressBarElement(value, 0, 100, indeterminate).Width(360).Height(18),
-            indeterminate
-                ? Text("Working…", 12, foreground: palette.Muted)
-                : HStack(10,
-                    ActionButton("−", () => changeDemo(entry.PageName, key, Math.Max(0, value - 10)), palette),
-                    Text($"{value:0}%", 13, FontWeights.SemiBold, palette.Text).VerticalAlignment(VerticalAlignment.Center),
-                    ActionButton("+", () => changeDemo(entry.PageName, key, Math.Min(100, value + 10)), palette)));
+        var value = state.Get(entry.PageName, key, 40d);
+        return WpfNativeControlBuilder.Create<System.Windows.Controls.ProgressBar>(
+            properties:
+            [
+                Set(nameof(System.Windows.Controls.Primitives.RangeBase.Value), value),
+                Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(24)),
+                Set(nameof(System.Windows.FrameworkElement.Height), 4d),
+                Set(nameof(System.Windows.Controls.ProgressBar.IsIndeterminate), isIndeterminate),
+                Set("AutomationProperties.Name", isIndeterminate ? "An indeterminate" : "A determinate")
+            ],
+            events:
+            [
+                WpfNativeControlBuilder.On<System.Windows.Controls.ProgressBar, RoutedPropertyChangedEventArgs<double>>("ValueChanged", (control, _) =>
+                    changeDemo(entry.PageName, key, control.Value))
+            ]);
     }
 
     private static Element ToolTipPreview(GalleryPalette palette) =>
-        VStack(8,
-            WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
-                properties:
-                [
-                    Set(nameof(System.Windows.Controls.ContentControl.Content), "Hover for a hint"),
-                    Set(nameof(System.Windows.FrameworkElement.ToolTip), "This ToolTip is assigned from C#."),
-                    Set(nameof(System.Windows.Controls.Control.Padding), new Thickness(12, 7, 12, 7)),
-                    Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                    Set(nameof(System.Windows.Controls.Control.Background), palette.Surface)
-                ]),
-            Text("Move the pointer over the button.", 12, foreground: palette.Muted));
+        WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+            properties:
+            [
+                Set(nameof(System.Windows.Controls.ContentControl.Content), "Button with a simple ToolTip."),
+                Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                Set("ToolTipService.InitialShowDelay", 100),
+                Set("ToolTipService.Placement", PlacementMode.MousePoint),
+                Set("AutomationProperties.Name", "TooltipButton"),
+                Set("ToolTipService.ToolTip", "Simple ToolTip")
+            ]);
 
+    private static void OpenFramePreviewWindow(GalleryPalette palette)
+    {
+        var frame = new System.Windows.Controls.Frame
+        {
+            NavigationUIVisibility = NavigationUIVisibility.Visible
+        };
+        frame.Navigate(CreateNavigationSamplePage(
+            "This is Page 1",
+            palette,
+            () => frame.Navigate(CreateNavigationSamplePage("This is Page 2", palette, null))));
+        var window = new Window
+        {
+            Title = "FrameWindow",
+            Width = 800,
+            Height = 450,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            Content = frame
+        };
+        window.Show();
+    }
+
+    private static void OpenNavigationWindowPreview(GalleryPalette palette)
+    {
+        var window = new NavigationWindow
+        {
+            Width = 800,
+            Height = 450,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen
+        };
+        window.Navigate(CreateNavigationSamplePage("This is Page 1", palette,
+            () => window.Navigate(CreateNavigationSamplePage("This is Page 2", palette, null))));
+        window.Show();
+    }
+
+    private static Page CreateNavigationSamplePage(string title, GalleryPalette palette, Action? navigateToPage2) =>
+        new()
+        {
+            Title = title,
+            Background = palette.Surface,
+            Content = new ReactorHost(new PreviewNavigationPageComponent(title, palette, navigateToPage2))
+        };
     private static Element ClipboardPreview(
         GalleryEntry entry,
         int index,
@@ -1131,65 +1925,226 @@ internal static class GalleryPages
         GalleryDemoState state,
         Action<string, string, object?> changeDemo)
     {
-        var key = Key(index, "clipboard");
-        var message = state.Get(entry.PageName, key, "Try the clipboard action.");
-        var action = index switch
+        var messageKey = Key(index, "status");
+        var message = state.Get(entry.PageName, messageKey, string.Empty);
+        switch (index)
         {
-            0 => "Copy text",
-            1 => "Paste text",
-            2 => "Clear clipboard",
-            3 => "Check formats",
-            4 => "Copy image",
-            _ => "Paste image"
-        };
-        void Run()
-        {
-            try
+            case 0:
             {
-                var result = index switch
-                {
-                    0 => CopyClipboardText(),
-                    1 => Clipboard.ContainsText() ? "Pasted: " + Clipboard.GetText() : "No text is available.",
-                    2 => ClearClipboard(),
-                    3 => "Text: " + Clipboard.ContainsText() + " · Image: " + Clipboard.ContainsImage(),
-                    4 => CopyClipboardImage(),
-                    _ => Clipboard.ContainsImage() ? "Image data is available." : "No image is available."
-                };
-                changeDemo(entry.PageName, key, result);
+                var textKey = Key(index, "text");
+                var textValue = state.Get(entry.PageName, textKey, "Hello, Clipboard!");
+                return VStack(0,
+                    WpfNativeControlBuilder.Create<System.Windows.Controls.TextBox>(
+                        properties:
+                        [
+                            Set(nameof(System.Windows.Controls.TextBox.Text), textValue),
+                            Set(nameof(System.Windows.FrameworkElement.Width), 300d),
+                            Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                            Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10)),
+                            Set("AutomationProperties.Name", "Copy To Clipboard TextBox")
+                        ],
+                        events:
+                        [
+                            WpfNativeControlBuilder.On<System.Windows.Controls.TextBox, TextChangedEventArgs>("TextChanged", (control, _) =>
+                                changeDemo(entry.PageName, textKey, control.Text))
+                        ]),
+                    WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                        properties:
+                        [
+                            Set(nameof(System.Windows.Controls.ContentControl.Content), "Copy to Clipboard"),
+                            Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                            Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10))
+                        ],
+                        events:
+                        [
+                            WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                            {
+                                try
+                                {
+                                    Clipboard.SetText(textValue);
+                                    changeDemo(entry.PageName, messageKey, "Text copied to Clipboard.");
+                                }
+                                catch (System.Runtime.InteropServices.ExternalException)
+                                {
+                                    changeDemo(entry.PageName, messageKey, "Clipboard is currently unavailable.");
+                                }
+                            })
+                        ]),
+                    Text(message, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap));
             }
-            catch (System.Runtime.InteropServices.ExternalException)
+            case 1:
             {
-                changeDemo(entry.PageName, key, "Clipboard is currently unavailable.");
+                var pastedText = state.Get(entry.PageName, Key(index, "text"), string.Empty);
+                return VStack(0,
+                    WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                        properties:
+                        [
+                            Set(nameof(System.Windows.Controls.ContentControl.Content), "Paste from Clipboard"),
+                            Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                            Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10))
+                        ],
+                        events:
+                        [
+                            WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                            {
+                                try
+                                {
+                                    changeDemo(entry.PageName, Key(index, "text"), Clipboard.ContainsText() ? Clipboard.GetText() : string.Empty);
+                                }
+                                catch (System.Runtime.InteropServices.ExternalException)
+                                {
+                                    changeDemo(entry.PageName, messageKey, "Clipboard is currently unavailable.");
+                                }
+                            })
+                        ]),
+                    Text("Pasted Content:", 14, FontWeights.SemiBold, palette.Text)
+                        .Margin(new Thickness(0, 0, 0, 5)),
+                    WpfNativeControlBuilder.Create<System.Windows.Controls.TextBox>(
+                        properties:
+                        [
+                            Set(nameof(System.Windows.Controls.TextBox.Text), pastedText),
+                            Set(nameof(System.Windows.Controls.TextBox.IsReadOnly), true),
+                            Set(nameof(System.Windows.Controls.TextBox.TextWrapping), TextWrapping.Wrap),
+                            Set(nameof(System.Windows.FrameworkElement.MinHeight), 60d),
+                            Set(nameof(System.Windows.FrameworkElement.Width), 300d),
+                            Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                            Set("AutomationProperties.Name", "Paste content textbox")
+                        ]));
             }
-        }
-
-        return VStack(10,
-            ActionButton(action, Run, palette, primary: true),
-            Text(message, 12, foreground: palette.Muted, wrapping: TextWrapping.Wrap));
-
-        string CopyClipboardText()
-        {
-            const string sampleText = "Avaron.UI.Reactor · C# · .NET 11";
-            Clipboard.SetText(sampleText);
-            return "Copied: " + sampleText;
-        }
-
-        string ClearClipboard()
-        {
-            Clipboard.Clear();
-            return "Clipboard cleared.";
-        }
-
-        string CopyClipboardImage()
-        {
-            var image = LoadImage("Assets/win11-dashboard.light.png");
-            if (image is null)
+            case 2:
+                return VStack(0,
+                    WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                        properties:
+                        [
+                            Set(nameof(System.Windows.Controls.ContentControl.Content), "Clear Clipboard"),
+                            Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                            Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10))
+                        ],
+                        events:
+                        [
+                            WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                            {
+                                try
+                                {
+                                    Clipboard.Clear();
+                                    changeDemo(entry.PageName, messageKey, "Clipboard cleared.");
+                                }
+                                catch (System.Runtime.InteropServices.ExternalException)
+                                {
+                                    changeDemo(entry.PageName, messageKey, "Clipboard is currently unavailable.");
+                                }
+                            })
+                        ]),
+                    Text(message, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap));
+            case 3:
+                return VStack(0,
+                    WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                        properties:
+                        [
+                            Set(nameof(System.Windows.Controls.ContentControl.Content), "Check Clipboard Formats"),
+                            Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                            Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10))
+                        ],
+                        events:
+                        [
+                            WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                            {
+                                try
+                                {
+                                    var formats = $"Text: {Clipboard.ContainsText()}  Image: {Clipboard.ContainsImage()}  Files: {Clipboard.ContainsFileDropList()}";
+                                    changeDemo(entry.PageName, messageKey, formats);
+                                }
+                                catch (System.Runtime.InteropServices.ExternalException)
+                                {
+                                    changeDemo(entry.PageName, messageKey, "Clipboard is currently unavailable.");
+                                }
+                            })
+                        ]),
+                    Text(message, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap));
+            case 4:
             {
-                return "The sample image could not be loaded.";
+                var image = LoadImage("Assets/ControlImages/Clipboard.png");
+                return VStack(0,
+                    WpfNativeControlBuilder.Create<System.Windows.Controls.Image>(
+                        properties:
+                        [
+                            Set(nameof(System.Windows.Controls.Image.Source), image),
+                            Set(nameof(System.Windows.FrameworkElement.Width), 100d),
+                            Set(nameof(System.Windows.FrameworkElement.Height), 100d),
+                            Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                            Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10))
+                        ]),
+                    WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                        properties:
+                        [
+                            Set(nameof(System.Windows.Controls.ContentControl.Content), "Copy Image to Clipboard"),
+                            Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                            Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10))
+                        ],
+                        events:
+                        [
+                            WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                            {
+                                try
+                                {
+                                    if (image is not null)
+                                    {
+                                        Clipboard.SetImage(image);
+                                        changeDemo(entry.PageName, messageKey, "Image copied to Clipboard.");
+                                    }
+                                }
+                                catch (System.Runtime.InteropServices.ExternalException)
+                                {
+                                    changeDemo(entry.PageName, messageKey, "Clipboard is currently unavailable.");
+                                }
+                            })
+                        ]),
+                    Text(message, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap));
             }
-
-            Clipboard.SetImage(image);
-            return "Sample image copied to the clipboard.";
+            default:
+            {
+                var pastedImage = state.Get<ImageSource?>(entry.PageName, Key(index, "image"), null);
+                var imageElement = WpfNativeControlBuilder.Create<System.Windows.Controls.Image>(
+                    properties:
+                    [
+                        Set(nameof(System.Windows.Controls.Image.Source), pastedImage),
+                        Set(nameof(System.Windows.Controls.Image.Stretch), Stretch.Uniform),
+                        Set(nameof(UIElement.Visibility), pastedImage is null ? Visibility.Collapsed : Visibility.Visible)
+                    ]);
+                return VStack(0,
+                    WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                        properties:
+                        [
+                            Set(nameof(System.Windows.Controls.ContentControl.Content), "Paste Image from Clipboard"),
+                            Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                            Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10))
+                        ],
+                        events:
+                        [
+                            WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                            {
+                                try
+                                {
+                                    changeDemo(entry.PageName, Key(index, "image"), Clipboard.ContainsImage() ? Clipboard.GetImage() : null);
+                                    changeDemo(entry.PageName, messageKey, Clipboard.ContainsImage() ? string.Empty : "No image is available.");
+                                }
+                                catch (System.Runtime.InteropServices.ExternalException)
+                                {
+                                    changeDemo(entry.PageName, messageKey, "Clipboard is currently unavailable.");
+                                }
+                            })
+                        ]),
+                    Text("Pasted Image:", 14, FontWeights.SemiBold, palette.Text)
+                        .Margin(new Thickness(0, 0, 0, 5)),
+                    Border(imageElement,
+                        borderBrush: Brushes.Gray,
+                        borderThickness: new Thickness(1))
+                        .Width(200)
+                        .Height(200)
+                        .HorizontalAlignment(HorizontalAlignment.Left),
+                    Text(message, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap)
+                        .Margin(new Thickness(0, 10, 0, 0)));
+            }
         }
     }
 
@@ -1201,58 +2156,134 @@ internal static class GalleryPages
         Action<string, string, object?> changeDemo)
     {
         var key = Key(index, "dialog");
-        var message = state.Get(entry.PageName, key, "No dialog has been opened.");
-        void OpenDialog()
+        var initialMessage = index switch
         {
-            try
-            {
-                string? selected = index switch
-                {
-                    0 => OpenSingleFile(),
-                    1 => OpenMultipleFiles(),
-                    2 => SaveFile(),
-                    _ => OpenFolder()
-                };
-                changeDemo(entry.PageName, key, selected ?? "Dialog cancelled.");
-            }
-            catch (System.Runtime.InteropServices.ExternalException)
-            {
-                changeDemo(entry.PageName, key, "The dialog could not be opened.");
-            }
+            0 => "No file selected",
+            1 => "No files selected",
+            2 => "No file saved",
+            _ => "No folder selected"
+        };
+        var message = state.Get(entry.PageName, key, initialMessage);
+
+        if (index == 2)
+        {
+            var contentKey = Key(index, "content");
+            var content = state.Get(entry.PageName, contentKey, "Enter text here to save to a file...");
+            return VStack(0,
+                WpfNativeControlBuilder.Create<System.Windows.Controls.TextBox>(
+                    properties:
+                    [
+                        Set(nameof(System.Windows.Controls.TextBox.Text), content),
+                        Set(nameof(System.Windows.Controls.TextBox.AcceptsReturn), true),
+                        Set(nameof(System.Windows.Controls.TextBox.TextWrapping), TextWrapping.Wrap),
+                        Set(nameof(System.Windows.FrameworkElement.MinHeight), 80d),
+                        Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10)),
+                        Set("AutomationProperties.Name", "Save File Text Box"),
+                        Set("AutomationProperties.HelpText", "The text in the textbox will be saved to a file on button click")
+                    ],
+                    events:
+                    [
+                        WpfNativeControlBuilder.On<System.Windows.Controls.TextBox, TextChangedEventArgs>("TextChanged", (control, _) =>
+                            changeDemo(entry.PageName, contentKey, control.Text))
+                    ]),
+                WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                    properties:
+                    [
+                        Set(nameof(System.Windows.Controls.ContentControl.Content), "Save a file"),
+                        Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                        Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10))
+                    ],
+                    events:
+                    [
+                        WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                        {
+                            var dialog = new SaveFileDialog
+                            {
+                                Title = "Save file",
+                                Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+                                DefaultExt = "txt"
+                            };
+                            if (dialog.ShowDialog() == true)
+                            {
+                                try
+                                {
+                                    File.WriteAllText(dialog.FileName, content);
+                                    changeDemo(entry.PageName, key, dialog.FileName);
+                                }
+                                catch (IOException)
+                                {
+                                    changeDemo(entry.PageName, key, "The file could not be saved.");
+                                }
+                            }
+                        })
+                    ]),
+                Text(message, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap));
         }
 
-        var action = index switch
+        var buttonText = index switch
         {
-            0 => "Choose a file…",
-            1 => "Choose files…",
-            2 => "Save as…",
-            _ => "Choose a folder…"
+            0 => "Pick a single file",
+            1 => "Pick multiple files",
+            _ => "Pick a folder"
         };
-        return VStack(10,
-            ActionButton(action, OpenDialog, palette, primary: true),
-            Text(message, 12, foreground: palette.Muted, wrapping: TextWrapping.Wrap));
+        return VStack(0,
+            WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.ContentControl.Content), buttonText),
+                    Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                    Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10))
+                ],
+                events:
+                [
+                    WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                    {
+                        try
+                        {
+                            string? selected = index switch
+                            {
+                                0 => PickSingleFile(),
+                                1 => PickMultipleFiles(),
+                                _ => PickFolder()
+                            };
+                            if (selected is not null)
+                            {
+                                changeDemo(entry.PageName, key, selected);
+                            }
+                        }
+                        catch (System.Runtime.InteropServices.ExternalException)
+                        {
+                            changeDemo(entry.PageName, key, "The dialog could not be opened.");
+                        }
+                    })
+                ]),
+            Text(message, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap));
 
-        static string? OpenSingleFile()
+        static string? PickSingleFile()
         {
-            var dialog = new OpenFileDialog { Title = "Pick a file" };
+            var dialog = new OpenFileDialog
+            {
+                Title = "Select a file",
+                Filter = "All files (*.*)|*.*|Text files (*.txt)|*.txt",
+                Multiselect = false
+            };
             return dialog.ShowDialog() == true ? dialog.FileName : null;
         }
 
-        static string? OpenMultipleFiles()
+        static string? PickMultipleFiles()
         {
-            var dialog = new OpenFileDialog { Title = "Pick files", Multiselect = true };
+            var dialog = new OpenFileDialog
+            {
+                Title = "Select multiple files",
+                Filter = "All files (*.*)|*.*|Text files (*.txt)|*.txt",
+                Multiselect = true
+            };
             return dialog.ShowDialog() == true ? string.Join(Environment.NewLine, dialog.FileNames) : null;
         }
 
-        static string? SaveFile()
+        static string? PickFolder()
         {
-            var dialog = new SaveFileDialog { Title = "Save a file", FileName = "reactor-sample.txt" };
-            return dialog.ShowDialog() == true ? dialog.FileName : null;
-        }
-
-        static string? OpenFolder()
-        {
-            var dialog = new OpenFolderDialog { Title = "Pick a folder", Multiselect = false };
+            var dialog = new OpenFolderDialog { Title = "Select a folder" };
             return dialog.ShowDialog() == true ? dialog.FolderName : null;
         }
     }
@@ -1265,46 +2296,184 @@ internal static class GalleryPages
         Action<string, string, object?> changeDemo)
     {
         var key = Key(index, "messagebox");
-        var result = state.Get(entry.PageName, key, "Choose an example to open a native MessageBox.");
-        var label = index switch
+        var defaultResult = index switch
         {
-            0 => "Show simple message",
-            1 => "Show custom title",
-            2 => "Show default choice",
-            3 => "Show Yes / No",
-            4 => "Show icon variants",
-            _ => "Show status messages"
+            0 or 1 => "No message shown yet",
+            2 => "No button clicked yet",
+            3 => "No image example shown yet",
+            4 => "No common message shown yet",
+            _ => "No selection made"
         };
-        void Show()
+        var result = state.Get(entry.PageName, key, defaultResult);
+
+        void Show(string message, string title, MessageBoxButton buttons, MessageBoxImage image, MessageBoxResult defaultButton = MessageBoxResult.OK)
         {
-            var icon = index switch
+            var response = MessageBox.Show(message, title, buttons, image, defaultButton);
+            changeDemo(entry.PageName, key, index switch
             {
-                4 => MessageBoxImage.Question,
-                5 => MessageBoxImage.Warning,
-                _ => MessageBoxImage.Information
-            };
-            var buttons = index switch
-            {
-                2 or 3 => MessageBoxButton.YesNo,
-                4 => MessageBoxButton.YesNoCancel,
-                _ => MessageBoxButton.OK
-            };
-            var response = MessageBox.Show(
-                index == 1 ? "This is a C# Reactor sample." : "The Gallery is running with Reactor-rendered pages.",
-                index == 1 ? "Avaron.UI.Reactor" : "MessageBox sample",
-                buttons,
-                icon,
-                index == 2 ? MessageBoxResult.No : MessageBoxResult.OK);
-            changeDemo(entry.PageName, key, "Result: " + response);
+                2 => "Result: " + response,
+                3 => "Result: " + response,
+                4 => "Result: " + response,
+                5 => "Result: " + response,
+                _ => "Result: " + response
+            });
         }
 
-        return VStack(10,
-            ActionButton(label, Show, palette, primary: true),
-            Text(result, 12, foreground: palette.Muted, wrapping: TextWrapping.Wrap));
+        if (index == 0)
+        {
+            return VStack(0,
+                WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                    properties:
+                    [
+                        Set(nameof(System.Windows.Controls.ContentControl.Content), "Simple MessageBox"),
+                        Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                        Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10))
+                    ],
+                    events:
+                    [
+                        WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                            changeDemo(entry.PageName, key, "Result: " + MessageBox.Show("This is a simple message box!")))
+                    ]),
+                Text(result, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap));
+        }
+
+        if (index == 1)
+        {
+            return VStack(0,
+                WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                    properties:
+                    [
+                        Set(nameof(System.Windows.Controls.ContentControl.Content), "Custom MessageBox"),
+                        Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                        Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10))
+                    ],
+                    events:
+                    [
+                        WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                            changeDemo(entry.PageName, key, "Result: " + MessageBox.Show(
+                                "This is a detailed description of what happened or what action is needed.",
+                                "Custom Title")))
+                    ]),
+                Text(result, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap));
+        }
+
+        if (index is 2 or 3)
+        {
+            var isButtonChoice = index == 2;
+            var selectionKey = Key(index, "selection");
+            var selection = state.Get(entry.PageName, selectionKey, 0);
+            var items = isButtonChoice
+                ? new[] { "OK", "OK/Cancel", "Abort/Retry/Ignore", "Yes/No/Cancel", "Yes/No", "Retry/Cancel", "Cancel/Try/Continue" }
+                : new[] { "None", "Error", "Question", "Warning", "Information" };
+            var selectionBox = WpfNativeControlBuilder.Create<System.Windows.Controls.ComboBox>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.Primitives.Selector.SelectedIndex), selection),
+                    Set(nameof(System.Windows.FrameworkElement.MinWidth), 150d),
+                    Set("AutomationProperties.Name", isButtonChoice ? "MessageBox Button Selector" : "MessageBox Image Selector")
+                ],
+                children: items.Select(value => WpfNativeControlBuilder.Create<System.Windows.Controls.ComboBoxItem>(
+                    properties: [Set(nameof(System.Windows.Controls.ContentControl.Content), value)])).Cast<Element?>().ToArray(),
+                events:
+                [
+                    WpfNativeControlBuilder.On<System.Windows.Controls.ComboBox, RoutedEventArgs>("Loaded", (control, _) =>
+                        control.SelectedIndex = selection),
+                    WpfNativeControlBuilder.On<System.Windows.Controls.ComboBox, SelectionChangedEventArgs>("SelectionChanged", (control, _) =>
+                    {
+                        if (control.SelectedIndex >= 0 && control.SelectedIndex != selection)
+                        {
+                            changeDemo(entry.PageName, selectionKey, control.SelectedIndex);
+                        }
+                    })
+                ]);
+            var actionButton = WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.ContentControl.Content), "Show MessageBox"),
+                    Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                    Set("AutomationProperties.Name", isButtonChoice ? "MessageBox with Different Buttons" : "MessageBox with different images"),
+                    Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(0, 0, 0, 10))
+                ],
+                events:
+                [
+                    WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) =>
+                    {
+                        if (isButtonChoice)
+                        {
+                            var buttons = selection switch
+                            {
+                                1 => MessageBoxButton.OKCancel,
+                                2 => MessageBoxButton.AbortRetryIgnore,
+                                3 => MessageBoxButton.YesNoCancel,
+                                4 => MessageBoxButton.YesNo,
+                                5 => MessageBoxButton.RetryCancel,
+                                6 => MessageBoxButton.CancelTryContinue,
+                                _ => MessageBoxButton.OK
+                            };
+                            Show("Message", "Title", buttons, MessageBoxImage.None);
+                        }
+                        else
+                        {
+                            var image = selection switch
+                            {
+                                1 => MessageBoxImage.Error,
+                                2 => MessageBoxImage.Question,
+                                3 => MessageBoxImage.Warning,
+                                4 => MessageBoxImage.Information,
+                                _ => MessageBoxImage.None
+                            };
+                            Show("Message", "Title", MessageBoxButton.OK, image);
+                        }
+                    })
+                ]);
+            var selectorPanel = VStack(0,
+                    Text(isButtonChoice ? "Button Type:" : "Icon Type:", 14, foreground: palette.Text)
+                        .Margin(new Thickness(0, 0, 0, 5)),
+                    selectionBox)
+                .Margin(new Thickness(10, 0, 0, 0));
+            return Grid(
+                [new GridLength(1, GridUnitType.Star), GridLength.Auto],
+                [GridLength.Auto],
+                VStack(0, actionButton, Text(result, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap)).GridCell(0, 0),
+                selectorPanel.GridCell(0, 1));
+        }
+
+        if (index == 4)
+        {
+            var buttons = WpfNativeControlBuilder.Create<System.Windows.Controls.WrapPanel>(
+                properties: [Set(nameof(System.Windows.Controls.WrapPanel.Margin), new Thickness(0, 0, 0, 10))],
+                children:
+                [
+                    MessageButton("Information", () => Show("This is an information message.", "Information", MessageBoxButton.OK, MessageBoxImage.Information), new Thickness(0, 0, 5, 0)),
+                    MessageButton("Error", () => Show("An error occurred!", "Error", MessageBoxButton.OK, MessageBoxImage.Error), new Thickness(0, 0, 5, 0)),
+                    MessageButton("Warning", () => Show("Warning: This action may have consequences.", "Warning", MessageBoxButton.OK, MessageBoxImage.Warning))
+                ]);
+            return VStack(0, buttons, Text(result, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap));
+        }
+
+        return VStack(0,
+            MessageButton("Show with 'No' as default", () => Show(
+                    "Do you want to save changes? Press Enter to select the default 'No' button.",
+                    "Save Changes",
+                    MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Question,
+                    MessageBoxResult.No),
+                new Thickness(0, 0, 0, 10)),
+            Text(result, 14, foreground: palette.Text, wrapping: TextWrapping.Wrap));
+
+        static Element MessageButton(string content, Action action, Thickness margin = default) =>
+            WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.ContentControl.Content), content),
+                    Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Left),
+                    Set(nameof(System.Windows.FrameworkElement.Margin), margin)
+                ],
+                events: [WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) => action())]);
     }
     private static Element HyperlinkPreview(GalleryPalette palette)
     {
-        var link = new Uri("https://github.com/");
+        var link = new Uri("https://www.microsoft.com");
         var hyperlink = new WpfInlineSpec(
             typeof(Hyperlink),
             Properties:
@@ -1313,7 +2482,7 @@ internal static class GalleryPages
                 Set(nameof(Hyperlink.Foreground), palette.Accent),
                 Set(nameof(Hyperlink.TextDecorations), TextDecorations.Underline)
             ],
-            Children: [new WpfInlineSpec(typeof(Run), "Open the project website")],
+            Children: [new WpfInlineSpec(typeof(Run), "Microsoft")],
             Events:
             [
                 new WpfInlineEventHandler(nameof(Hyperlink.RequestNavigate), (_, args) =>
@@ -1325,15 +2494,13 @@ internal static class GalleryPages
                     }
                 })
             ]);
-        return VStack(8,
-            WpfNativeControlBuilder.Create<System.Windows.Controls.TextBlock>(
+        return WpfNativeControlBuilder.Create<System.Windows.Controls.TextBlock>(
                 properties:
                 [
-                    Set(nameof(System.Windows.Controls.TextBlock.FontSize), 15d),
+                    Set(nameof(System.Windows.FrameworkElement.Margin), new Thickness(20)),
                     Set(nameof(System.Windows.Controls.TextBlock.Foreground), palette.Text)
                 ],
-                inlines: [new WpfInlineSpec(typeof(Run), "A Reactor-rendered "), hyperlink]),
-            Text("The link's RequestNavigate handler is attached from C#.", 12, foreground: palette.Muted));
+                inlines: [hyperlink]);
     }
 
     private static Element LabelPreview(
@@ -1345,65 +2512,41 @@ internal static class GalleryPages
     {
         if (index == 1)
         {
-            var key = Key(index, "text");
-            var value = state.Get(entry.PageName, key, "hello@reactor.dev");
-            return VStack(8,
-                WpfNativeControlBuilder.Create<System.Windows.Controls.Label>(
+            var label = WpfNativeControlBuilder.Create<System.Windows.Controls.Label>(
                     properties:
                     [
-                        Set(nameof(System.Windows.Controls.ContentControl.Content), "Email address"),
+                        Set(nameof(System.Windows.Controls.ContentControl.Content), "I am a Label of the TextBox below."),
                         Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                        Set(nameof(System.Windows.Controls.Control.FontWeight), FontWeights.SemiBold)
-                    ]),
-                new TextBoxElement(value, next => changeDemo(entry.PageName, key, next), Background: palette.Surface, Foreground: palette.Text, Padding: new Thickness(8))
-                    .Width(300));
+                        Set(nameof(System.Windows.Controls.Control.Opacity), 0.8)
+                    ])
+                .GridCell(0, 0);
+            var textBox = WpfNativeControlBuilder.Create<System.Windows.Controls.TextBox>(
+                    properties: [Set("AutomationProperties.Name", "Simple Text Box")])
+                .GridCell(1, 0);
+            return Grid(
+                [new GridLength(1, GridUnitType.Star)],
+                [GridLength.Auto, GridLength.Auto],
+                label,
+                textBox);
         }
 
         return WpfNativeControlBuilder.Create<System.Windows.Controls.Label>(
             properties:
             [
-                Set(nameof(System.Windows.Controls.ContentControl.Content), "A label rendered by a Reactor node."),
+                Set(nameof(System.Windows.Controls.ContentControl.Content), "I am a Label."),
                 Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                Set(nameof(System.Windows.Controls.Control.Padding), new Thickness(8))
+                Set(nameof(System.Windows.Controls.Control.Opacity), 0.8)
             ]);
     }
 
     private static Element PasswordPreview(GalleryPalette palette) =>
-        VStack(8,
-            WpfNativeControlBuilder.Create<System.Windows.Controls.PasswordBox>(
-                properties:
-                [
-                    Set(nameof(System.Windows.Controls.PasswordBox.Password), "reactor-demo"),
-                    Set(nameof(System.Windows.Controls.Control.Padding), new Thickness(8)),
-                    Set(nameof(System.Windows.Controls.Control.Background), palette.Surface),
-                    Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                    Set(nameof(System.Windows.FrameworkElement.MinWidth), 250d)
-                ]),
-            Text("The password is masked by the native PasswordBox.", 12, foreground: palette.Muted));
+        WpfNativeControlBuilder.Create<System.Windows.Controls.PasswordBox>(
+            properties: [Set("AutomationProperties.Name", "Simple Password Box")]);
 
-    private static Element RichTextPreview(GalleryPalette palette)
-    {
-        var document = new FlowDocument(
-            new Paragraph(
-                new Run("RichTextBox document created in C# ")
-                {
-                    Foreground = palette.Text,
-                    FontSize = 14
-                })
-            {
-                Margin = new Thickness(4)
-            });
-        return WpfNativeControlBuilder.Create<System.Windows.Controls.RichTextBox>(
-            properties:
-            [
-                Set(nameof(System.Windows.Controls.RichTextBox.Document), document),
-                Set(nameof(System.Windows.Controls.Control.Background), palette.Surface),
-                Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                Set(nameof(System.Windows.Controls.Control.BorderBrush), palette.Border),
-                Set(nameof(System.Windows.FrameworkElement.Width), 420d),
-                Set(nameof(System.Windows.FrameworkElement.Height), 120d)
-            ]);
-    }
+    private static Element RichTextPreview(GalleryPalette palette) =>
+        WpfNativeControlBuilder.Create<System.Windows.Controls.RichTextBox>(
+            properties: [Set("AutomationProperties.Name", "simple rich text editor")]);
+
     private static Element TypographyPreview(string pageName, int index, GalleryPalette palette)
     {
         if (StringComparer.Ordinal.Equals(pageName, "TypographyPage"))
@@ -1416,16 +2559,60 @@ internal static class GalleryPages
                 Text("Caption · Avaron.UI.Reactor", 12, foreground: palette.Muted));
         }
 
-        return index switch
+        if (index == 0)
         {
-            1 => Text("This TextBlock uses the Gallery's C#-defined typography resources.", 18, FontWeights.SemiBold, palette.Text),
-            2 => HStack(0,
-                Text("Inline ", 15, foreground: palette.Text),
-                Text("Reactor ", 15, FontWeights.Bold, palette.Accent),
-                Text("text", 15, foreground: palette.Text)),
-            3 => Text("Text wrapping is part of the immutable Reactor element configuration. This sentence is intentionally long enough to wrap inside the preview area.", 14, foreground: palette.Text, wrapping: TextWrapping.Wrap),
-            _ => Text("Avaron.UI.Reactor creates this TextBlock from C#.", 15, foreground: palette.Text)
-        };
+            return WpfNativeControlBuilder.Create<System.Windows.Controls.TextBlock>(
+                properties: [Set(nameof(System.Windows.Controls.TextBlock.Text), "I am a text block.")]);
+        }
+
+        if (index == 1)
+        {
+            return WpfNativeControlBuilder.Create<System.Windows.Controls.TextBlock>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.TextBlock.FontFamily), new FontFamily("Comic Sans MS")),
+                    Set(nameof(System.Windows.Controls.TextBlock.FontStyle), FontStyles.Italic),
+                    Set(nameof(System.Windows.Controls.TextBlock.Text), "I am a styled TextBlock.")
+                ]);
+        }
+
+        if (index == 2)
+        {
+            return WpfNativeControlBuilder.Create<System.Windows.Controls.TextBlock>(
+                properties: [Set(nameof(System.Windows.Controls.TextBlock.FontSize), 14d)],
+                inlines:
+                [
+                    new WpfInlineSpec(typeof(Run), "Text in a TextBlock doesn't have to be a simple string.",
+                        Properties:
+                        [
+                            Set(nameof(Run.FontFamily), new FontFamily("Times New Roman")),
+                            Set(nameof(Run.Foreground), palette.Text)
+                        ]),
+                    new WpfInlineSpec(typeof(LineBreak)),
+                    new WpfInlineSpec(typeof(Span), Children:
+                    [
+                        new WpfInlineSpec(typeof(Run), "Text can be "),
+                        new WpfInlineSpec(typeof(Bold), Children: [new WpfInlineSpec(typeof(Run), "bold")]),
+                        new WpfInlineSpec(typeof(Run), ", "),
+                        new WpfInlineSpec(typeof(Italic), Children: [new WpfInlineSpec(typeof(Run), "italic")]),
+                        new WpfInlineSpec(typeof(Run), ", or "),
+                        new WpfInlineSpec(typeof(Underline), Children: [new WpfInlineSpec(typeof(Run), "underlined")]),
+                        new WpfInlineSpec(typeof(Run), ".")
+                    ])
+                ]);
+        }
+
+        const string wrappedText = "The TextBlock control provides flexible text support for WPF applications. " +
+            "The element is targeted primarily toward basic UI scenarios that do not require more than one paragraph of text. " +
+            "It supports a number of properties that enable precise control of presentation, such as FontFamily, FontSize, " +
+            "FontWeight, TextEffects, and TextWrapping.";
+        return WpfNativeControlBuilder.Create<System.Windows.Controls.TextBlock>(
+            properties:
+            [
+                Set(nameof(System.Windows.Controls.TextBlock.FontSize), 14d),
+                Set(nameof(System.Windows.Controls.TextBlock.TextWrapping), TextWrapping.Wrap),
+                Set(nameof(System.Windows.Controls.TextBlock.Text), wrappedText)
+            ]);
     }
 
     private static Element TextBoxPreview(
@@ -1435,35 +2622,40 @@ internal static class GalleryPages
         GalleryDemoState state,
         Action<string, string, object?> changeDemo)
     {
-        var key = Key(index, "text");
-        var value = state.Get(entry.PageName, key, index == 1 ? "reactor@example.com" : "Edit this Reactor-rendered text.");
-        if (index == 2)
+        if (index == 0)
         {
-            return VStack(8,
-                WpfNativeControlBuilder.Create<System.Windows.Controls.TextBox>(
-                    properties:
-                    [
-                        Set(nameof(System.Windows.Controls.TextBox.Text), value),
-                        Set(nameof(System.Windows.Controls.TextBox.AcceptsReturn), true),
-                        Set(nameof(System.Windows.Controls.TextBox.TextWrapping), TextWrapping.Wrap),
-                        Set(nameof(System.Windows.Controls.Control.Padding), new Thickness(8)),
-                        Set(nameof(System.Windows.Controls.Control.Foreground), palette.Text),
-                        Set(nameof(System.Windows.Controls.Control.Background), palette.Surface),
-                        Set(nameof(System.Windows.FrameworkElement.Width), 360d),
-                        Set(nameof(System.Windows.FrameworkElement.Height), 100d)
-                    ],
-                    events:
-                    [
-                        WpfNativeControlBuilder.On<System.Windows.Controls.TextBox, TextChangedEventArgs>("TextChanged", (control, _) =>
-                            changeDemo(entry.PageName, key, control.Text))
-                    ]),
-                Text("Multi-line input updates the component state.", 12, foreground: palette.Muted));
+            return WpfNativeControlBuilder.Create<System.Windows.Controls.TextBox>(
+                properties: [Set("AutomationProperties.Name", "simple TextBox")]);
         }
 
-        return VStack(8,
-            new TextBoxElement(value, next => changeDemo(entry.PageName, key, next), Background: palette.Surface, Foreground: palette.Text, Padding: new Thickness(9))
-                .Width(340),
-            Text("Current value: " + value, 12, foreground: palette.Muted, wrapping: TextWrapping.Wrap));
+        if (index == 1)
+        {
+            var source = new GalleryValidatedTextValue();
+            return WpfNativeControlBuilder.Create<System.Windows.Controls.TextBox>(
+                properties:
+                [
+                    Set(nameof(FrameworkElement.DataContext), source),
+                    Set(nameof(System.Windows.Controls.TextBox.Text), new WpfBindingValue(
+                        nameof(GalleryValidatedTextValue.Value),
+                        Mode: BindingMode.TwoWay,
+                        UpdateSourceTrigger: UpdateSourceTrigger.PropertyChanged,
+                        ValidationRules: [new GalleryAlphabeticValidationRule()])),
+                    Set("AutomationProperties.Name", "validated TextBox")
+                ]);
+        }
+
+        if (index == 2)
+        {
+            return WpfNativeControlBuilder.Create<System.Windows.Controls.TextBox>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.TextBox.AcceptsReturn), true),
+                    Set("AutomationProperties.Name", "multi-line TextBox"),
+                    Set(nameof(System.Windows.Controls.TextBox.TextWrapping), TextWrapping.Wrap)
+                ]);
+        }
+
+        return WpfNativeControlBuilder.Create<System.Windows.Controls.TextBox>();
     }
 
     private static Element ImagePreview(GalleryPalette palette)
@@ -1642,7 +2834,9 @@ internal static class GalleryPages
     private static Element PageHeading(string title, string subtitle, GalleryPalette palette) =>
         VStack(7,
             Text(title, 27, FontWeights.Bold, palette.Text),
-            Text(subtitle, 14, foreground: palette.Muted, wrapping: TextWrapping.Wrap));
+            string.IsNullOrWhiteSpace(subtitle)
+                ? null
+                : Text(subtitle, 14, foreground: palette.Muted, wrapping: TextWrapping.Wrap));
 
     private static Element MetricCard(string label, string value, string detail, GalleryPalette palette) =>
         Border(
@@ -1688,7 +2882,12 @@ internal static class GalleryPages
             .VerticalAlignment(VerticalAlignment.Center);
     }
 
-    private static Element Glyph(string value, Brush foreground, double size) =>
+    private static Element Glyph(
+        string value,
+        Brush foreground,
+        double size,
+        HorizontalAlignment horizontalAlignment = HorizontalAlignment.Stretch,
+        VerticalAlignment verticalAlignment = VerticalAlignment.Center) =>
         WpfNativeControlBuilder.Create<System.Windows.Controls.TextBlock>(
             properties:
             [
@@ -1699,7 +2898,8 @@ internal static class GalleryPages
                 Set(nameof(System.Windows.Controls.TextBlock.Foreground), foreground),
                 Set(nameof(System.Windows.Controls.TextBlock.TextAlignment), TextAlignment.Center),
                 Set(nameof(System.Windows.Controls.TextBlock.TextWrapping), TextWrapping.NoWrap),
-                Set(nameof(System.Windows.Controls.TextBlock.VerticalAlignment), VerticalAlignment.Center)
+                Set(nameof(System.Windows.Controls.TextBlock.HorizontalAlignment), horizontalAlignment),
+                Set(nameof(System.Windows.Controls.TextBlock.VerticalAlignment), verticalAlignment)
             ]);
 
     private static TextBlockElement Text(
@@ -1744,6 +2944,81 @@ internal static class GalleryPages
         var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(value)!);
         brush.Freeze();
         return brush;
+    }
+
+    private sealed class PreviewMessageComponent : Component
+    {
+        private readonly string _message;
+        private readonly GalleryPalette _palette;
+
+        public PreviewMessageComponent(string message, GalleryPalette palette)
+        {
+            _message = message;
+            _palette = palette;
+        }
+
+        public override Element Render() =>
+            Text(_message, 16, foreground: _palette.Text, wrapping: TextWrapping.Wrap)
+                .HorizontalAlignment(HorizontalAlignment.Center)
+                .VerticalAlignment(VerticalAlignment.Center);
+    }
+
+    private sealed class PreviewNavigationPageComponent : Component
+    {
+        private readonly string _title;
+        private readonly GalleryPalette _palette;
+        private readonly Action? _navigateToPage2;
+
+        public PreviewNavigationPageComponent(string title, GalleryPalette palette, Action? navigateToPage2)
+        {
+            _title = title;
+            _palette = palette;
+            _navigateToPage2 = navigateToPage2;
+        }
+
+        public override Element Render()
+        {
+            var pageTitle = Text(_title, 20, foreground: _palette.Text)
+                .Margin(new Thickness(10));
+            if (_navigateToPage2 is not { } navigateToPage2)
+            {
+                return VStack(0, pageTitle)
+                    .HorizontalAlignment(HorizontalAlignment.Center)
+                    .VerticalAlignment(VerticalAlignment.Center);
+            }
+
+            var link = new WpfInlineSpec(
+                typeof(Hyperlink),
+                Properties:
+                [
+                    Set(nameof(Hyperlink.NavigateUri), new Uri("Page2.xaml", UriKind.Relative)),
+                    Set(nameof(Hyperlink.Foreground), _palette.Accent),
+                    Set(nameof(Hyperlink.TextDecorations), TextDecorations.Underline)
+                ],
+                Children: [new WpfInlineSpec(typeof(Run), "This is the link to Page 2")],
+                Events:
+                [
+                    new WpfInlineEventHandler(nameof(Hyperlink.RequestNavigate), (_, args) =>
+                    {
+                        if (args is RequestNavigateEventArgs request)
+                        {
+                            request.Handled = true;
+                            navigateToPage2();
+                        }
+                    })
+                ]);
+            var linkText = WpfNativeControlBuilder.Create<System.Windows.Controls.TextBlock>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.TextBlock.Foreground), _palette.Text),
+                    Set(nameof(System.Windows.FrameworkElement.HorizontalAlignment), HorizontalAlignment.Center)
+                ],
+                inlines: [link]);
+
+            return VStack(0, pageTitle, linkText)
+                .HorizontalAlignment(HorizontalAlignment.Center)
+                .VerticalAlignment(VerticalAlignment.Center);
+        }
     }
 
     private sealed class PreviewWindowComponent : Component

@@ -201,7 +201,7 @@
         "Title": "Layout",
         "PageName": "LayoutPage",
         "IconGlyph": "\uF246",
-        "Description": "Expander, Grid, Canvas, Image, ResizeGrip, GridSplitter, GroupBox, StackPanel, Border",
+        "Description": "Expander,Grid, ResizeGrip, GridSplitter, GroupBox, StackPanel, Border",
         "ImagePath": "Assets/ControlImages/Expander.png",
         "IsGroup": true,
         "Items": [
@@ -219,20 +219,6 @@
             "ImagePath": "Assets/ControlImages/Grid.png",
             "IsNew": true,
             "Description": "A layout panel that arranges child elements in rows and columns."
-          },
-          {
-            "UniqueId": "Canvas",
-            "Title": "Canvas",
-            "PageName": "CanvasPage",
-            "IsNew": true,
-            "Description": "A layout panel that positions children at explicit coordinates."
-          },
-          {
-            "UniqueId": "Image",
-            "Title": "Image",
-            "PageName": "ImagePage",
-            "ImagePath": "Assets/ControlImages/Image.png",
-            "Description": "Displays a raster or vector image using native WPF image rendering."
           },
           {
             "UniqueId": "ResizeGrip",

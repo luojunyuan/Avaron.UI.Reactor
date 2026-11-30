@@ -14,22 +14,49 @@ internal sealed class GalleryRoot : Component
     {
         var (activeId, setActiveId) = UseState("Home");
         var (backStack, setBackStack) = UseState<IReadOnlyList<string>>(Array.Empty<string>());
-        var (forwardStack, setForwardStack) = UseState<IReadOnlyList<string>>(Array.Empty<string>());
         var (expandedIds, setExpandedIds) = UseState<IReadOnlySet<string>>(new HashSet<string>(StringComparer.Ordinal));
-        var (searchText, setSearchText) = UseState(string.Empty);
-        var (isDarkTheme, setIsDarkTheme) = UseState(GalleryPalette.IsSystemDarkTheme);
+        var homeTileScrollViewerRef = UseElementRef();
+        var (homeTileScrollMetrics, setHomeTileScrollMetrics) = UseState((HorizontalOffset: 0d, ScrollableWidth: 1d));
+        var (themeMode, setThemeMode) = UseState(ThemeMode.System);
         var (demoState, setDemoState) = UseState(GalleryDemoState.Empty);
+        var isDarkTheme = themeMode == ThemeMode.Dark ||
+            (themeMode == ThemeMode.System && GalleryPalette.IsSystemDarkTheme);
         var palette = GalleryPalette.For(isDarkTheme);
 
-        void SetDarkTheme(bool useDarkTheme)
+        void ScrollHomeTiles(double offset)
         {
-            setIsDarkTheme(useDarkTheme);
+            if (homeTileScrollViewerRef.Current is ScrollViewer scrollViewer)
+            {
+                scrollViewer.ScrollToHorizontalOffset(Math.Clamp(
+                    scrollViewer.HorizontalOffset + offset,
+                    0,
+                    scrollViewer.ScrollableWidth));
+            }
+        }
+
+        void UpdateHomeTileScrollMetrics(ScrollChangedEventArgs args)
+        {
+            var scrollableWidth = Math.Max(0, args.ExtentWidth - args.ViewportWidth);
+            if (Math.Abs(homeTileScrollMetrics.HorizontalOffset - args.HorizontalOffset) < 0.5 &&
+                Math.Abs(homeTileScrollMetrics.ScrollableWidth - scrollableWidth) < 0.5)
+            {
+                return;
+            }
+
+            setHomeTileScrollMetrics((args.HorizontalOffset, scrollableWidth));
+        }
+
+        void SetThemeMode(ThemeMode nextThemeMode)
+        {
+            setThemeMode(nextThemeMode);
             if (Application.Current is { } application)
             {
-                application.ThemeMode = useDarkTheme ? ThemeMode.Dark : ThemeMode.Light;
-                if (application.MainWindow is { } window)
+                application.ThemeMode = nextThemeMode;
+                if (application.MainWindow is GalleryWindow window)
                 {
-                    window.Background = GalleryPalette.For(useDarkTheme).Window;
+                    var useDarkTheme = nextThemeMode == ThemeMode.Dark ||
+                        (nextThemeMode == ThemeMode.System && GalleryPalette.IsSystemDarkTheme);
+                    window.UpdateWindowBackground(GalleryPalette.For(useDarkTheme));
                 }
             }
         }
@@ -42,7 +69,6 @@ internal sealed class GalleryRoot : Component
             }
 
             setBackStack([.. backStack, activeId]);
-            setForwardStack(Array.Empty<string>());
             setActiveId(id);
             setExpandedIds(ExpandAncestors(id, expandedIds));
         }
@@ -54,21 +80,8 @@ internal sealed class GalleryRoot : Component
                 return;
             }
 
-            setForwardStack([.. forwardStack, activeId]);
             setActiveId(backStack[^1]);
             setBackStack(backStack.Take(backStack.Count - 1).ToArray());
-        }
-
-        void NavigateForward()
-        {
-            if (forwardStack.Count == 0)
-            {
-                return;
-            }
-
-            setBackStack([.. backStack, activeId]);
-            setActiveId(forwardStack[^1]);
-            setForwardStack(forwardStack.Take(forwardStack.Count - 1).ToArray());
         }
 
         void SetExpanded(string id, bool expanded)
@@ -94,35 +107,38 @@ internal sealed class GalleryRoot : Component
         var page = GalleryPages.Build(
             entry,
             activeId,
-            searchText,
-            setSearchText,
             palette,
-            isDarkTheme,
+            themeMode,
             demoState,
             ChangeDemo,
             Navigate,
-            SetDarkTheme,
-            () => setDemoState(GalleryDemoState.Empty));
-
+            SetThemeMode,
+            homeTileScrollViewerRef,
+            homeTileScrollMetrics,
+            ScrollHomeTiles,
+            UpdateHomeTileScrollMetrics);
         return Grid(
             [new GridLength(1, GridUnitType.Star)],
             [new GridLength(44), new GridLength(1, GridUnitType.Star)],
-            TitleBar(backStack.Count > 0, forwardStack.Count > 0, NavigateBack, NavigateForward, palette)
+            TitleBar(backStack.Count > 0, NavigateBack, palette)
                 .GridCell(0, 0),
             Grid(
-                [new GridLength(256), new GridLength(1, GridUnitType.Star)],
+                [new GridLength(258), new GridLength(1, GridUnitType.Star)],
                 [new GridLength(1, GridUnitType.Star)],
                 Border(
                     Sidebar(activeId, expandedIds, Navigate, SetExpanded, palette),
                     background: palette.Sidebar)
                     .GridCell(0, 0),
-                Border(
-                    ScrollViewer(page),
-                    background: palette.Surface,
-                    borderBrush: palette.Border,
-                    borderThickness: new Thickness(1),
-                    cornerRadius: new CornerRadius(8, 0, 0, 0),
-                    padding: new Thickness(24, 16, 24, 0))
+                WpfNativeControlBuilder.Create<System.Windows.Controls.Border>(
+                        properties:
+                        [
+                            WpfNativeControlBuilder.Set(nameof(FrameworkElement.Style), Application.Current?.TryFindResource("GallerySurfaceBorderStyle")),
+                            WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Border.BorderBrush), palette.Border),
+                            WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Border.BorderThickness), new Thickness(1)),
+                            WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Border.CornerRadius), new CornerRadius(8, 0, 0, 0)),
+                            WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Border.Padding), new Thickness(24, 16, 24, 0))
+                        ],
+                        children: [page])
                     .GridCell(0, 1)
                     .Margin(new Thickness(4, 0, 0, 0))
             ).GridCell(1, 0)
@@ -131,30 +147,25 @@ internal sealed class GalleryRoot : Component
 
     private static Element TitleBar(
         bool canGoBack,
-        bool canGoForward,
         Action navigateBack,
-        Action navigateForward,
         GalleryPalette palette)
     {
         return Grid(
-            [GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star)],
+            [GridLength.Auto, new GridLength(1, GridUnitType.Star)],
             [new GridLength(44)],
             CaptionButton("\uE72B", "Back", canGoBack, navigateBack, palette)
                 .GridCell(0, 0)
                 .Margin(new Thickness(8, 0, 8, 0)),
-            CaptionButton("\uE72A", "Forward", canGoForward, navigateForward, palette)
-                .GridCell(0, 1)
-                .IsVisible(canGoForward),
             HStack(0,
                     Native.WpfImage(
                             source: LoadImage("Assets/AppIcons/WPFGallery_48px.png"),
                             stretch: Stretch.Uniform)
                         .Width(20)
                         .VerticalAlignment(VerticalAlignment.Center),
-                    TextBlock("WPF Gallery Reactor", 13, FontWeights.SemiBold, palette.Text)
+                    TextBlock("WPF Gallery", 12, FontWeights.Normal, palette.Text)
                         .Margin(new Thickness(16, 0, 0, 0)))
                 .VerticalAlignment(VerticalAlignment.Center)
-                .GridCell(0, 2)
+                .GridCell(0, 1)
                 .Margin(new Thickness(4, 0, 0, 0))
         );
     }
@@ -168,9 +179,8 @@ internal sealed class GalleryRoot : Component
         WpfNativeControlBuilder.Create<Button>(
                 properties:
                 [
-                    WpfNativeControlBuilder.Set(nameof(Control.Background), Brushes.Transparent),
-                    WpfNativeControlBuilder.Set(nameof(Control.BorderBrush), Brushes.Transparent),
-                    WpfNativeControlBuilder.Set(nameof(Control.BorderThickness), new Thickness(0)),
+                    WpfNativeControlBuilder.Set(nameof(Control.Style), Application.Current?.TryFindResource("BorderlessButtonStyle")),
+                    WpfNativeControlBuilder.Set(nameof(Control.MinWidth), 36d),
                     WpfNativeControlBuilder.Set(nameof(Control.Padding), new Thickness(0)),
                     WpfNativeControlBuilder.Set(nameof(Control.IsEnabled), isEnabled),
                     WpfNativeControlBuilder.Set(nameof(Control.HorizontalContentAlignment), HorizontalAlignment.Center),
@@ -200,9 +210,9 @@ internal sealed class GalleryRoot : Component
             setExpanded,
             palette)).ToArray();
 
-        var navScroll = ScrollViewer(VStack(3, navItems))
+        var navScroll = ScrollViewer(VStack(4, navItems))
             .VerticalAlignment(VerticalAlignment.Stretch)
-            .Margin(new Thickness(5, 0, 5, 0));
+            .Margin(new Thickness(5, 8, 0, 0));
 
         var settings = NavigationButton(
             "\uE713",
@@ -210,7 +220,8 @@ internal sealed class GalleryRoot : Component
             isSelected: StringComparer.Ordinal.Equals(activeId, "Settings"),
             depth: 0,
             palette,
-            () => navigate("Settings"));
+            () => navigate("Settings"),
+            rowHeight: 36);
 
         return Grid(
             [new GridLength(1, GridUnitType.Star)],
@@ -237,27 +248,19 @@ internal sealed class GalleryRoot : Component
         var isSelected = StringComparer.Ordinal.Equals(entry.UniqueId, activeId);
         var hasChildren = entry.Items.Count > 0;
         var isExpanded = expandedIds.Contains(entry.UniqueId) || Contains(entry, activeId);
-        var mainButton = NavigationButton(entry.IconGlyph, entry.Title, isSelected, depth, palette, () => navigate(entry.UniqueId));
-
-        Element row = mainButton;
-        if (hasChildren)
-        {
-            row = Grid(
-                [new GridLength(1, GridUnitType.Star), new GridLength(34)],
-                [new GridLength(38)],
-                mainButton.GridCell(0, 0),
-                IconButton(isExpanded ? "\uE70D" : "\uE76C", isExpanded ? "Collapse " + entry.Title : "Expand " + entry.Title,
-                        isEnabled: true,
-                        () => setExpanded(entry.UniqueId, !isExpanded),
-                        palette,
-                        width: 30,
-                        selected: isSelected)
-                    .GridCell(0, 1)
-                    .Margin(new Thickness(0, 0, 4, 0)));
-        }
+        var row = NavigationButton(
+            entry.IconGlyph,
+            entry.Title,
+            isSelected,
+            depth,
+            palette,
+            () => navigate(entry.UniqueId),
+            hasChildren ? (isExpanded ? "\uE70D" : "\uE76C") : null,
+            hasChildren ? (isExpanded ? "Collapse " : "Expand ") + entry.Title : null,
+            hasChildren ? () => setExpanded(entry.UniqueId, !isExpanded) : null);
 
         var children = isExpanded && hasChildren
-            ? VStack(2, entry.Items.Select(child => NavigationItem(
+            ? VStack(4, entry.Items.Select(child => NavigationItem(
                 child,
                 activeId,
                 depth + 1,
@@ -267,7 +270,7 @@ internal sealed class GalleryRoot : Component
                 palette)).ToArray())
             : null;
 
-        return VStack(1, row, children).WithKey("nav:" + entry.UniqueId);
+        return VStack(0, row, children).WithKey("nav:" + entry.UniqueId);
     }
 
     private static Element NavigationButton(
@@ -276,24 +279,27 @@ internal sealed class GalleryRoot : Component
         bool isSelected,
         int depth,
         GalleryPalette palette,
-        Action onClick)
+        Action onClick,
+        string? expandGlyph = null,
+        string? expandAutomationName = null,
+        Action? toggleExpanded = null,
+        double rowHeight = 38)
     {
-        var content = HStack(11,
-            Glyph(glyph, isSelected ? palette.Text : palette.Muted, 16)
-                .Width(18)
+        var icon = string.IsNullOrEmpty(glyph)
+            ? Border(null).Width(0)
+            : Glyph(glyph, palette.Text, 16).Width(18)
                 .HorizontalAlignment(HorizontalAlignment.Center)
-                .VerticalAlignment(VerticalAlignment.Center),
-            TextBlock(title, 13, isSelected ? FontWeights.SemiBold : FontWeights.Normal,
-                    isSelected ? palette.Text : palette.Text, TextWrapping.NoWrap)
+                .VerticalAlignment(VerticalAlignment.Center);
+        var content = HStack(16,
+            icon,
+            TextBlock(title, 14, FontWeights.Normal, palette.Text, TextWrapping.NoWrap)
                 .VerticalAlignment(VerticalAlignment.Center))
-            .Margin(new Thickness(12 + depth * 12, 0, 6, 0));
+            .Margin(new Thickness(8, 0, 6, 0));
 
         var button = WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
                 properties:
                 [
-                    WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.Background), Brushes.Transparent),
-                    WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.BorderBrush), Brushes.Transparent),
-                    WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.BorderThickness), new Thickness(0)),
+                    WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.Style), Application.Current?.TryFindResource("CompactBorderlessButtonStyle")),
                     WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.Padding), new Thickness(0)),
                     WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.HorizontalContentAlignment), HorizontalAlignment.Stretch),
                     WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.VerticalContentAlignment), VerticalAlignment.Center),
@@ -301,9 +307,23 @@ internal sealed class GalleryRoot : Component
                 ],
                 children: [content],
                 events: [WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) => onClick())])
-            .Height(38)
+            .Height(rowHeight)
             .VerticalAlignment(VerticalAlignment.Center);
 
+        var expansionControl = expandGlyph is null
+            ? Border(null).Width(16).Height(rowHeight)
+            : IconButton(
+                expandGlyph,
+                expandAutomationName ?? title,
+                palette,
+                toggleExpanded ?? (() => { }));
+
+        var itemContent = Grid(
+            [new GridLength(16), new GridLength(1, GridUnitType.Star)],
+            [new GridLength(rowHeight)],
+            expansionControl.GridCell(0, 0),
+            button.GridCell(0, 1))
+            .Margin(new Thickness(6, 0, 0, 0));
         var indicator = Border(null,
                 background: isSelected ? palette.Accent : Brushes.Transparent,
                 cornerRadius: new CornerRadius(2))
@@ -313,50 +333,48 @@ internal sealed class GalleryRoot : Component
 
         var row = Grid(
             [new GridLength(3), new GridLength(1, GridUnitType.Star)],
-            [new GridLength(38)],
+            [new GridLength(rowHeight)],
             indicator.GridCell(0, 0),
-            button.GridCell(0, 1));
+            itemContent.GridCell(0, 1));
 
         return Border(row,
-                background: isSelected ? palette.AccentSoft : Brushes.Transparent,
+                background: isSelected ? palette.NavigationSelection : Brushes.Transparent,
                 borderBrush: Brushes.Transparent,
                 borderThickness: new Thickness(0),
-                cornerRadius: new CornerRadius(6))
-            .Margin(new Thickness(4, 0, 3, 0));
+                cornerRadius: new CornerRadius(4))
+            .Margin(new Thickness(4 + depth * 16, 0, 1, 0));
     }
 
     private static Element IconButton(
         string glyph,
         string automationName,
-        bool isEnabled,
-        Action onClick,
         GalleryPalette palette,
-        double width = 36,
-        bool selected = false)
+        Action onClick)
     {
         return WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
                 properties:
                 [
-                    WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.Background), selected ? palette.AccentSoft : palette.Surface),
-                    WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.Foreground), isEnabled ? palette.Text : palette.Muted),
-                    WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.BorderBrush), palette.Border),
-                    WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.BorderThickness), new Thickness(1)),
+                    WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.Style), Application.Current?.TryFindResource("CompactBorderlessButtonStyle")),
                     WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.Padding), new Thickness(0)),
-                    WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.IsEnabled), isEnabled),
                     WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.HorizontalContentAlignment), HorizontalAlignment.Center),
                     WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.Control.VerticalContentAlignment), VerticalAlignment.Center),
                     WpfNativeControlBuilder.Set("AutomationProperties.Name", automationName),
                     WpfNativeControlBuilder.Set("ToolTip", automationName)
                 ],
-                children: [Glyph(glyph, palette.Text, 15)],
+                children: [Glyph(glyph, palette.Text, 10)],
                 events: [WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) => onClick())])
-            .Width(width)
-            .Height(36)
+            .Width(16)
+            .Height(38)
             .VerticalAlignment(VerticalAlignment.Center)
-            .Margin(new Thickness(0, 0, 4, 0));
+            .HorizontalAlignment(HorizontalAlignment.Center);
     }
 
-    private static Element Glyph(string text, Brush foreground, double size) =>
+    private static Element Glyph(
+        string text,
+        Brush foreground,
+        double size,
+        HorizontalAlignment horizontalAlignment = HorizontalAlignment.Stretch,
+        VerticalAlignment verticalAlignment = VerticalAlignment.Center) =>
         WpfNativeControlBuilder.Create<System.Windows.Controls.TextBlock>(properties:
         [
             WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.TextBlock.Text), text),
@@ -365,7 +383,8 @@ internal sealed class GalleryRoot : Component
             WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.TextBlock.Foreground), foreground),
             WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.TextBlock.TextAlignment), TextAlignment.Center),
             WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.TextBlock.TextWrapping), TextWrapping.NoWrap),
-            WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.TextBlock.VerticalAlignment), VerticalAlignment.Center)
+            WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.TextBlock.HorizontalAlignment), horizontalAlignment),
+            WpfNativeControlBuilder.Set(nameof(System.Windows.Controls.TextBlock.VerticalAlignment), verticalAlignment)
         ]);
 
     private static TextBlockElement TextBlock(

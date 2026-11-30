@@ -1,0 +1,1549 @@
+﻿[
+    {
+        "Name":  "Text",
+        "Groups":  [
+                       {
+                           "Title":  "Text",
+                           "Description":  "For UI labels and static text",
+                           "Preview":  "TextBlock",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Text / Primary",
+                                             "Resource":  "TextFillColorPrimaryBrush",
+                                             "Explanation":  "Rest or Hover",
+                                             "Value":  "#000000 (E4, 89.56%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Foreground":  "{DynamicResource TextOnAccentFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Text / Secondary",
+                                             "Resource":  "TextFillColorSecondaryBrush",
+                                             "Explanation":  "Rest or Hover",
+                                             "Value":  "#000000 (9E, 61.86%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource TextFillColorSecondaryBrush}",
+                                             "Foreground":  "{DynamicResource TextOnAccentFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Text / Tertiary",
+                                             "Resource":  "TextFillColorTertiaryBrush",
+                                             "Explanation":  "Pressed only (not accessible)",
+                                             "Value":  "#000000 (72, 44.58%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource TextFillColorTertiaryBrush}",
+                                             "Foreground":  "{DynamicResource TextOnAccentFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Text / Disabled",
+                                             "Resource":  "TextFillColorDisabledBrush",
+                                             "Explanation":  "Disabled only (not accessible)",
+                                             "Value":  "#000000 (5C, 36.14%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource TextFillColorDisabledBrush}",
+                                             "Foreground":  "{DynamicResource TextOnAccentFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Accent Text",
+                           "Description":  "Recommended for links",
+                           "Preview":  "TextBlock",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Accent Text / Primary",
+                                             "Resource":  "AccentTextFillColorPrimaryBrush",
+                                             "Explanation":  "Rest or Hover",
+                                             "Value":  "Dark 2",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource AccentTextFillColorPrimaryBrush}",
+                                             "Foreground":  "{DynamicResource TextOnAccentFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Accent Text / Secondary",
+                                             "Resource":  "AccentTextFillColorSecondaryBrush",
+                                             "Explanation":  "Rest or Hover",
+                                             "Value":  "Dark 3",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource AccentTextFillColorSecondaryBrush}",
+                                             "Foreground":  "{DynamicResource TextOnAccentFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Accent Text / Tertiary",
+                                             "Resource":  "AccentTextFillColorTertiaryBrush",
+                                             "Explanation":  "Pressed only (not accessible)",
+                                             "Value":  "Dark 1",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource AccentTextFillColorTertiaryBrush}",
+                                             "Foreground":  "{DynamicResource TextOnAccentFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Accent Text / Disabled",
+                                             "Resource":  "AccentTextFillColorDisabledBrush",
+                                             "Explanation":  "Disabled only (not accessible)",
+                                             "Value":  "#000000 (5C, 36.14%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource AccentTextFillColorDisabledBrush}",
+                                             "Foreground":  "{DynamicResource TextOnAccentFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Text On Accent",
+                           "Description":  "Used for text on accent colored controls or fills",
+                           "Preview":  "TextBlock",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Text on Accent / Primary",
+                                             "Resource":  "TextOnAccentFillColorPrimaryBrush",
+                                             "Explanation":  "Rest or Hover",
+                                             "Value":  "#FFFFFF (FF, 100%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource TextOnAccentFillColorPrimaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Text on Accent / Secondary",
+                                             "Resource":  "TextOnAccentFillColorSecondaryBrush",
+                                             "Explanation":  "Pressed only (not accessible)",
+                                             "Value":  "#FFFFFF (B3, 70%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource TextOnAccentFillColorSecondaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Text on Accent / Disabled",
+                                             "Resource":  "TextOnAccentFillColorDisabledBrush",
+                                             "Explanation":  "Disabled only (not accessible)",
+                                             "Value":  "#FFFFFF (FF, 100%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource TextOnAccentFillColorDisabledBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Text on Accent / Selected Text",
+                                             "Resource":  "TextOnAccentFillColorSelectedTextBrush",
+                                             "Explanation":  "For highlighted text in text entry experiences",
+                                             "Value":  "#FFFFFF (FF, 100%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource TextOnAccentFillColorSelectedTextBrush}",
+                                             "Foreground":  "Black",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       }
+                   ]
+    },
+    {
+        "Name":  "Fill",
+        "Groups":  [
+                       {
+                           "Title":  "Control Fill",
+                           "Description":  "Fill used for standard controls",
+                           "Preview":  "Button",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Control / Default",
+                                             "Resource":  "ControlFillColorDefaultBrush",
+                                             "Explanation":  "Rest",
+                                             "Value":  "#FFFFFF (B3, 70%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource ControlFillColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control / Secondary",
+                                             "Resource":  "ControlFillColorSecondaryBrush",
+                                             "Explanation":  "Hover",
+                                             "Value":  "#F9F9F9 (50, 50%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource ControlFillColorSecondaryBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control / Tertiary",
+                                             "Resource":  "ControlFillColorTertiaryBrush",
+                                             "Explanation":  "Pressed",
+                                             "Value":  "#F9F9F9 (4D, 30%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource ControlFillColorTertiaryBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control / Quartenary",
+                                             "Resource":  "ControlFillColorQuarternaryBrush",
+                                             "Explanation":  "Rest (Pill Button control)",
+                                             "Value":  "#F9F9F9 (C2, 30%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource ControlFillColorTertiaryBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  true
+                                         },
+                                         {
+                                             "Name":  "Control / Disabled",
+                                             "Resource":  "ControlFillColorDisabledBrush",
+                                             "Explanation":  "Disabled",
+                                             "Value":  "#F3F3F3 (FD, 30%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource ControlFillColorDisabledBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control / Transparent",
+                                             "Resource":  "ControlFillColorTransparentBrush",
+                                             "Explanation":  "Rest",
+                                             "Value":  "#FFFFFF (00, 0%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource ControlFillColorTransparentBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control / Input Active",
+                                             "Resource":  "ControlFillColorInputActiveBrush",
+                                             "Explanation":  "Active/focused text input fields",
+                                             "Value":  "#FFFFFF (FF, 100%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource ControlFillColorInputActiveBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Control Alt Fill",
+                           "Description":  "Fill used for the \u0027off\u0027 states of toggle controls",
+                           "Preview":  "CheckBox",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Control Alt / Transparent",
+                                             "Resource":  "ControlAltFillColorTransparentBrush",
+                                             "Explanation":  "",
+                                             "Value":  "#FFFFFF (00, 0%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource ControlAltFillColorTransparentBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control Alt / Secondary",
+                                             "Resource":  "ControlAltFillColorSecondaryBrush",
+                                             "Explanation":  "Rest",
+                                             "Value":  "#000000 (06, 2.41%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource ControlAltFillColorSecondaryBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control Alt / Tertiary",
+                                             "Resource":  "ControlAltFillColorTertiaryBrush",
+                                             "Explanation":  "Hover",
+                                             "Value":  "#000000 (0F, 5.78%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource ControlAltFillColorTertiaryBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control Alt / Quarternary",
+                                             "Resource":  "ControlAltFillColorQuarternaryBrush",
+                                             "Explanation":  "Pressed",
+                                             "Value":  "#000000 (12, 6.58%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource ControlAltFillColorQuarternaryBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control Alt / Disabled",
+                                             "Resource":  "ControlAltFillColorDisabledBrush",
+                                             "Explanation":  "Disabled",
+                                             "Value":  "#FFFFFF (00, 0%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource ControlAltFillColorDisabledBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Control Solid",
+                           "Description":  "Fills used for Sliders thumb control to cover the track beneath it.",
+                           "Preview":  "Slider",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Control Solid / Default",
+                                             "Resource":  "ControlStrongFillColorDefaultBrush",
+                                             "Explanation":  "Rest",
+                                             "Value":  "#FFFFFF (FF, 100%)",
+                                             "Radius":  "8,8,8,8",
+                                             "Color":  "{DynamicResource ControlSolidFillColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Control Strong Fill",
+                           "Description":  "Used for controls that must meet contrast ratio requirements of 3:1.",
+                           "Preview":  "ScrollBar",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Control Strong / Default",
+                                             "Resource":  "ControlStrongFillColorDefaultBrush",
+                                             "Explanation":  "Rest or hover",
+                                             "Value":  "#000000 (72, 44.58%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource ControlStrongFillColorDefaultBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorInverseBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control Strong / Disabled",
+                                             "Resource":  "ControlStrongFillColorDisabledBrush",
+                                             "Explanation":  "Disabled only (not accessible)",
+                                             "Value":  "#FFFFFF (51, 31.73%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource ControlStrongFillColorDisabledBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorInverseBrush}",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Subtle Fill",
+                           "Description":  "Used for list items and fills that are transparent at rest and appear upon interaction.",
+                           "Preview":  "StackPanel",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Subtle / Transparent ",
+                                             "Resource":  "SubtleFillColorTransparentBrush",
+                                             "Explanation":  "Rest",
+                                             "Value":  "#000000 (00, 0%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource SubtleFillColorTransparentBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Subtle / Secondary",
+                                             "Resource":  "SubtleFillColorSecondaryBrush",
+                                             "Explanation":  "Hover",
+                                             "Value":  "#000000, (09,3.73%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SubtleFillColorSecondaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Subtle / Tertiary ",
+                                             "Resource":  "SubtleFillColorTertiaryBrush",
+                                             "Explanation":  "Pressed",
+                                             "Value":  " #000000 (06, 2.41%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SubtleFillColorTertiaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Subtle / Disabled",
+                                             "Resource":  "SubtleFillColorDisabledBrush",
+                                             "Explanation":  "Disabled only (not accessible)",
+                                             "Value":  "#000000 (00, 0%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource SubtleFillColorDisabledBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Control On Image Fill",
+                           "Description":  "Used for controls living on top of imagery.",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Control On Image Fill Default",
+                                             "Resource":  "ControlOnImageFillColorDefaultBrush",
+                                             "Explanation":  "Rest",
+                                             "Value":  "#FFFFFF (C9, 79%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource ControlOnImageFillColorDefaultBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control On Image Fill Secondary",
+                                             "Resource":  "ControlOnImageFillColorSecondaryBrush",
+                                             "Explanation":  "Hover",
+                                             "Value":  "#F3F3F3 (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource ControlOnImageFillColorSecondaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control On Image Fill Tertiary",
+                                             "Resource":  "ControlOnImageFillColorTertiaryBrush",
+                                             "Explanation":  "Pressed",
+                                             "Value":  "#EBEBEB (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource ControlOnImageFillColorTertiaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control On Image Fill Disabled",
+                                             "Resource":  "ControlOnImageFillColorDisabledBrush",
+                                             "Explanation":  "Disabled only (not accessible)",
+                                             "Value":  "#FFFFFF (00, 0%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource ControlOnImageFillColorDisabledBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Accent Fill",
+                           "Description":  "Used for accent fills on controls",
+                           "Preview":  "StackPanel",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Accent / Default",
+                                             "Resource":  "AccentFillColorDefaultBrush",
+                                             "Explanation":  "Rest",
+                                             "Value":  "Dark 1 (100%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource AccentFillColorDefaultBrush}",
+                                             "Foreground":  "{DynamicResource TextOnAccentFillColorDefaultBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Accent / Secondary",
+                                             "Resource":  "AccentFillColorSecondaryBrush",
+                                             "Explanation":  "Hover",
+                                             "Value":  "Dark 1 (90%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource AccentFillColorSecondaryBrush}",
+                                             "Foreground":  "{DynamicResource TextOnAccentFillColorDefaultBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Accent / Tertiary",
+                                             "Resource":  "AccentFillColorTertiaryBrush",
+                                             "Explanation":  "Pressed",
+                                             "Value":  "Dark 1 (80%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource AccentFillColorTertiaryBrush}",
+                                             "Foreground":  "{DynamicResource TextOnAccentFillColorDefaultBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Accent / Disabled",
+                                             "Resource":  "AccentFillColorDisabledBrush",
+                                             "Explanation":  "Disabled",
+                                             "Value":  "#000000 (37, 21.09%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource AccentFillColorDisabledBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Accent / Selected Text Background",
+                                             "Resource":  "AccentFillColorSelectedTextBackgroundBrush",
+                                             "Explanation":  "Highighted/selected text background",
+                                             "Value":  "Accent Base",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource AccentFillColorSelectedTextBackgroundBrush}",
+                                             "Foreground":  "{DynamicResource TextOnAccentFillColorDefaultBrush}",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       }
+                   ]
+    },
+    {
+        "Name":  "Stroke",
+        "Groups":  [
+                       {
+                           "Title":  "Control Elevation (gradient strokes)",
+                           "Description":  "Used for standard control strokes and stroke states.",
+                           "Preview":  "Button",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Control / Border",
+                                             "Resource":  "ControlElevationBorderBrush",
+                                             "Explanation":  "Rest",
+                                             "Value":  "Stop 1: Stroke/Control/Default Stop 2: Stroke/Control/Secondary",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource ControlElevationBorderBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Circle / Border",
+                                             "Resource":  "CircleElevationBorderBrush",
+                                             "Explanation":  "Rest",
+                                             "Value":  "Stop 1: Stroke/Control/Default Stop 2: Stroke/Control/Secondary",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource CircleElevationBorderBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Text Control / Border",
+                                             "Resource":  "TextControlElevationBorderBrush",
+                                             "Explanation":  "Rest",
+                                             "Value":  "Stop 1: Stroke/Control/Default Stop 2: Stroke/Control Strong/Default",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource TextControlElevationBorderBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Text Control / Border Focused",
+                                             "Resource":  "TextControlElevationBorderFocusedBrush",
+                                             "Explanation":  "Active text fields",
+                                             "Value":  "Stop 1: Stroke/Control/Default Stop 2: Fill/Accent/Default",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource TextControlElevationBorderFocusedBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Accent Control / Border",
+                                             "Resource":  "AccentControlElevationBorderBrush",
+                                             "Explanation":  "Rest",
+                                             "Value":  "Stop 1: Stroke/Control/On Accent Default Stop 2: Stroke/Control/On Accent Secondary",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource AccentControlElevationBorderBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Control Stroke",
+                           "Description":  "Used for gradient stops in elevation borders, and for control states.",
+                           "Preview":  "Button",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Control Stroke / Default",
+                                             "Resource":  "ControlStrokeColorDefaultBrush",
+                                             "Explanation":  "Used in Control Elevation Brushes. Pressed or Disabled",
+                                             "Value":  "#000000 (0F, 5.78%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource ControlStrokeColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control Stroke / Secondary",
+                                             "Resource":  "ControlStrokeColorSecondaryBrush",
+                                             "Explanation":  "Used in Control Elevation Brushes",
+                                             "Value":  "#000000 (29, 16.22%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource ControlStrokeColorSecondaryBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control Stroke / On Accent Default",
+                                             "Resource":  "ControlStrokeColorOnAccentDefaultBrush",
+                                             "Explanation":  "Used in Control Elevation Brushes. Pressed or Disabled",
+                                             "Value":  "#FFFFFF (14, 8%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource ControlStrokeColorOnAccentDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control Stroke / On Accent Secondary",
+                                             "Resource":  "ControlStrokeColorOnAccentSecondaryBrush",
+                                             "Explanation":  "Used in Control Elevation Brushes",
+                                             "Value":  "#000000 (66, 40%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource ControlStrokeColorOnAccentSecondaryBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control Stroke / On Accent Tertiary",
+                                             "Resource":  "ControlStrokeColorOnAccentTertiaryBrush",
+                                             "Explanation":  "Linework on Accent controls, ie: dividers",
+                                             "Value":  "#000000 (37, 21.69%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource ControlStrokeColorOnAccentTertiaryBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control Stroke / On Accent Disabled",
+                                             "Resource":  "ControlStrokeColorOnAccentDisabledBrush",
+                                             "Explanation":  "Disabled",
+                                             "Value":  "#000000 (0F, 5.78%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource ControlStrokeColorOnAccentDisabledBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control Stroke / For Strong Fill When On Image",
+                                             "Resource":  "ControlStrokeColorForStrongFillWhenOnImageBrush",
+                                             "Explanation":  "When used with a \u0027strong\u0027 fill color, ensures a 3:1 contrast on any background",
+                                             "Value":  "#FFFFFF (59, 35%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource ControlStrokeColorForStrongFillWhenOnImageBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Card Stroke",
+                           "Description":  "Used for card and layer colors.",
+                           "Preview":  "Button",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Control Stroke / Default",
+                                             "Resource":  "CardStrokeColorDefaultBrush",
+                                             "Explanation":  "Card layer and strokes",
+                                             "Value":  "#000000 (0F, 6.78%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource CardStrokeColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Card Stroke / Default Solid",
+                                             "Resource":  "CardStrokeColorDefaultSolidBrush",
+                                             "Explanation":  "Solid equivalent of Card Stroke / Default. Used in command bar for expanded states",
+                                             "Value":  "#EBEBEB (FF, 100%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource CardStrokeColorDefaultSolidBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Control Strong Stroke",
+                           "Description":  "Used for control strokes that must meet contrast ratio requirements of 3:1.",
+                           "Preview":  "CheckBox",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Control Strong Stroke / Default",
+                                             "Resource":  "ControlStrongStrokeColorDefaultBrush",
+                                             "Explanation":  "3:1 control border",
+                                             "Value":  "#000000 (72, 44.58%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource ControlStrongStrokeColorDefaultBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorInverseBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Control Strong Stroke / Disabled",
+                                             "Resource":  "ControlStrongStrokeColorDisabledBrush",
+                                             "Explanation":  "Disabled",
+                                             "Value":  "#FFFFFF (37, 21.69%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource ControlStrongStrokeColorDisabledBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Surface Stroke",
+                           "Description":  "Used for strokes on background surfaces, ie: flyouts, windows, dialogs.",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Surface Stroke / Default",
+                                             "Resource":  "SurfaceStrokeColorDefaultBrush",
+                                             "Explanation":  "Window and dialog borders, theme inverse",
+                                             "Value":  "#757575 (66, 40%) Snapped Windows: #757575 (FF, 100%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource SurfaceStrokeColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Surface Stroke / Flyout",
+                                             "Resource":  "SurfaceStrokeColorFlyoutBrush",
+                                             "Explanation":  "Control flyouts, always dark",
+                                             "Value":  "",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource SurfaceStrokeColorFlyoutBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Divider Stroke",
+                           "Description":  "Used for divider and graphic lines. Theme inverse; dark in light theme and light in dark theme.",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Divider Stroke / Default",
+                                             "Resource":  "DividerStrokeColorDefaultBrush",
+                                             "Explanation":  "Content dividers",
+                                             "Value":  "#0000000 (DF, 5.78%)",
+                                             "Radius":  "8,8,8,8",
+                                             "Color":  "{DynamicResource DividerStrokeColorDefaultBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Focus Stroke",
+                           "Description":  "Used for divider and graphic lines. Theme inverse; dark in light theme and light in dark theme..",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Focus / Outer",
+                                             "Resource":  "FocusStrokeColorOuterBrush",
+                                             "Explanation":  "Outer stroke color",
+                                             "Value":  "#000000 (E4, 89.56%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource FocusStrokeColorOuterBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorInverseBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Focus / Inner",
+                                             "Resource":  "FocusStrokeColorInnerBrush",
+                                             "Explanation":  "Inner stroke color",
+                                             "Value":  "#FFFFFF (B3, 70%)",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource FocusStrokeColorInnerBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       }
+                   ]
+    },
+    {
+        "Name":  "Background",
+        "Groups":  [
+                       {
+                           "Title":  "Card Background",
+                           "Description":  "Used to create \u0027cards\u0027 - content blocks that live on page and layer backgrounds",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Card Background / Default",
+                                             "Resource":  "CardBackgroundFillColorDefaultBrush",
+                                             "Explanation":  "Default card color",
+                                             "Value":  "#FFFFFF (B3, 70%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource CardBackgroundFillColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Card Background / Secondary",
+                                             "Resource":  "CardBackgroundFillColorSecondaryBrush",
+                                             "Explanation":  "Alternate card color: slightly darker",
+                                             "Value":  "#F6F6F6 (80, 50%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource CardBackgroundFillColorSecondaryBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Card Background / Tertiary",
+                                             "Resource":  "CardBackgroundTertiaryBrush",
+                                             "Explanation":  "Default card hover and pressed color",
+                                             "Value":  "#FFFFFF (FF, 30%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource CardBackgroundFillColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  true
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Smoke Background",
+                           "Description":  "Used over windows and desktop to block them out as inaccessible.",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Smoke / Default",
+                                             "Resource":  "SmokeFillColorDefaultBrush",
+                                             "Explanation":  "Dims backgrounds behind dialogs",
+                                             "Value":  "#000000 (4D, 30%) ",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SmokeFillColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Layer",
+                           "Description":  "Used on background colors of any material to create layering",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Layer / Default",
+                                             "Resource":  "LayerFillColorDefaultBrush",
+                                             "Explanation":  "Content layer color",
+                                             "Value":  "#FFFFFF (80, 50%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource LayerFillColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Layer / Alt",
+                                             "Resource":  "LayerFillColorAltBrush",
+                                             "Explanation":  "Alternate content layer color",
+                                             "Value":  "#FFFFFF (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource LayerFillColorAltBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Layer on Acrylic",
+                           "Description":  "Used on background colors of any material to create layering.",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Layer On Acrylic / Default",
+                                             "Resource":  "LayerOnAcrylicFillColorDefaultBrush",
+                                             "Explanation":  "Content layer color on acrylic surfaces",
+                                             "Value":  "#FFFFFF (40, 25%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource LayerOnAcrylicFillColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Layer on Mica Base Alt",
+                           "Description":  "Used for fills on Tab control.",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Layer On Mica Base Alt / Default",
+                                             "Resource":  "LayerOnMicaBaseAltFillColorDefaultBrush",
+                                             "Explanation":  "Active Tab Rest, Content layer",
+                                             "Value":  "#FFFFFF (B3, 70%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource LayerOnMicaBaseAltFillColorDefaultBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Layer On Mica Base Alt / Tertiary",
+                                             "Resource":  "LayerOnMicaBaseAltFillColorTertiaryBrush",
+                                             "Explanation":  "Active Tab Drag",
+                                             "Value":  "#F9F9F9 (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource LayerOnMicaBaseAltFillColorTertiaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Layer On Mica Base Alt / Transparent",
+                                             "Resource":  "LayerOnMicaBaseAltFillColorTransparentBrush",
+                                             "Explanation":  "Inactive Tab Rest",
+                                             "Value":  "Transparent",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource LayerOnMicaBaseAltFillColorTransparentBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Layer On Mica Base Alt / Secondary",
+                                             "Resource":  "LayerOnMicaBaseAltFillColorSecondaryBrush",
+                                             "Explanation":  "Inactive Tab Hover",
+                                             "Value":  "#000000 (0A, 3.73%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource LayerOnMicaBaseAltFillColorSecondaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Solid Background",
+                           "Description":  "Solid background colors to place layers, cards or controls on.",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Solid Background / Base",
+                                             "Resource":  "SolidBackgroundFillColorBaseBrush",
+                                             "Explanation":  "Used for the bottom most layer of an experience.",
+                                             "Value":  "#F3F3F (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SolidBackgroundFillColorBaseBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Solid Background / Base Alt",
+                                             "Resource":  "SolidBackgroundFillColorBaseAltBrush",
+                                             "Explanation":  "Used for the bottom most layer of an experience.",
+                                             "Value":  "#DADADA (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SolidBackgroundFillColorBaseAltBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Solid Background / Secondary",
+                                             "Resource":  "SolidBackgroundFillColorSecondaryBrush",
+                                             "Explanation":  "Alternate base color for those who need a darker background color.",
+                                             "Value":  "#EEEEEE (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SolidBackgroundFillColorSecondaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Solid Background / Tertiary",
+                                             "Resource":  "SolidBackgroundFillColorTertiaryBrush",
+                                             "Explanation":  "Content layer color",
+                                             "Value":  "#F9F9F9 (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SolidBackgroundFillColorTertiaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Solid Background / Quarternary",
+                                             "Resource":  "SolidBackgroundFillColorQuarternaryBrush",
+                                             "Explanation":  "Alt content layer color.",
+                                             "Value":  "#FFFFFF (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SolidBackgroundFillColorQuarternaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Solid Background / Quinary",
+                                             "Resource":  "SolidBackgroundFillColorQuinaryBrush",
+                                             "Explanation":  "Used for solid default card colors",
+                                             "Value":  "#FDFDFD (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SolidBackgroundFillColorQuarternaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  true
+                                         },
+                                         {
+                                             "Name":  "Solid Background / Senary",
+                                             "Resource":  "SolidBackgroundFillColorSenaryBrush",
+                                             "Explanation":  "Used for solid default card color",
+                                             "Value":  "#FFFFFF (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SolidBackgroundFillColorQuarternaryBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorPrimaryBrush}",
+                                             "Warning":  true
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Mica Background",
+                           "Description":  "Mica background colors to place layers, cards, or controls on.",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Mica Background / Base",
+                                             "Resource":  "MicaBackgroundFillColorBaseBrush",
+                                             "Explanation":  "Used for the bottom most layer of an experience.",
+                                             "Value":  "",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource LayerOnAcrylicFillColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  true
+                                         },
+                                         {
+                                             "Name":  "Mica Background / Base Alt",
+                                             "Resource":  "MicaBackgroundFillColorBaseAltBrush",
+                                             "Explanation":  "Default tab band background color.",
+                                             "Value":  "",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource LayerOnAcrylicFillColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  true
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Acrylic Background",
+                           "Description":  "Acrylic background colors to place layers, cards, or controls on.",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Acrylic Background / Base",
+                                             "Resource":  "AcrylicBackgroundFillColorBaseBrush",
+                                             "Explanation":  "Used for the bottom most layer of an acrylic surface only when the surface will use layers.",
+                                             "Value":  "#F3F3F3 (FF, 100%), 0% Tint Opacity, 90% Luminosity Opacity Fallback: #EEEEEE (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource AcrylicBackgroundFillColorBaseBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Acrylic Background / Default",
+                                             "Resource":  "AcrylicBackgroundFillColorDefaultBrush",
+                                             "Explanation":  "Default acrylic recipe used for control flyouts and surfaces that live with in the context of an app.",
+                                             "Value":  "#FCFCFC (FF, 100%), 0% Tint Opacity, 85% Luminosity Opacity Fallback: #F9F9F9 (FF, 100%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource AcrylicBackgroundFillColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Accent Acrylic Background",
+                           "Description":  "Acrylic background colors to place layers, cards, or controls on.",
+                           "Preview":  "Border",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Accent Acrylic Background / Base",
+                                             "Resource":  "AccentAcrylicBackgroundFillColorBaseBrush",
+                                             "Explanation":  "Used for the bottom most layer of an acrylic surface only when the surface will use layers.",
+                                             "Value":  "Light 3, 80% Tint Opacity, 80% Luminosity Opacity Fallback: Light 3",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource AccentAcrylicBackgroundFillColorBaseBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Accent Acrylic Background / Default",
+                                             "Resource":  "AccentAcrylicBackgroundFillColorDefaultBrush",
+                                             "Explanation":  "Default acrylic recipe used for control flyouts and surfaces that live with in the context of an app.",
+                                             "Value":  "Light 3, 80% Tint Opacity, 90% Luminosity Opacity Fallback: Light 3",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource AccentAcrylicBackgroundFillColorDefaultBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       }
+                   ]
+    },
+    {
+        "Name":  "Signal",
+        "Groups":  [
+                       {
+                           "Title":  "System",
+                           "Description":  "Used for accent fills on controls",
+                           "Preview":  "",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "System / Success",
+                                             "Resource":  "SystemFillColorSuccessBrush",
+                                             "Explanation":  "Badge",
+                                             "Value":  "#6CCB5F, 100%",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource SystemFillColorSuccessBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorInverseBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "System / Caution",
+                                             "Resource":  "SystemFillColorCautionBrush",
+                                             "Explanation":  "Badge",
+                                             "Value":  "FCE100, 100%",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SystemFillColorCautionBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorInverseBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "System / Critical",
+                                             "Resource":  "SystemFillColorCriticalBrush",
+                                             "Explanation":  "Badge",
+                                             "Value":  "#FF99A4, 100%",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource SystemFillColorCriticalBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorInverseBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "System / Success Background",
+                                             "Resource":  "SystemFillColorSuccessBackgroundBrush",
+                                             "Explanation":  "Infobar Background",
+                                             "Value":  "#393D1B, 100%",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource SystemFillColorSuccessBackgroundBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "System / Caution Background",
+                                             "Resource":  "SystemFillColorCautionBackgroundBrush",
+                                             "Explanation":  "Infobar Background",
+                                             "Value":  "#433519, 100%",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SystemFillColorCautionBackgroundBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Accent / Selected Text Background",
+                                             "Resource":  "SystemFillColorCriticalBackgroundBrush",
+                                             "Explanation":  "Infobar Background",
+                                             "Value":  "#442726, 100%",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource SystemFillColorCriticalBackgroundBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "System / Attention",
+                                             "Resource":  "SystemFillColorAttentionBrush",
+                                             "Explanation":  "Badge",
+                                             "Value":  "#60CDFF (100%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource SystemFillColorAttentionBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorInverseBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "System / Neutral",
+                                             "Resource":  "SystemFillColorNeutralBrush",
+                                             "Explanation":  "Badge",
+                                             "Value":  "#FFFFFF (8B, 54,42%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SystemFillColorNeutralBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorInverseBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "System / Solid Neutral",
+                                             "Resource":  "SystemFillColorSolidNeutralBrush",
+                                             "Explanation":  "Neutral badges over content",
+                                             "Value":  "#9D9D9D",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource SystemFillColorSolidNeutralBrush}",
+                                             "Foreground":  "{DynamicResource TextFillColorInverseBrush}",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "System / Attention Background",
+                                             "Resource":  "SystemFillColorAttentionBackgroundBrush",
+                                             "Explanation":  "Infobar Background",
+                                             "Value":  "#FFFFFF (0B, 3.26%)",
+                                             "Radius":  "8,0,0,8",
+                                             "Color":  "{DynamicResource SystemFillColorAttentionBackgroundBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "System / Neutral Background",
+                                             "Resource":  "SystemFillColorNeutralBackgroundBrush",
+                                             "Explanation":  "Infobar Background",
+                                             "Value":  "#FFFFFF (08, 3.26%)",
+                                             "Radius":  "",
+                                             "Color":  "{DynamicResource SystemFillColorNeutralBackgroundBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "System / Solid Neutral Background",
+                                             "Resource":  "SystemFillColorSolidNeutralBackgroundBrush",
+                                             "Explanation":  "Neutral badges over content",
+                                             "Value":  "#2E2E2E",
+                                             "Radius":  "0,8,8,0",
+                                             "Color":  "{DynamicResource SystemFillColorSolidNeutralBackgroundBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "System / Solid Attention Background",
+                                             "Resource":  "SystemFillColorSolidAttentionBackgroundBrush",
+                                             "Explanation":  "",
+                                             "Value":  "#2E2E2E",
+                                             "Radius":  "8,8,8,8",
+                                             "Color":  "{DynamicResource SystemFillColorSolidAttentionBackgroundBrush}",
+                                             "Foreground":  "",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       }
+                   ]
+    },
+    {
+        "Name":  "HighContrast",
+        "Groups":  [
+                       {
+                           "Title":  "Aquatic",
+                           "Description":  "The operating system selects the colors for this high contrast theme.",
+                           "Preview":  "",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Window Text Color",
+                                             "Resource":  "SystemColorWindowTextColor",
+                                             "Explanation":  "Foreground / Text color for Headings, body copy, lists, placeholder text, app and window borders, any UI that can\u0027t be interacted with.",
+                                             "Value":  "#FFFFFF",
+                                             "Radius":  "8,0,0,0",
+                                             "Color":  "#FFFFFF",
+                                             "Foreground":  "#202020",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Window Color",
+                                             "Resource":  "SystemColorWindowColor",
+                                             "Explanation":  "Background of pages, panes, popups, and windows.",
+                                             "Value":  "#202020",
+                                             "Radius":  "0,0,0,8",
+                                             "Color":  "#202020",
+                                             "Foreground":  "#FFFFFF",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Highlight Text Color",
+                                             "Resource":  "SystemColorHighlightTextColor",
+                                             "Explanation":  "Foreground color for text or UI that is in selected, interacted with (hover, pressed), or in progress.",
+                                             "Value":  "#263B50",
+                                             "Radius":  "",
+                                             "Color":  "#263B50",
+                                             "Foreground":  "#8EE3F0",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Highlight Color",
+                                             "Resource":  "SystemColorHighlightColor",
+                                             "Explanation":  "Background or accent color for UI that is in selected, interacted with (hover, pressed), or in progress.",
+                                             "Value":  "#8EE3F0",
+                                             "Radius":  "",
+                                             "Color":  "#8EE3F0",
+                                             "Foreground":  "#263B50",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Button Text Color",
+                                             "Resource":  "SystemColorButtonTextColor",
+                                             "Explanation":  "Foreground color for buttons and any UI that can be interacted with.",
+                                             "Value":  "#FFFFFF",
+                                             "Radius":  "",
+                                             "Color":  "#FFFFFF",
+                                             "Foreground":  "#202020",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Button Face Color",
+                                             "Resource":  "SystemColorButtonFaceColor",
+                                             "Explanation":  "Background color for buttons and any UI that can be interacted with.",
+                                             "Value":  "#202020",
+                                             "Radius":  "",
+                                             "Color":  "#202020",
+                                             "Foreground":  "#FFFFFF",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Hotlight Color",
+                                             "Resource":  "SystemColorHotlightColor",
+                                             "Explanation":  "Foreground / Text color for hyperlink text.",
+                                             "Value":  "#75E9FC",
+                                             "Radius":  "0,8,0,0",
+                                             "Color":  "#75E9FC",
+                                             "Foreground":  "#202020",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Grey Text Color / Disabled",
+                                             "Resource":  "SystemColorGreyTextColor",
+                                             "Explanation":  "Foreground / Text color for Inactive (disabled) UI.",
+                                             "Value":  "#A6A6A6",
+                                             "Radius":  "0,0,8,0",
+                                             "Color":  "#A6A6A6",
+                                             "Foreground":  "#FFFFFF",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Desert",
+                           "Description":  "The operating system selects the colors for this high contrast theme.",
+                           "Preview":  "",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Window Text Color",
+                                             "Resource":  "SystemColorWindowTextColor",
+                                             "Explanation":  "Foreground / Text color for Headings, body copy, lists, placeholder text, app and window borders, any UI that can\u0027t be interacted with.",
+                                             "Value":  "#3D3D3D",
+                                             "Radius":  "8,0,0,0",
+                                             "Color":  "#3D3D3D",
+                                             "Foreground":  "#FFFAEF",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Window Color",
+                                             "Resource":  "SystemColorWindowColor",
+                                             "Explanation":  "Background of pages, panes, popups, and windows.",
+                                             "Value":  "#FFFAEF",
+                                             "Radius":  "0,0,0,8",
+                                             "Color":  "#FFFAEF",
+                                             "Foreground":  "#3D3D3D",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Highlight Text Color",
+                                             "Resource":  "SystemColorHighlightTextColor",
+                                             "Explanation":  "Foreground color for text or UI that is in selected, interacted with (hover, pressed), or in progress.",
+                                             "Value":  "#FFF5E3",
+                                             "Radius":  "",
+                                             "Color":  "#FFF5E3",
+                                             "Foreground":  "#903909",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Highlight Color",
+                                             "Resource":  "SystemColorHighlightColor",
+                                             "Explanation":  "Background or accent color for UI that is in selected, interacted with (hover, pressed), or in progress.",
+                                             "Value":  "#903909",
+                                             "Radius":  "",
+                                             "Color":  "#903909",
+                                             "Foreground":  "#FFF5E3",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Button Text Color",
+                                             "Resource":  "SystemColorButtonTextColor",
+                                             "Explanation":  "Foreground color for buttons and any UI that can be interacted with.",
+                                             "Value":  "#202020",
+                                             "Radius":  "",
+                                             "Color":  "#202020",
+                                             "Foreground":  "#FFFAEF",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Button Face Color",
+                                             "Resource":  "SystemColorButtonFaceColor",
+                                             "Explanation":  "Background color for buttons and any UI that can be interacted with.",
+                                             "Value":  "#FFFAEF",
+                                             "Radius":  "",
+                                             "Color":  "#FFFAEF",
+                                             "Foreground":  "#202020",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Hotlight Color",
+                                             "Resource":  "SystemColorHotlightColor",
+                                             "Explanation":  "Foreground / Text color for hyperlink text.",
+                                             "Value":  "#1C5E75",
+                                             "Radius":  "0,8,0,0",
+                                             "Color":  "#1C5E75",
+                                             "Foreground":  "#FFFAEF",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Grey Text Color / Disabled",
+                                             "Resource":  "SystemColorGreyTextColor",
+                                             "Explanation":  "Foreground / Text color for Inactive (disabled) UI.",
+                                             "Value":  "#676767",
+                                             "Radius":  "0,0,8,0",
+                                             "Color":  "#676767",
+                                             "Foreground":  "#FFFAEF",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Dusk",
+                           "Description":  "The operating system selects the colors for this high contrast theme.",
+                           "Preview":  "",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Window Text Color",
+                                             "Resource":  "SystemColorWindowTextColor",
+                                             "Explanation":  "Foreground / Text color for Headings, body copy, lists, placeholder text, app and window borders, any UI that can\u0027t be interacted with.",
+                                             "Value":  "#FFFFFF",
+                                             "Radius":  "8,0,0,0",
+                                             "Color":  "#FFFFFF",
+                                             "Foreground":  "#2D3236",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Window Color",
+                                             "Resource":  "SystemColorWindowColor",
+                                             "Explanation":  "Background of pages, panes, popups, and windows.",
+                                             "Value":  "#2D3236",
+                                             "Radius":  "0,0,0,8",
+                                             "Color":  "#2D3236",
+                                             "Foreground":  "#FFFFFF",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Highlight Text Color",
+                                             "Resource":  "SystemColorHighlightTextColor",
+                                             "Explanation":  "Foreground color for text or UI that is in selected, interacted with (hover, pressed), or in progress.",
+                                             "Value":  "#212D3B",
+                                             "Radius":  "",
+                                             "Color":  "#212D3B",
+                                             "Foreground":  "#ABCFF2",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Highlight Color",
+                                             "Resource":  "SystemColorHighlightColor",
+                                             "Explanation":  "Background or accent color for UI that is in selected, interacted with (hover, pressed), or in progress.",
+                                             "Value":  "#ABCFF2",
+                                             "Radius":  "",
+                                             "Color":  "#ABCFF2",
+                                             "Foreground":  "#212D3B",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Button Text Color",
+                                             "Resource":  "SystemColorButtonTextColor",
+                                             "Explanation":  "Foreground color for buttons and any UI that can be interacted with.",
+                                             "Value":  "#B6F6F0",
+                                             "Radius":  "",
+                                             "Color":  "#B6F6F0",
+                                             "Foreground":  "#2D3236",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Button Face Color",
+                                             "Resource":  "SystemColorButtonFaceColor",
+                                             "Explanation":  "Background color for buttons and any UI that can be interacted with.",
+                                             "Value":  "#2D3236",
+                                             "Radius":  "",
+                                             "Color":  "#2D3236",
+                                             "Foreground":  "#B6F6F0",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Hotlight Color",
+                                             "Resource":  "SystemColorHotlightColor",
+                                             "Explanation":  "Foreground / Text color for hyperlink text.",
+                                             "Value":  "#70EBDE",
+                                             "Radius":  "0,8,0,0",
+                                             "Color":  "#70EBDE",
+                                             "Foreground":  "#202020",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Grey Text Color / Disabled",
+                                             "Resource":  "SystemColorGreyTextColor",
+                                             "Explanation":  "Foreground / Text color for Inactive (disabled) UI.",
+                                             "Value":  "#A6A6A6",
+                                             "Radius":  "0,0,8,0",
+                                             "Color":  "#A6A6A6",
+                                             "Foreground":  "#FFFFFF",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       },
+                       {
+                           "Title":  "Night Sky",
+                           "Description":  "The operating system selects the colors for this high contrast theme.",
+                           "Preview":  "",
+                           "Tiles":  [
+                                         {
+                                             "Name":  "Window Text Color",
+                                             "Resource":  "SystemColorWindowTextColor",
+                                             "Explanation":  "Foreground / Text color for Headings, body copy, lists, placeholder text, app and window borders, any UI that can\u0027t be interacted with.",
+                                             "Value":  "#FFFFFF",
+                                             "Radius":  "8,0,0,0",
+                                             "Color":  "#FFFFFF",
+                                             "Foreground":  "#000000",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Window Color",
+                                             "Resource":  "SystemColorWindowColor",
+                                             "Explanation":  "Background of pages, panes, popups, and windows.",
+                                             "Value":  "#000000",
+                                             "Radius":  "0,0,0,8",
+                                             "Color":  "#000000",
+                                             "Foreground":  "#FFFFFF",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Highlight Text Color",
+                                             "Resource":  "SystemColorHighlightTextColor",
+                                             "Explanation":  "Foreground color for text or UI that is in selected, interacted with (hover, pressed), or in progress.",
+                                             "Value":  "#2B2B2B",
+                                             "Radius":  "",
+                                             "Color":  "#2B2B2B",
+                                             "Foreground":  "#D6B4FD",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Highlight Color",
+                                             "Resource":  "SystemColorHighlightColor",
+                                             "Explanation":  "Background or accent color for UI that is in selected, interacted with (hover, pressed), or in progress.",
+                                             "Value":  "#D6B4FD",
+                                             "Radius":  "",
+                                             "Color":  "#D6B4FD",
+                                             "Foreground":  "#2B2B2B",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Button Text Color",
+                                             "Resource":  "SystemColorButtonTextColor",
+                                             "Explanation":  "Foreground color for buttons and any UI that can be interacted with.",
+                                             "Value":  "#FFEE32",
+                                             "Radius":  "",
+                                             "Color":  "#FFEE32",
+                                             "Foreground":  "#000000",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Button Face Color",
+                                             "Resource":  "SystemColorButtonFaceColor",
+                                             "Explanation":  "Background color for buttons and any UI that can be interacted with.",
+                                             "Value":  "#000000",
+                                             "Radius":  "",
+                                             "Color":  "#000000",
+                                             "Foreground":  "#FFEE32",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Hotlight Color",
+                                             "Resource":  "SystemColorHotlightColor",
+                                             "Explanation":  "Foreground / Text color for hyperlink text.",
+                                             "Value":  "#8080FF",
+                                             "Radius":  "0,8,0,0",
+                                             "Color":  "#8080FF",
+                                             "Foreground":  "#FFFFFF",
+                                             "Warning":  false
+                                         },
+                                         {
+                                             "Name":  "Grey Text Color / Disabled",
+                                             "Resource":  "SystemColorGreyTextColor",
+                                             "Explanation":  "Foreground / Text color for Inactive (disabled) UI.",
+                                             "Value":  "#A6A6A6",
+                                             "Radius":  "0,0,8,0",
+                                             "Color":  "#A6A6A6",
+                                             "Foreground":  "#000000",
+                                             "Warning":  false
+                                         }
+                                     ]
+                       }
+                   ]
+    }
+]

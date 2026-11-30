@@ -29,6 +29,8 @@
                       LogicalName="Avaron.UI.Reactor.Gallery.Models.ControlsInfoData.json" />
     <EmbeddedResource Include="Models/IconsData.json"
                       LogicalName="Avaron.UI.Reactor.Gallery.Models.IconsData.json" />
+    <EmbeddedResource Include="Models/ColorsInfoData.json"
+                      LogicalName="Avaron.UI.Reactor.Gallery.Models.ColorsInfoData.json" />
     <EmbeddedResource Include="Models/GalleryCodeSamples.json"
                       LogicalName="Avaron.UI.Reactor.Gallery.Models.GalleryCodeSamples.json" />
   </ItemGroup>

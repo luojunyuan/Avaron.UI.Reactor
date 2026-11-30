@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Windows;
-using System.Windows.Media;
 using System.Windows.Shell;
 using Avaron.UI.Reactor;
 
@@ -27,14 +26,13 @@ internal sealed class GalleryWindow : Window
     {
         var palette = GalleryPalette.For(GalleryPalette.IsSystemDarkTheme);
 
-        Title = "WPF Gallery Reactor";
-        Width = 780;
-        Height = 470;
+        Title = "WPF Gallery";
+        Width = 1134;
+        Height = 657;
         MinWidth = 780;
         MinHeight = 470;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = palette.Window;
-        FontFamily = new FontFamily("Segoe UI");
+        UpdateWindowBackground(palette);
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
 
@@ -51,7 +49,33 @@ internal sealed class GalleryWindow : Window
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += (_, _) => SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
 
-        Content = new ReactorHost(new GalleryRoot());
+        var host = new ReactorHost(new GalleryRoot());
+        Content = host;
+        StateChanged += (_, _) => UpdateMaximizedMargin(host);
+        Activated += (_, _) => UpdateMaximizedMargin(host);
+        Deactivated += (_, _) => UpdateMaximizedMargin(host);
+        UpdateMaximizedMargin(host);
+    }
+
+    private void UpdateMaximizedMargin(ReactorHost host) =>
+        host.Margin = WindowState == WindowState.Maximized ? new Thickness(8) : default;
+
+    internal void UpdateWindowBackground(GalleryPalette palette)
+    {
+        if (ShouldPaintWindowBackground())
+        {
+            Background = palette.Window;
+        }
+    }
+
+    private static bool ShouldPaintWindowBackground()
+    {
+        var backdropDisabled = AppContext.GetData(
+            "Switch.System.Windows.Appearance.DisableFluentThemeWindowBackdrop") is { } value &&
+            bool.TryParse(Convert.ToString(value), out var disabled) &&
+            disabled;
+
+        return !backdropDisabled && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
     }
 
     private void OnSystemParametersChanged(object? sender, PropertyChangedEventArgs args)

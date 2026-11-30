@@ -9,8 +9,27 @@ internal static class GalleryCodeSampleCatalog
     private const string ResourceName = "Avaron.UI.Reactor.Gallery.Models.GalleryCodeSamples.json";
     private static readonly IReadOnlyList<GalleryCodeSample> Samples = Load();
 
-    public static IReadOnlyList<GalleryCodeSample> ForPage(string pageName) =>
-        Samples.Where(sample => StringComparer.Ordinal.Equals(sample.PageName, pageName)).ToArray();
+    public static IReadOnlyList<GalleryCodeSample> ForPage(string pageName)
+    {
+        var samples = Samples.Where(sample => StringComparer.Ordinal.Equals(sample.PageName, pageName)).ToArray();
+        if (!StringComparer.Ordinal.Equals(pageName, "MessageBoxPage"))
+        {
+            return samples;
+        }
+
+        string[] upstreamOrder =
+        [
+            "Simple MessageBox",
+            "MessageBox with Custom Title and Description",
+            "MessageBox with Different Buttons",
+            "MessageBox with Different Images",
+            "Information, Error, and Warning MessageBox",
+            "MessageBox with Custom Default Button"
+        ];
+        return samples
+            .OrderBy(sample => Array.IndexOf(upstreamOrder, sample.Header))
+            .ToArray();
+    }
 
     public static IReadOnlyList<GalleryCodeSample> All => Samples;
 
