@@ -21,6 +21,7 @@ internal static class GalleryPages
         GalleryEntry? entry,
         string activeId,
         string searchText,
+        Action<string> setSearchText,
         GalleryPalette palette,
         bool isDarkTheme,
         GalleryDemoState demoState,
@@ -42,7 +43,7 @@ internal static class GalleryPages
 
         if (StringComparer.Ordinal.Equals(entry.PageName, "AllSamplesPage"))
         {
-            return AllControlsPage(palette, searchText, navigate);
+            return AllControlsPage(palette, searchText, setSearchText, navigate);
         }
 
         if (StringComparer.Ordinal.Equals(entry.PageName, "UserDashboardPage"))
@@ -70,77 +71,192 @@ internal static class GalleryPages
 
     private static Element HomePage(GalleryPalette palette, Action<string> navigate)
     {
-        var sampleCount = GalleryCodeSampleCatalog.All.Count;
-        var controlPageCount = GalleryCodeSampleCatalog.All
-            .Select(static sample => sample.PageName)
-            .Distinct(StringComparer.Ordinal)
-            .Count();
-        var categories = GalleryCatalog.Entries
-            .Where(static entry => entry.IsGroup && entry.Items.Count > 0)
-            .Take(3)
-            .ToArray();
+        var wallpaper = LoadImage("Assets/win11-dashboard.light.png");
+        Brush wallpaperBrush = wallpaper is null
+            ? palette.Surface
+            : new ImageBrush(wallpaper) { Stretch = Stretch.UniformToFill };
+        if (wallpaperBrush.CanFreeze)
+        {
+            wallpaperBrush.Freeze();
+        }
 
-        return VStack(24,
-            VStack(7,
-                Text("Avaron.UI.Reactor", 31, FontWeights.Bold, palette.Text),
-                Text("A native WPF gallery built entirely from C# Reactor components.", 15, foreground: palette.Muted)),
-            Grid(
-                [new GridLength(1.4, GridUnitType.Star), new GridLength(1, GridUnitType.Star)],
-                [GridLength.Auto],
-                Border(
-                    VStack(18,
-                        Badge(".NET 11", palette.Accent, Brushes.White),
-                        Text("Build UI as\ncomposable C#.", 30, FontWeights.Bold, Brushes.White),
-                        Text("Every page, preview, interaction, and code panel in this Gallery is rendered by Avaron.UI.Reactor components.", 14, foreground: Brushes.White),
-                        ActionButton("Explore controls", () => navigate("All Controls"), palette, primary: false))
-                        .Margin(new Thickness(26)),
-                    background: palette.Accent,
-                    cornerRadius: new CornerRadius(16))
-                    .GridCell(0, 0),
-                Border(
-                    VStack(16,
-                        HStack(10,
-                            Badge("LIVE", palette.AccentSoft, palette.Accent),
-                            Text("Reactor preview", 16, FontWeights.SemiBold, palette.Text)),
-                        Border(
-                            VStack(14,
-                                HStack(10,
-                                    Glyph("\uE8A5", palette.Accent, 22),
-                                    Text("Hello, Reactor", 19, FontWeights.SemiBold, palette.Text)),
-                                Text("Declarative elements · keyed reconciliation · state-driven updates", 13, foreground: palette.Muted),
-                                HStack(8,
-                                    Badge("C#", palette.AccentSoft, palette.Accent),
-                                    Badge("WPF", palette.SurfaceAlt, palette.Muted),
-                                    Badge("Reactor", palette.SurfaceAlt, palette.Muted)))
-                                .Margin(new Thickness(18)),
-                            background: palette.SurfaceAlt,
-                            borderBrush: palette.Border,
-                            borderThickness: new Thickness(1),
-                            cornerRadius: new CornerRadius(12))
-                    ).Margin(new Thickness(20)),
-                    background: palette.Surface,
-                    borderBrush: palette.Border,
-                    borderThickness: new Thickness(1),
-                    cornerRadius: new CornerRadius(16))
-                    .GridCell(0, 1)
-                    .Margin(new Thickness(16, 0, 0, 0))),
-            Grid(
-                [new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star)],
-                [GridLength.Auto],
-                MetricCard("C# examples", sampleCount.ToString(), "Every Gallery sample is presented as Reactor C#.", palette).GridCell(0, 0),
-                MetricCard("Example pages", controlPageCount.ToString(), "Interactive previews are generated from Reactor elements.", palette).GridCell(0, 1),
-                MetricCard("Target", ".NET 11", "Built for modern Windows desktop development.", palette).GridCell(0, 2)),
-            VStack(12,
-                Text("Start exploring", 20, FontWeights.SemiBold, palette.Text),
-                Grid(
-                    [new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star)],
-                    [GridLength.Auto],
-                    categories.Select((category, index) => CategoryTile(category, palette, () => navigate(category.UniqueId))
-                        .GridCell(0, index)
-                        .Margin(new Thickness(index == 0 ? 0 : 8, 0, index == categories.Length - 1 ? 0 : 8, 0)))
-                        .Cast<Element?>().ToArray())));
+        var fadeMask = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(0, 1)
+        };
+        fadeMask.GradientStops.Add(new GradientStop(Colors.Black, 0.6));
+        fadeMask.GradientStops.Add(new GradientStop(Colors.Transparent, 0.9));
+        fadeMask.Freeze();
+
+        var hero = Grid(
+            [new GridLength(1, GridUnitType.Star)],
+            [new GridLength(220)],
+            WpfNativeControlBuilder.Create<Border>(
+                    properties:
+                    [
+                        Set(nameof(System.Windows.Controls.Border.Background), wallpaperBrush),
+                        Set(nameof(UIElement.OpacityMask), fadeMask),
+                        Set(nameof(System.Windows.Controls.Border.CornerRadius), new CornerRadius(8, 0, 0, 0))
+                    ])
+                .GridCell(0, 0),
+            VStack(0,
+                    Text(".NET 11", 20, FontWeights.SemiBold, Brushes.Black, TextWrapping.NoWrap)
+                        .Margin(new Thickness(0, 0, 0, 2)),
+                    Text("WPF Gallery Reactor", 36, FontWeights.SemiBold, Brushes.Black, TextWrapping.NoWrap)
+                        .Margin(new Thickness(0, 0, 0, 8)),
+                    Text("A collection of controls, guidelines and samples to build great WPF applications",
+                            14,
+                            FontWeights.SemiBold,
+                            Brushes.Black)
+                        .Width(300))
+                .Margin(new Thickness(36, 48, 24, 0))
+                .HorizontalAlignment(HorizontalAlignment.Left)
+                .VerticalAlignment(VerticalAlignment.Top)
+                .GridCell(0, 0));
+
+        var tiles = WpfNativeControlBuilder.Create<ScrollViewer>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.ScrollViewer.HorizontalScrollBarVisibility), ScrollBarVisibility.Hidden),
+                    Set(nameof(System.Windows.Controls.ScrollViewer.VerticalScrollBarVisibility), ScrollBarVisibility.Disabled),
+                    Set(nameof(System.Windows.Controls.ScrollViewer.CanContentScroll), false)
+                ],
+                children:
+                [
+                    HStack(0,
+                        HomeTile(
+                            "Getting started",
+                            "An overview of app development options, tools, and samples.",
+                            GalleryImage("Assets/AppIcons/WPFGallery_48px.png"),
+                            palette,
+                            new Thickness(24, 0, 6, 0),
+                            NavigateToPage("SamplesPage", navigate)),
+                        HomeTile(
+                            "Windows design",
+                            "Design guidelines and toolkits for creating native app experiences.",
+                            GalleryImage("Assets/HomeHeaderTiles/Header-WindowsDesign.png"),
+                            palette,
+                            new Thickness(6, 0, 6, 0),
+                            NavigateToPage("DesignGuidancePage", navigate)),
+                        HomeTile(
+                            "WPF GitHub",
+                            "A robust UI framework for your desktop applications.",
+                            Glyph("\uE943", palette.Text, 48).Width(52).Height(52),
+                            palette,
+                            new Thickness(6, 0, 6, 0),
+                            NavigateToPage("AllSamplesPage", navigate)),
+                        HomeTile(
+                            "Code samples",
+                            "Find WPF samples that demonstrate specific tasks, features, and APIs.",
+                            Glyph("\uE943", palette.Text, 48).Width(52).Height(52),
+                            palette,
+                            new Thickness(6, 0, 6, 0),
+                            NavigateToPage("AllSamplesPage", navigate)),
+                        HomeTile(
+                            "Partner Center",
+                            "Upload your app to the Store.",
+                            GalleryImage("Assets/HomeHeaderTiles/Header-Store.dark.png"),
+                            palette,
+                            new Thickness(6, 0, 6, 0),
+                            NavigateToPage("SettingsPage", navigate)))
+                ])
+            .Height(220);
+
+        var overviewEntries = GalleryCatalog.Entries
+            .Where(static entry => entry.IsGroup && entry.Items.Count > 0)
+            .ToArray();
+        var overview = VStack(14,
+                Text("Overview", 16, FontWeights.SemiBold, palette.Text),
+                CatalogTiles(overviewEntries, palette, navigate))
+            .Margin(new Thickness(32, 24, 24, 0));
+
+        var recentlyUpdated = GalleryCatalog.Pages
+            .Where(static entry => entry.IsNew || entry.IsUpdated)
+            .Take(8)
+            .ToArray();
+        Element? recentSection = recentlyUpdated.Length == 0
+            ? null
+            : VStack(14,
+                    Text("Recently added and updated", 16, FontWeights.SemiBold, palette.Text),
+                    CatalogTiles(recentlyUpdated, palette, navigate))
+                .Margin(new Thickness(32, 24, 24, 0));
+
+        return VStack(0, hero, tiles, overview, recentSection)
+            .Margin(new Thickness(-24, -16, -24, 12));
     }
 
+    private static Element HomeTile(
+        string title,
+        string description,
+        Element icon,
+        GalleryPalette palette,
+        Thickness margin,
+        Action onClick)
+    {
+        var content = Grid(
+            [new GridLength(1, GridUnitType.Star)],
+            [new GridLength(56), new GridLength(1, GridUnitType.Star)],
+            icon.GridCell(0, 0),
+            VStack(6,
+                    Text(title, 18, foreground: palette.Text, wrapping: TextWrapping.NoWrap),
+                    Text(description, 12, foreground: palette.Text))
+                .GridCell(1, 0));
+
+        return WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.Control.Background), AcrylicTileBackground(palette)),
+                    Set(nameof(System.Windows.Controls.Control.BorderBrush), palette.Border),
+                    Set(nameof(System.Windows.Controls.Control.BorderThickness), new Thickness(1)),
+                    Set(nameof(System.Windows.Controls.Control.Padding), new Thickness(24)),
+                    Set(nameof(System.Windows.Controls.Control.HorizontalContentAlignment), HorizontalAlignment.Stretch),
+                    Set(nameof(System.Windows.Controls.Control.VerticalContentAlignment), VerticalAlignment.Stretch),
+                    Set("AutomationProperties.Name", title + ". " + description)
+                ],
+                children: [content],
+                events:
+                [
+                    WpfNativeControlBuilder.On<System.Windows.Controls.Button, RoutedEventArgs>("Click", (_, _) => onClick())
+                ])
+            .Width(198)
+            .Height(220)
+            .Margin(margin);
+    }
+
+    private static Element GalleryImage(string relativePath) =>
+        WpfNativeControlBuilder.Create<System.Windows.Controls.Image>(
+                properties:
+                [
+                    Set(nameof(System.Windows.Controls.Image.Source), LoadImage(relativePath)),
+                    Set(nameof(System.Windows.Controls.Image.Stretch), Stretch.Uniform)
+                ])
+            .Width(52)
+            .Height(52);
+
+    private static Action NavigateToPage(string pageName, Action<string> navigate)
+    {
+        var entry = GalleryCatalog.Pages.FirstOrDefault(candidate =>
+            StringComparer.Ordinal.Equals(candidate.PageName, pageName));
+        return entry is null ? static () => { } : () => navigate(entry.UniqueId);
+    }
+
+    private static Brush AcrylicTileBackground(GalleryPalette palette)
+    {
+        var fallback = palette.SurfaceAlt is SolidColorBrush fallbackBrush
+            ? fallbackBrush.Color
+            : Colors.DimGray;
+        var resource = Application.Current?.TryFindResource("AcrylicBackgroundFillColorDefault");
+        var color = resource switch
+        {
+            Color resourceColor => resourceColor,
+            SolidColorBrush resourceBrush => resourceBrush.Color,
+            _ => fallback
+        };
+        var brush = new SolidColorBrush(color) { Opacity = 0.86 };
+        brush.Freeze();
+        return brush;
+    }
     private static Element SettingsPage(
         GalleryPalette palette,
         bool isDarkTheme,
@@ -181,16 +297,37 @@ internal static class GalleryPages
                 padding: new Thickness(20)));
     }
 
-    private static Element AllControlsPage(GalleryPalette palette, string searchText, Action<string> navigate)
+    private static Element AllControlsPage(
+        GalleryPalette palette,
+        string searchText,
+        Action<string> setSearchText,
+        Action<string> navigate)
     {
-        var groups = GalleryCatalog.Entries
-            .Where(static entry => entry.IsGroup && entry.Items.Count > 0)
-            .Select(entry => GalleryCatalog.Filter(searchText)
-                .FirstOrDefault(filtered => StringComparer.Ordinal.Equals(filtered.UniqueId, entry.UniqueId)) ?? entry)
-            .Where(static entry => entry.Items.Count > 0)
-            .ToArray();
+        var groups = string.IsNullOrWhiteSpace(searchText)
+            ? GalleryCatalog.Entries
+                .Where(static entry => entry.IsGroup && entry.Items.Count > 0)
+                .ToArray()
+            : GalleryCatalog.Filter(searchText)
+                .Where(static entry => entry.IsGroup)
+                .ToArray();
+        var search = Border(
+                HStack(8,
+                    Glyph("\uE721", palette.Muted, 14),
+                    new TextBoxElement(searchText, setSearchText, Background: palette.SurfaceAlt, Foreground: palette.Text, Padding: new Thickness(0))
+                        .WithKey("gallery-search")
+                        .Height(30)
+                        .VerticalAlignment(VerticalAlignment.Center)),
+                background: palette.SurfaceAlt,
+                borderBrush: palette.Border,
+                borderThickness: new Thickness(1),
+                cornerRadius: new CornerRadius(6),
+                padding: new Thickness(10, 0, 8, 0))
+            .Width(320)
+            .Height(38);
+
         return VStack(20,
             PageHeading("All Controls", "Browse every control category. Open a control to see its live preview and Reactor C# source.", palette),
+            search,
             CatalogTiles(groups, palette, navigate));
     }
 

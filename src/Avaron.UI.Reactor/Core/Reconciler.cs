@@ -120,7 +120,7 @@ internal sealed class Reconciler
                 SetIfDifferent(textBlock, textBlock.Text, textElement.Text, static (target, value) => target.Text = value);
                 SetIfDifferent(textBlock, textBlock.FontSize, textElement.FontSize, static (target, value) => target.FontSize = value);
                 SetIfDifferent(textBlock, textBlock.FontWeight, textElement.Weight ?? FontWeights.Normal, static (target, value) => target.FontWeight = value);
-                SetIfDifferent(textBlock, textBlock.Foreground, textElement.Foreground, static (target, value) => target.Foreground = value);
+                SetTextBlockForeground(textBlock, textElement.Foreground, previousElement as TextBlockElement);
                 SetIfDifferent(textBlock, textBlock.TextWrapping, textElement.TextWrapping, static (target, value) => target.TextWrapping = value);
                 SetIfDifferent(textBlock, textBlock.TextAlignment, textElement.TextAlignment, static (target, value) => target.TextAlignment = value);
                 break;
@@ -1034,6 +1034,26 @@ internal sealed class Reconciler
         if (!EqualityComparer<TValue>.Default.Equals(current, value))
         {
             setter(control, value);
+        }
+    }
+
+    private static void SetTextBlockForeground(TextBlock textBlock, Brush? foreground, TextBlockElement? previousElement)
+    {
+        if (foreground is null)
+        {
+            if (previousElement?.Foreground is not null)
+            {
+                textBlock.ClearValue(TextBlock.ForegroundProperty);
+            }
+
+            return;
+        }
+
+        var localForeground = textBlock.ReadLocalValue(TextBlock.ForegroundProperty);
+        if (localForeground is not Brush currentForeground ||
+            !EqualityComparer<Brush>.Default.Equals(currentForeground, foreground))
+        {
+            textBlock.SetValue(TextBlock.ForegroundProperty, foreground);
         }
     }
 

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.Win32;
 
 namespace Avaron.UI.Reactor.Gallery;
 
@@ -18,72 +19,96 @@ internal sealed record GalleryPalette(
     Brush CodeText,
     Brush Success)
 {
-    public static GalleryPalette For(bool isDark) => isDark ? Dark : Light;
+    public static bool IsSystemDarkTheme
+    {
+        get
+        {
+            using var personalization = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return Convert.ToInt32(personalization?.GetValue("AppsUseLightTheme", 1) ?? 1) == 0;
+        }
+    }
+
+    public static GalleryPalette For(bool isDark)
+    {
+        var fallback = isDark ? Dark : Light;
+        if (Application.Current is not { } application)
+        {
+            return fallback;
+        }
+
+        return fallback with
+        {
+            Window = FindBrush(application, "SolidBackgroundFillColorBaseBrush", fallback.Window),
+            Surface = FindBrush(application, "LayerFillColorDefaultBrush", fallback.Surface),
+            SurfaceAlt = FindBrush(application, "ControlFillColorSecondaryBrush", fallback.SurfaceAlt),
+            Border = FindBrush(application, "CardStrokeColorDefaultBrush", fallback.Border),
+            Text = FindBrush(application, "TextFillColorPrimaryBrush", fallback.Text),
+            Muted = FindBrush(application, "TextFillColorSecondaryBrush", fallback.Muted),
+            Accent = FindBrush(application, SystemColors.AccentColorBrushKey, fallback.Accent)
+        };
+    }
 
     public static GalleryPalette Light { get; } = new(
-        BrushOf("#F5F7FA"),
-        BrushOf("#F0F3F7"),
+        BrushOf("#F3F3F3"),
+        BrushOf("#F7F6F6"),
         BrushOf("#FFFFFF"),
-        BrushOf("#F8FAFC"),
-        BrushOf("#DCE2E9"),
-        BrushOf("#20252B"),
-        BrushOf("#626D79"),
-        BrushOf("#1268D3"),
-        BrushOf("#E7F1FF"),
-        BrushOf("#171B22"),
-        BrushOf("#E8EDF4"),
+        BrushOf("#F6F6F6"),
+        BrushOf("#E5E5E5"),
+        BrushOf("#1A1A1A"),
+        BrushOf("#616161"),
+        BrushOf("#005FB8"),
+        BrushOf("#E5F1FB"),
+        BrushOf("#F5F5F5"),
+        BrushOf("#242424"),
         BrushOf("#16803C"));
 
     public static GalleryPalette Dark { get; } = new(
-        BrushOf("#17191E"),
-        BrushOf("#14161A"),
-        BrushOf("#202329"),
-        BrushOf("#282C33"),
-        BrushOf("#3B414B"),
-        BrushOf("#F1F3F6"),
-        BrushOf("#ADB5C0"),
-        BrushOf("#8AB4F8"),
-        BrushOf("#25364D"),
-        BrushOf("#111419"),
-        BrushOf("#E5EAF2"),
+        BrushOf("#201E1F"),
+        BrushOf("#211A1D"),
+        BrushOf("#292728"),
+        BrushOf("#1F1D1E"),
+        BrushOf("#3C383A"),
+        BrushOf("#F5F3F4"),
+        BrushOf("#C1BFC0"),
+        BrushOf("#F2B5CB"),
+        BrushOf("#383034"),
+        BrushOf("#1B1B1B"),
+        BrushOf("#E8E6E7"),
         BrushOf("#6FD18B"));
 
     public static void Install(Application application)
     {
         ArgumentNullException.ThrowIfNull(application);
-        // Theme and compatibility resources are authored as ordinary C# objects.
         var resources = application.Resources;
-        resources["AccentButtonStyle"] = ButtonStyle(Light.Accent, Brushes.White, Light.Accent);
-        resources["BorderlessButtonStyle"] = ButtonStyle(Brushes.Transparent, Light.Text, Brushes.Transparent);
-        resources["TitleBarDefaultButtonStyle"] = ButtonStyle(Brushes.Transparent, Light.Text, Brushes.Transparent);
-        resources["TitleBarDefaultCloseButtonStyle"] = ButtonStyle(Brushes.Transparent, Light.Text, Brushes.Transparent);
-        resources["CaptionTextBlockStyle"] = TextStyle(13, FontWeights.SemiBold, Light.Text);
-        resources["BodyTextBlockStyle"] = TextStyle(14, FontWeights.Normal, Light.Text);
-        resources["BodyStrongTextBlockStyle"] = TextStyle(14, FontWeights.SemiBold, Light.Text);
-        resources["SubtitleTextBlockStyle"] = TextStyle(20, FontWeights.SemiBold, Light.Text);
-        resources["TitleTextBlockStyle"] = TextStyle(28, FontWeights.SemiBold, Light.Text);
-        resources["TitleLargeTextBlockStyle"] = TextStyle(36, FontWeights.SemiBold, Light.Text);
-        resources["DisplayTextBlockStyle"] = TextStyle(48, FontWeights.SemiBold, Light.Text);
-        resources["ColumnHeaderFocusVisualStyle"] = new Style(typeof(Control));
 
-        resources["ControlFillColorDefaultBrush"] = BrushOf("#F5F7FA");
-        resources["ControlFillColorSecondaryBrush"] = BrushOf("#E9EEF4");
-        resources["ControlAltFillColorSecondaryBrush"] = BrushOf("#E4EAF1");
-        resources["ControlElevationBorderBrush"] = BrushOf("#CCD4DE");
-        resources["OverlayCornerRadius"] = new CornerRadius(12);
-        resources["ControlCornerRadius"] = new CornerRadius(8);
+        resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri(
+                "pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml",
+                UriKind.Absolute)
+        });
+
+        var palette = For(IsSystemDarkTheme);
+        resources["AccentButtonStyle"] = ButtonStyle(palette.Accent, Brushes.White, palette.Accent);
+        resources["BorderlessButtonStyle"] = ButtonStyle(Brushes.Transparent, palette.Text, Brushes.Transparent);
+        resources["TitleBarDefaultButtonStyle"] = ButtonStyle(Brushes.Transparent, palette.Text, Brushes.Transparent);
+        resources["TitleBarDefaultCloseButtonStyle"] = ButtonStyle(Brushes.Transparent, palette.Text, Brushes.Transparent);
+        resources["CaptionTextBlockStyle"] = TextStyle(13, FontWeights.SemiBold, palette.Text);
+        resources["BodyTextBlockStyle"] = TextStyle(14, FontWeights.Normal, palette.Text);
+        resources["BodyStrongTextBlockStyle"] = TextStyle(14, FontWeights.SemiBold, palette.Text);
+        resources["SubtitleTextBlockStyle"] = TextStyle(20, FontWeights.SemiBold, palette.Text);
+        resources["TitleTextBlockStyle"] = TextStyle(28, FontWeights.SemiBold, palette.Text);
+        resources["TitleLargeTextBlockStyle"] = TextStyle(36, FontWeights.SemiBold, palette.Text);
+        resources["DisplayTextBlockStyle"] = TextStyle(48, FontWeights.SemiBold, palette.Text);
+        resources["ColumnHeaderFocusVisualStyle"] = new Style(typeof(Control));
+        resources["ControlContentThemeFontSize"] = 14d;
         resources["SampleText"] = "A Reactor-rendered sample value";
         resources["SampleText2"] = "A second sample value";
-
-        // The source Gallery's accent examples now resolve through C# resources too.
-        resources[SystemColors.AccentColorDark3BrushKey] = BrushOf("#073B78");
-        resources[SystemColors.AccentColorDark2BrushKey] = BrushOf("#0A4E9B");
-        resources[SystemColors.AccentColorDark1BrushKey] = BrushOf("#0E5CB7");
-        resources[SystemColors.AccentColorBrushKey] = BrushOf("#1268D3");
-        resources[SystemColors.AccentColorLight1BrushKey] = BrushOf("#4B91E8");
-        resources[SystemColors.AccentColorLight2BrushKey] = BrushOf("#8BB8F1");
-        resources[SystemColors.AccentColorLight3BrushKey] = BrushOf("#C8DDF8");
     }
+
+    private static Brush FindBrush(Application application, object key, Brush fallback) =>
+        application.TryFindResource(key) as Brush ?? fallback;
 
     private static Style ButtonStyle(Brush background, Brush foreground, Brush border)
     {

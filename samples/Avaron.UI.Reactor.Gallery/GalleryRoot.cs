@@ -1,8 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Avaron.UI.Reactor;
 using static Avaron.UI.Reactor.Factories;
+using Native = Avaron.UI.Reactor.GeneratedWpfFactories;
 
 namespace Avaron.UI.Reactor.Gallery;
 
@@ -15,9 +17,22 @@ internal sealed class GalleryRoot : Component
         var (forwardStack, setForwardStack) = UseState<IReadOnlyList<string>>(Array.Empty<string>());
         var (expandedIds, setExpandedIds) = UseState<IReadOnlySet<string>>(new HashSet<string>(StringComparer.Ordinal));
         var (searchText, setSearchText) = UseState(string.Empty);
-        var (isDarkTheme, setIsDarkTheme) = UseState(false);
+        var (isDarkTheme, setIsDarkTheme) = UseState(GalleryPalette.IsSystemDarkTheme);
         var (demoState, setDemoState) = UseState(GalleryDemoState.Empty);
         var palette = GalleryPalette.For(isDarkTheme);
+
+        void SetDarkTheme(bool useDarkTheme)
+        {
+            setIsDarkTheme(useDarkTheme);
+            if (Application.Current is { } application)
+            {
+                application.ThemeMode = useDarkTheme ? ThemeMode.Dark : ThemeMode.Light;
+                if (application.MainWindow is { } window)
+                {
+                    window.Background = GalleryPalette.For(useDarkTheme).Window;
+                }
+            }
+        }
 
         void Navigate(string id)
         {
@@ -80,118 +95,114 @@ internal sealed class GalleryRoot : Component
             entry,
             activeId,
             searchText,
+            setSearchText,
             palette,
             isDarkTheme,
             demoState,
             ChangeDemo,
             Navigate,
-            setIsDarkTheme,
+            SetDarkTheme,
             () => setDemoState(GalleryDemoState.Empty));
 
         return Grid(
             [new GridLength(1, GridUnitType.Star)],
-            [new GridLength(68), new GridLength(1, GridUnitType.Star)],
-            Header(backStack.Count > 0, forwardStack.Count > 0, NavigateBack, NavigateForward, searchText, setSearchText, palette)
+            [new GridLength(44), new GridLength(1, GridUnitType.Star)],
+            TitleBar(backStack.Count > 0, forwardStack.Count > 0, NavigateBack, NavigateForward, palette)
                 .GridCell(0, 0),
             Grid(
-                [new GridLength(274), new GridLength(1, GridUnitType.Star)],
+                [new GridLength(256), new GridLength(1, GridUnitType.Star)],
                 [new GridLength(1, GridUnitType.Star)],
-                Sidebar(activeId, searchText, expandedIds, Navigate, SetExpanded, palette)
+                Border(
+                    Sidebar(activeId, expandedIds, Navigate, SetExpanded, palette),
+                    background: palette.Sidebar)
                     .GridCell(0, 0),
                 Border(
                     ScrollViewer(page),
                     background: palette.Surface,
                     borderBrush: palette.Border,
                     borderThickness: new Thickness(1),
-                    cornerRadius: new CornerRadius(12),
-                    padding: new Thickness(28, 24, 28, 36))
+                    cornerRadius: new CornerRadius(8, 0, 0, 0),
+                    padding: new Thickness(24, 16, 24, 0))
                     .GridCell(0, 1)
-                    .Margin(new Thickness(0, 0, 20, 20))
+                    .Margin(new Thickness(4, 0, 0, 0))
             ).GridCell(1, 0)
         );
     }
 
-    private static Element Header(
+    private static Element TitleBar(
         bool canGoBack,
         bool canGoForward,
         Action navigateBack,
         Action navigateForward,
-        string searchText,
-        Action<string> setSearchText,
         GalleryPalette palette)
     {
-        var mark = Border(
-                TextBlock("R", 18, FontWeights.Bold, Brushes.White, TextWrapping.NoWrap, TextAlignment.Center)
-                    .VerticalAlignment(VerticalAlignment.Center),
-                background: palette.Accent,
-                cornerRadius: new CornerRadius(10),
-                padding: new Thickness(8, 2, 8, 2))
-            .Width(38)
-            .Height(38);
-
-        var identity = HStack(12,
-                mark,
-                VStack(2,
-                    TextBlock("WPF Gallery Reactor", 17, FontWeights.SemiBold, palette.Text),
-                    TextBlock(".NET 11  ·  Avaron.UI.Reactor", 11, FontWeights.Normal, palette.Muted)))
-            .VerticalAlignment(VerticalAlignment.Center);
-
-        var search = Border(
-                HStack(8,
-                    Glyph("\uE721", palette.Muted, 15),
-                    new TextBoxElement(searchText, setSearchText, Background: palette.Surface, Foreground: palette.Text, Padding: new Thickness(0))
-                        .WithKey("gallery-search")
-                        .Height(34)
-                        .Width(230)
-                        .VerticalAlignment(VerticalAlignment.Center)),
-                background: palette.Surface,
-                borderBrush: palette.Border,
-                borderThickness: new Thickness(1),
-                cornerRadius: new CornerRadius(8),
-                padding: new Thickness(10, 0, 8, 0))
-            .Height(40)
-            .VerticalAlignment(VerticalAlignment.Center);
-
         return Grid(
-            [GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto],
-            [new GridLength(68)],
-            IconButton("\uE72B", "Back", canGoBack, navigateBack, palette)
+            [GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star)],
+            [new GridLength(44)],
+            CaptionButton("\uE72B", "Back", canGoBack, navigateBack, palette)
                 .GridCell(0, 0)
-                .Margin(new Thickness(18, 0, 4, 0)),
-            IconButton("\uE72A", "Forward", canGoForward, navigateForward, palette)
-                .GridCell(0, 1),
-            identity
+                .Margin(new Thickness(8, 0, 8, 0)),
+            CaptionButton("\uE72A", "Forward", canGoForward, navigateForward, palette)
+                .GridCell(0, 1)
+                .IsVisible(canGoForward),
+            HStack(0,
+                    Native.WpfImage(
+                            source: LoadImage("Assets/AppIcons/WPFGallery_48px.png"),
+                            stretch: Stretch.Uniform)
+                        .Width(20)
+                        .VerticalAlignment(VerticalAlignment.Center),
+                    TextBlock("WPF Gallery Reactor", 13, FontWeights.SemiBold, palette.Text)
+                        .Margin(new Thickness(16, 0, 0, 0)))
+                .VerticalAlignment(VerticalAlignment.Center)
                 .GridCell(0, 2)
-                .Margin(new Thickness(18, 0, 0, 0)),
-            search
-                .GridCell(0, 3)
-                .Margin(new Thickness(0, 0, 20, 0))
+                .Margin(new Thickness(4, 0, 0, 0))
         );
     }
 
+    private static Element CaptionButton(
+        string glyph,
+        string automationName,
+        bool isEnabled,
+        Action onClick,
+        GalleryPalette palette) =>
+        WpfNativeControlBuilder.Create<Button>(
+                properties:
+                [
+                    WpfNativeControlBuilder.Set(nameof(Control.Background), Brushes.Transparent),
+                    WpfNativeControlBuilder.Set(nameof(Control.BorderBrush), Brushes.Transparent),
+                    WpfNativeControlBuilder.Set(nameof(Control.BorderThickness), new Thickness(0)),
+                    WpfNativeControlBuilder.Set(nameof(Control.Padding), new Thickness(0)),
+                    WpfNativeControlBuilder.Set(nameof(Control.IsEnabled), isEnabled),
+                    WpfNativeControlBuilder.Set(nameof(Control.HorizontalContentAlignment), HorizontalAlignment.Center),
+                    WpfNativeControlBuilder.Set(nameof(Control.VerticalContentAlignment), VerticalAlignment.Center),
+                    WpfNativeControlBuilder.Set("AutomationProperties.Name", automationName),
+                    WpfNativeControlBuilder.Set("ToolTip", automationName),
+                    WpfNativeControlBuilder.Set("WindowChrome.IsHitTestVisibleInChrome", true)
+                ],
+                children: [Glyph(glyph, isEnabled ? palette.Text : palette.Muted, 12)],
+                events: [WpfNativeControlBuilder.On<Button, RoutedEventArgs>("Click", (_, _) => onClick())])
+            .Width(36)
+            .Height(36)
+            .VerticalAlignment(VerticalAlignment.Center);
     private static Element Sidebar(
         string activeId,
-        string searchText,
         IReadOnlySet<string> expandedIds,
         Action<string> navigate,
         Action<string, bool> setExpanded,
         GalleryPalette palette)
     {
-        var entries = GalleryCatalog.Filter(searchText);
-        var forceExpand = !string.IsNullOrWhiteSpace(searchText);
-        var navItems = entries.Select(entry => NavigationItem(
+        var navItems = GalleryCatalog.Entries.Select(entry => NavigationItem(
             entry,
             activeId,
             depth: 0,
             expandedIds,
-            forceExpand,
             navigate,
             setExpanded,
             palette)).ToArray();
 
         var navScroll = ScrollViewer(VStack(3, navItems))
             .VerticalAlignment(VerticalAlignment.Stretch)
-            .Margin(new Thickness(7, 0, 7, 0));
+            .Margin(new Thickness(5, 0, 5, 0));
 
         var settings = NavigationButton(
             "\uE713",
@@ -202,36 +213,30 @@ internal sealed class GalleryRoot : Component
             () => navigate("Settings"));
 
         return Grid(
-                [new GridLength(1, GridUnitType.Star)],
-                [GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto],
-                TextBlock("LIBRARY", 11, FontWeights.SemiBold, palette.Muted)
-                    .Margin(new Thickness(16, 13, 0, 8))
-                    .GridCell(0, 0),
-                navScroll.GridCell(1, 0),
-                VStack(10,
-                        Border(null, background: palette.Border)
-                            .Height(1)
-                            .Margin(new Thickness(10, 0, 10, 0)),
-                        settings)
-                    .GridCell(2, 0)
-                    .Margin(new Thickness(0, 8, 0, 14))
-            )
-            .Margin(new Thickness(0, 4, 14, 0));
+            [new GridLength(1, GridUnitType.Star)],
+            [new GridLength(1, GridUnitType.Star), GridLength.Auto],
+            navScroll.GridCell(0, 0),
+            VStack(10,
+                    Border(null, background: palette.Border)
+                        .Height(1)
+                        .Margin(new Thickness(8, 0, 8, 0)),
+                    settings)
+                .GridCell(1, 0)
+                .Margin(new Thickness(0, 8, 0, 10))
+        );
     }
-
     private static Element NavigationItem(
         GalleryEntry entry,
         string activeId,
         int depth,
         IReadOnlySet<string> expandedIds,
-        bool forceExpand,
         Action<string> navigate,
         Action<string, bool> setExpanded,
         GalleryPalette palette)
     {
         var isSelected = StringComparer.Ordinal.Equals(entry.UniqueId, activeId);
         var hasChildren = entry.Items.Count > 0;
-        var isExpanded = forceExpand || expandedIds.Contains(entry.UniqueId) || Contains(entry, activeId);
+        var isExpanded = expandedIds.Contains(entry.UniqueId) || Contains(entry, activeId);
         var mainButton = NavigationButton(entry.IconGlyph, entry.Title, isSelected, depth, palette, () => navigate(entry.UniqueId));
 
         Element row = mainButton;
@@ -257,7 +262,6 @@ internal sealed class GalleryRoot : Component
                 activeId,
                 depth + 1,
                 expandedIds,
-                forceExpand,
                 navigate,
                 setExpanded,
                 palette)).ToArray())
@@ -275,7 +279,7 @@ internal sealed class GalleryRoot : Component
         Action onClick)
     {
         var content = HStack(11,
-            Glyph(glyph, isSelected ? palette.Accent : palette.Muted, 16)
+            Glyph(glyph, isSelected ? palette.Text : palette.Muted, 16)
                 .Width(18)
                 .HorizontalAlignment(HorizontalAlignment.Center)
                 .VerticalAlignment(VerticalAlignment.Center),
@@ -300,11 +304,24 @@ internal sealed class GalleryRoot : Component
             .Height(38)
             .VerticalAlignment(VerticalAlignment.Center);
 
-        return Border(button,
+        var indicator = Border(null,
+                background: isSelected ? palette.Accent : Brushes.Transparent,
+                cornerRadius: new CornerRadius(2))
+            .Width(3)
+            .Height(18)
+            .Margin(new Thickness(1, 0, 0, 0));
+
+        var row = Grid(
+            [new GridLength(3), new GridLength(1, GridUnitType.Star)],
+            [new GridLength(38)],
+            indicator.GridCell(0, 0),
+            button.GridCell(0, 1));
+
+        return Border(row,
                 background: isSelected ? palette.AccentSoft : Brushes.Transparent,
-                borderBrush: isSelected ? palette.Border : Brushes.Transparent,
-                borderThickness: new Thickness(1),
-                cornerRadius: new CornerRadius(7))
+                borderBrush: Brushes.Transparent,
+                borderThickness: new Thickness(0),
+                cornerRadius: new CornerRadius(6))
             .Margin(new Thickness(4, 0, 3, 0));
     }
 
@@ -359,6 +376,21 @@ internal sealed class GalleryRoot : Component
         TextWrapping wrapping = TextWrapping.Wrap,
         TextAlignment alignment = TextAlignment.Left) =>
         new(text, fontSize, weight, foreground, wrapping, alignment);
+
+    private static BitmapImage LoadImage(string relativePath)
+    {
+        var uri = new Uri(
+            $"pack://application:,,,/{GalleryCatalog.ResolveImagePath(relativePath)}",
+            UriKind.Absolute);
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.UriSource = uri;
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
     private static bool Contains(GalleryEntry entry, string id) =>
         StringComparer.Ordinal.Equals(entry.UniqueId, id) ||
         entry.Items.Any(child => Contains(child, id));
