@@ -1,5 +1,84 @@
 [
   {
+    "id": "STATE-PERSISTED-001",
+    "goal": "核对窗口作用域的容量、命中、最近访问的保留、键长度与释放，以及应用缓存的显式裁剪和内存压力裁剪。",
+    "source": "src/Reactor/Core/WindowPersistedScope.cs",
+    "scope": [
+      "Hooks/PersistedStateScope.cs"
+    ],
+    "contracts": [
+      "Public types | class WindowPersistedScope | new()",
+      "Public types | class WindowPersistedScope | new(int capacity)",
+      "Public types | class WindowPersistedScope | int Capacity { get; }",
+      "Public types | class WindowPersistedScope | int Count { get; }",
+      "Public types | class WindowPersistedScope | Dispose() → void",
+      "Public types | class WindowPersistedScope | Remove(string key) → void",
+      "Public types | class WindowPersistedScope | Set<T>(string key, T value) → void",
+      "Public types | class WindowPersistedScope | TryGet<T>(string key, ref T value) → bool",
+      "Public types | class ApplicationPersistedScope | new(int capacity)",
+      "Public types | class ApplicationPersistedScope | ApplyMemoryPressureTrim() → int",
+      "Public types | class ApplicationPersistedScope | Trim(int targetCount) → int"
+    ],
+    "observations": [
+      "state.persistence"
+    ],
+    "limits": "未注入系统内存压力事件。应用作用域另见 src/Reactor/Core/ApplicationPersistedScope.cs。"
+  },
+  {
+    "id": "STATE-DESCRIPTORS-001",
+    "goal": "使用相同具名参数构造元素，解构、复制、回调修改引用并检查网格轨道解析结果。",
+    "source": "src/Reactor/Core/Element.cs",
+    "scope": [
+      "Core/Element.cs",
+      "Core/Ref.cs",
+      "Elements/Composition.cs",
+      "Elements/GridSize.cs"
+    ],
+    "contracts": [
+      "Public types | class Ref<T> | new(T initial)",
+      "Public types | class Ref<T> | T Current { get; set; }",
+      "Public types | record ButtonElement | new(string Label, Action OnClick = null)",
+      "Public types | record ButtonElement | Deconstruct(ref string Label, ref Action OnClick) → void",
+      "Public types | record TextBlockElement | new(string Content)",
+      "Public types | record TextBlockElement | TextAlignment? TextAlignment { get; init; }",
+      "Public types | record TextBlockElement | TextWrapping? TextWrapping { get; init; }",
+      "Public types | record TextBlockElement | double? FontSize { get; init; }",
+      "Public types | record TextBlockElement | Deconstruct(ref string Content) → void",
+      "Public types | record BorderElement | new(Element Child)",
+      "Public types | record BorderElement | double? BorderThickness { get; init; }",
+      "Public types | record BorderElement | double? CornerRadius { get; init; }",
+      "Public types | record BorderElement | Deconstruct(ref Element Child) → void",
+      "Public types | record GridDefinition | new(string[] columns, string[] rows)",
+      "Public types | record GridDefinition | Deconstruct(ref GridSize[] Columns, ref GridSize[] Rows) → void"
+    ],
+    "observations": [
+      "state.descriptors"
+    ],
+    "limits": "仅比较描述对象与解析结果。实际样式和布局由各自平台渲染。"
+  },
+  {
+    "id": "STATE-SEARCH-001",
+    "goal": "核对异步查询成功、失败、再次成功、空结果、清空和取消后的状态、结果与错误文本。",
+    "source": "src/Reactor/Controls/AutoSuggest/AutoSuggestElement.cs",
+    "scope": [
+      "Controls/SearchManager.cs",
+      "Controls/AutoSuggestElement.cs"
+    ],
+    "contracts": [
+      "Public types | class SearchManager<T> | new(Func<string, CancellationToken, Task<IReadOnlyList<T>>> search, int debounceMs = 300)",
+      "Public types | class SearchManager<T> | IReadOnlyList<T> Results { get; }",
+      "Public types | class SearchManager<T> | SearchState State { get; }",
+      "Public types | class SearchManager<T> | string ErrorText { get; }",
+      "Public types | class SearchManager<T> | Cancel() → void",
+      "Public types | class SearchManager<T> | Search(string query) → void",
+      "Public types | class SearchManager<T> | event Action StateChanged"
+    ],
+    "observations": [
+      "state.search"
+    ],
+    "limits": "检查状态变化通知后的稳定值。防抖窗口、并发取消和原生候选框交互另验。"
+  },
+  {
     "id": "MODIFIER-MERGE-001",
     "goal": "逐项合并布局和视觉修饰器，检查零、false、未指定字段以及原记录是否保留。",
     "source": "src/Reactor/Core/Element.cs",
