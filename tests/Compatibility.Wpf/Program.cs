@@ -29,6 +29,7 @@ internal static class Program
                 var json = await Scenarios.RunAsync(new WpfDriver(host));
                 await ComponentChecks.RunAsync(host);
                 await HookChecks.RunAsync(host);
+                await PlatformChecks.RunAsync(host);
                 await HostChecks.RunAsync(host);
                 await DialogChecks.RunAsync(host);
                 await DesktopChecks.RunAsync(host);
@@ -45,6 +46,12 @@ internal static class Program
                 await DataGridChecks.RunAsync(host);
                 await CommandPickerChecks.RunAsync(host);
                 await FluentChecks.RunAsync(host);
+                await ElementStateChecks.RunAsync(host);
+                await DiagnosticChecks.RunAsync(host);
+                await ProtocolChecks.RunAsync(host);
+                await DragChecks.RunAsync(host);
+                await TextRenderingChecks.RunAsync(host);
+                await EditorChecks.RunAsync(host);
                 await VerifyPresentation(host);
                 File.WriteAllText(args.Single(), json);
                 result = 0;

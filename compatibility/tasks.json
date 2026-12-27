@@ -1,5 +1,89 @@
 [
   {
+    "id": "MODIFIER-MERGE-001",
+    "goal": "逐项合并布局和视觉修饰器，检查零、false、未指定字段以及原记录是否保留。",
+    "source": "src/Reactor/Core/Element.cs",
+    "scope": [
+      "Core/ElementState.cs",
+      "Core/Element.cs",
+      "Elements/ModifierProjection.cs"
+    ],
+    "contracts": [
+      "Public types | record ElementModifiers | Merge(ElementModifiers other) → ElementModifiers",
+      "Public types | record LayoutModifiers | Merge(LayoutModifiers other) → LayoutModifiers",
+      "Public types | record VisualModifiers | Merge(VisualModifiers other) → VisualModifiers"
+    ],
+    "observations": [
+      "runtime.modifiers"
+    ],
+    "limits": "共享用例验证记录合并优先级。原生应用和移除由 WPF 宿主另测。"
+  },
+  {
+    "id": "ATTACHED-STATE-001",
+    "goal": "验证网格、画布、WrapGrid 和上下文在连续复制及覆盖后的值。",
+    "source": "src/Reactor/Elements/CanvasExtensions.cs",
+    "scope": [
+      "Core/Element.cs",
+      "Core/ElementState.cs",
+      "Core/NativeModifiers.cs",
+      "Collections/FlexElements.cs",
+      "Elements/ElementExtensions.cs",
+      "Elements/ModifierRuntime.cs"
+    ],
+    "contracts": [
+      "Modifiers | T.Canvas<T>(double left, double top, double anchorX, double anchorY) → T",
+      "Public types | record CanvasAttached | new(double Left = 0, double Top = 0)"
+    ],
+    "observations": [
+      "runtime.attached"
+    ],
+    "limits": "共享用例核对描述数据。锚点在重排、调整大小、卸载后的实际位置和清理由 WPF 专项验证。"
+  },
+  {
+    "id": "CONTROL-RECORDS-001",
+    "goal": "核对文本框、滑块及进度条的默认值、具名参数、复制与受控状态。",
+    "source": "src/Reactor/Core/Element.cs",
+    "scope": [
+      "Core/Element.cs",
+      "Core/Reconciler.cs",
+      "Elements/Composition.cs",
+      "Elements/ControlExtensions.cs",
+      "Elements/Scrolling.cs",
+      "Elements/Factories.cs"
+    ],
+    "contracts": [
+      "Public types | record TextBoxElement | bool? IsReadOnly { get; init; }",
+      "Public types | record TextBoxElement | int? SelectionLength { get; init; }",
+      "Public types | record TextBoxElement | int? SelectionStart { get; init; }",
+      "Public types | record SliderElement | double StepFrequency { get; init; }",
+      "Public types | record ProgressElement | bool IsIndeterminate { get; }"
+    ],
+    "observations": [
+      "runtime.controls"
+    ],
+    "limits": "验证声明和默认值。滑块刻度、辅助功能和进度条颜色受平台原生控件影响。"
+  },
+  {
+    "id": "DRAG-DATA-001",
+    "goal": "对照拖放数据的按需读取、类型匹配、格式查询、协商优先级与互斥操作。",
+    "source": "src/Reactor/Input/DragData.cs",
+    "scope": [
+      "Controls/GestureModifiers.cs",
+      "Core/NativeModifiers.cs",
+      "Core/ElementState.cs"
+    ],
+    "contracts": [
+      "Public types | class DragData | GetTextAsync(CancellationToken cancellationToken = default) → Task<string>",
+      "Public types | class DragData | TryGetHtml(ref string value) → bool",
+      "Public types | class DragData | TryGetTypedPayload<T>(ref T payload) → bool",
+      "Public types | static class DragOperationNegotiation | Negotiate(DragOperations source, DragOperations target) → DragOperations"
+    ],
+    "observations": [
+      "runtime.drag"
+    ],
+    "limits": "共享用例不操作系统剪贴板。WPF 专项覆盖数据对象和移除。跨进程拖放、文件及位图互操作尚待验证。"
+  },
+  {
     "id": "GRID-STATE-001",
     "goal": "用相同的行数据和列访问器，核对首屏加载量、范围选择、乐观提交、失败后的行内容和错误。",
     "source": "src/Reactor.Advanced/Controls/DataGrid/DataGridState.cs",
