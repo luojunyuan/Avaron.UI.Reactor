@@ -1,0 +1,63 @@
+[
+  {
+    "id": "DSL-TEXT-001",
+    "goal": "同一份源码用具名参数构造文字和按钮，读取 Content、Label 并通过 with 复制。",
+    "source": "src/Reactor/Elements/Dsl.cs",
+    "scope": ["Core/Element.cs", "Core/Reconciler.cs", "Elements/Factories.cs"],
+    "contracts": [
+      "Factories | TextBlock(string content) → TextBlockElement",
+      "Factories | Heading(string content) → TextBlockElement",
+      "Factories | SubHeading(string content) → TextBlockElement",
+      "Factories | Caption(string content) → TextBlockElement",
+      "Factories | Button(string label, Action onClick = null) → ButtonElement"
+    ],
+    "observations": ["dsl.named", "hooks.effects"],
+    "limits": "具名调用和数据已纳入核对。平台排版、样式与可访问性仍需单独评估。"
+  },
+  {
+    "id": "CONTROL-TEXTBOX-001",
+    "goal": "省略值保留输入，显式空串清空，切换受控状态，补丁不产生回调，重绘保留控件并调用最新处理器。",
+    "source": "tests/Reactor.Tests/DslFactoryUncontrolledDefaultsTests.cs",
+    "scope": ["Core/Element.cs", "Core/Optional.cs", "Core/Reconciler.cs", "Elements/Factories.cs"],
+    "contracts": ["Factories | TextBox(Optional<string> value = default, Action<string> onChanged = null, string placeholderText = null, string header = null) → TextBoxElement"],
+    "observations": ["input.optional", "input.values", "input.identity", "input.callbacks"],
+    "limits": "此场景使用控件属性写入，键盘、IME、标题、提示和无障碍另验。"
+  },
+  {
+    "id": "HOOKS-STATE-001",
+    "goal": "计数按钮驱动三次更新，检查每次提交后的 effect 和替换前的 cleanup 顺序。",
+    "source": "src/Reactor/Core/Component.cs",
+    "scope": ["Core/Component.cs", "Core/ReactorHost.cs"],
+    "contracts": ["Hooks | RenderContext.UseState<T>(T initialValue, bool threadSafe = false) → ValueTuple<T, Action<T>>"],
+    "observations": ["hooks.effects"],
+    "limits": "验证 Component 上的同名调用。没有证明公开 RenderContext、跨线程、卸载或所有重载等价。"
+  },
+  {
+    "id": "COMPONENT-001",
+    "goal": "支持独立的有状态子组件和 Props，验证子组件本地更新跳过父 Render、重排后状态跟随 key，卸载只清理一次。",
+    "source": "docs/specs/009-state-and-components-design.md",
+    "scope": ["Core/Component.cs", "Core/ComponentElement.cs", "Core/Element.cs", "Core/Reconciler.cs", "Core/ReactorHost.cs", "Elements/Factories.cs"],
+    "contracts": ["Factories | Component<T>() → ComponentElement", "Factories | Component<T, TProps>(TProps props) → ComponentElement<TProps>"],
+    "observations": ["component.lifecycle"],
+    "limits": "覆盖普通父子树、状态、Props、按 key 重排和清理。异步边界、上下文变更和跨窗口另验。"
+  },
+  {
+    "id": "KEY-001",
+    "goal": "WithKey(string) 保留具体类型，修改 key 产生副本，再次传入同一引用复用对象。检查列表换位和移除后的组件状态。",
+    "source": "src/Reactor/Elements/ElementExtensions.cs",
+    "scope": ["Elements/ElementExtensions.cs"],
+    "contracts": ["Modifiers | T.WithKey<T>(string key) → T"],
+    "observations": ["key.immutable", "component.lifecycle"],
+    "review": "KEY-001.md",
+    "limits": ""
+  },
+  {
+    "id": "LAYOUT-FITPARENT-001",
+    "goal": "按上游选项在父级尺寸变化时重建内容，覆盖初始测量、去抖、节流和卸载。",
+    "source": "CHANGELOG.md",
+    "scope": ["Layout/", "Elements/Factories.cs"],
+    "contracts": ["Factories | FitParent(Func<double, double, Element> render, FitParentOptions options = null) → Element"],
+    "observations": [],
+    "limits": "需要独立的尺寸变化场景。"
+  }
+]

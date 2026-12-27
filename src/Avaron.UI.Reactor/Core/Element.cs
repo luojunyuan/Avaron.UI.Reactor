@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
@@ -68,7 +69,11 @@ public sealed record TextBlockElement(
     FontWeight? Weight = null,
     Brush? Foreground = null,
     TextWrapping TextWrapping = TextWrapping.NoWrap,
-    TextAlignment TextAlignment = TextAlignment.Left) : Element;
+    TextAlignment TextAlignment = TextAlignment.Left) : Element
+{
+    public string Content { get => Text; init => Text = value; }
+    internal AutomationHeadingLevel HeadingLevel { get; init; }
+}
 
 public sealed record ButtonElement(
     string Text,
@@ -76,15 +81,69 @@ public sealed record ButtonElement(
     bool IsEnabled = true,
     Brush? Background = null,
     Brush? Foreground = null,
-    Thickness? Padding = null) : Element;
+    Thickness? Padding = null) : Element
+{
+    public string Label { get => Text; init => Text = value; }
+}
 
+/// <summary>
+/// A WPF text box whose value can be controlled explicitly or left to the
+/// native control.  An unset <see cref="Value"/> is intentionally different
+/// from an explicit empty string: the former leaves the current user text
+/// alone during reconciliation, while the latter clears it.
+/// </summary>
+/// <remarks>
+/// The style arguments retain the original WPF element shape used by the
+/// Gallery. The placeholder uses an adorner, tooltip and automation help text.
+/// The header supplies the automation name on WPF.
+/// </remarks>
 public sealed record TextBoxElement(
-    string Text = "",
-    Action<string>? OnTextChanged = null,
+    Optional<string> Value = default,
+    Action<string>? OnChanged = null,
+    string? PlaceholderText = null,
+    string? Header = null,
     bool IsReadOnly = false,
     Brush? Background = null,
     Brush? Foreground = null,
-    Thickness? Padding = null) : Element;
+    Thickness? Padding = null) : Element
+{
+    /// <summary>
+    /// Compatibility alias for the former WPF element shape.  Reading an
+    /// unset value returns the empty string, while assigning the property is
+    /// an explicit value assignment.
+    /// </summary>
+    public string? Text
+    {
+        get => Value.GetValueOrDefault(string.Empty);
+        init => Value = Optional<string>.Of(value!);
+    }
+
+    /// <summary>Compatibility alias for the former callback name.</summary>
+    public Action<string>? OnTextChanged
+    {
+        get => OnChanged;
+        init => OnChanged = value;
+    }
+
+    /// <summary>
+    /// Compatibility constructor for the original WPF element shape.  The
+    /// preview.19 value/placeholder constructor remains the primary one, and
+    /// Gallery callers can continue passing style arguments by name.
+    /// </summary>
+    public TextBoxElement(
+        string Text,
+        Action<string>? OnTextChanged = null,
+        bool IsReadOnly = false,
+        Brush? Background = null,
+        Brush? Foreground = null,
+        Thickness? Padding = null,
+        string? PlaceholderText = null,
+        string? Header = null)
+        : this((Optional<string>)Text, OnTextChanged, PlaceholderText, Header,
+            IsReadOnly, Background, Foreground, Padding)
+    {
+    }
+}
 
 public sealed record CheckBoxElement(
     string Text,

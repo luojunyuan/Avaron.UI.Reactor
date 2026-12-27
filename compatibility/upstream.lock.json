@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/microsoft/microsoft-ui-reactor.git",
+  "previous": {
+    "tag": "v0.1.0-preview.18",
+    "commit": "4cd639795f7974af2018c99797d79d6c93edbd56",
+    "indexBlob": "e743fe175f51e4fdddc004637b7130d4e7e1c198"
+  },
+  "target": {
+    "tag": "v0.1.0-preview.19",
+    "commit": "2a8138ba741b0c8f300f6346802bd551aa415f98",
+    "indexBlob": "83da9480cd5e843bf3fa347ea6719029f2059927"
+  }
+}

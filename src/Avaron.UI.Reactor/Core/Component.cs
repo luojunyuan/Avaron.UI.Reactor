@@ -8,6 +8,13 @@ public abstract partial class Component
     /// <summary>Describes this component's UI. Hooks must be called in the same order on every render.</summary>
     public abstract Element Render();
 
+    /// <summary>
+    /// Controls whether a propless component renders again when its parent produces
+    /// the component element. Components normally update from their own state; return
+    /// <see langword="true"/> to opt into parent driven renders.
+    /// </summary>
+    protected internal virtual bool ShouldUpdate() => false;
+
     /// <summary>Creates persistent state that requests a render when its setter changes the value.</summary>
     protected (T Value, Action<T> Set) UseState<T>(T initialValue, bool threadSafe = false) =>
         Hooks.UseState(initialValue, threadSafe);
@@ -110,6 +117,28 @@ public abstract partial class Component
 
     private RenderContext Hooks => _context ??
         throw new InvalidOperationException("Hooks can only be called while the component is mounted.");
+}
+
+/// <summary>A component that receives typed props from its parent element.</summary>
+public abstract class Component<TProps> : Component, IPropsComponent
+{
+    public TProps Props { get; internal set; } = default!;
+
+    /// <summary>Controls whether a props update should render this instance.</summary>
+    protected internal virtual bool ShouldUpdate(TProps? oldProps, TProps? newProps) =>
+        !EqualityComparer<TProps?>.Default.Equals(oldProps, newProps);
+
+    bool IPropsComponent.SetProps(object? props, bool first)
+    {
+        var oldValue = Props;
+        Props = props is null ? default! : (TProps)props;
+        return first || ShouldUpdate(oldValue, Props);
+    }
+}
+
+internal interface IPropsComponent
+{
+    bool SetProps(object? props, bool first);
 }
 
 internal sealed class RenderContext(Action<Action> dispatch, Action requestRender) : IDisposable
@@ -262,7 +291,7 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
     public T UseContext<T>(Context<T> context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        _ = GetSlot<ContextSlot>(() => new ContextSlot());
+        GetSlot<ContextSlot>(() => new ContextSlot()).Key = context;
         return _contextValues.TryGetValue(context, out var value) ? (T)value! : context.DefaultValue;
     }
 
@@ -321,6 +350,16 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
     {
         ArgumentNullException.ThrowIfNull(context);
         return _contextValues.Remove(context);
+    }
+
+    internal bool Reads(object key) => _slots.OfType<ContextSlot>().Any(slot => ReferenceEquals(slot.Key, key));
+
+    internal void CopyContextValuesFrom(RenderContext parent)
+    {
+        foreach (var (context, value) in parent._contextValues)
+        {
+            _contextValues[context] = value;
+        }
     }
 
     public void CommitEffects()
@@ -460,7 +499,7 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
         public bool IsPending { get; set; }
     }
 
-    private sealed class ContextSlot : IHookSlot { }
+    private sealed class ContextSlot : IHookSlot { public object? Key { get; set; } }
 
     private interface IResourceSlot
     {

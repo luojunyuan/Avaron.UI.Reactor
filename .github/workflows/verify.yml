@@ -1,0 +1,62 @@
+name: Verify Reactor
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [full, release]
+        default: full
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Reactor compatibility
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check worker patch against the base task
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'task/')
+        shell: pwsh
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          WORKER_BRANCH: ${{ github.head_ref }}
+        run: |
+          $scopeScript = Join-Path $env:RUNNER_TEMP 'scope.ps1'
+          git show "${env:BASE}:tools/check-scope.ps1" | Set-Content -LiteralPath $scopeScript -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw 'Missing base acceptance script.' }
+          & $scopeScript -Base $env:BASE -TaskId $env:WORKER_BRANCH.Substring(5) -CommittedOnly
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.100
+      - name: Build and verify both Windows hosts
+        shell: pwsh
+        env:
+          MODE: ${{ startsWith(github.ref, 'refs/tags/') && 'release' || inputs.mode || 'full' }}
+        run: ./verify.ps1 $env:MODE
+      - name: Check that lost inputs and missing traces fail
+        shell: pwsh
+        run: ./tools/verify-instruments.ps1
+      - name: Summarize checks
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath artifacts/compatibility/summary.md) {
+            Get-Content -LiteralPath artifacts/compatibility/summary.md -Raw | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compatibility-${{ github.sha }}
+          path: artifacts/compatibility/
+          if-no-files-found: warn

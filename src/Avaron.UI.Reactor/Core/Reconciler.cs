@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
@@ -11,17 +12,20 @@ using LinqExpression = System.Linq.Expressions.Expression;
 namespace Avaron.UI.Reactor;
 
 /// <summary>Diffs element records and patches their native WPF controls.</summary>
-internal sealed class Reconciler
+internal sealed class Reconciler(Action<Action> dispatch, Action scheduleComponentRender)
 {
     private readonly ConditionalWeakTable<FrameworkElement, EventState> _eventStates = new();
     private readonly ConditionalWeakTable<FrameworkElement, Dictionary<PropertyInfo, object?>> _clrPropertyDefaults = new();
     private readonly ConditionalWeakTable<FrameworkElement, NameScopeState> _nameScopes = new();
     private readonly ConditionalWeakTable<FrameworkElement, AppliedStackMargin> _stackMargins = new();
+    private readonly ConditionalWeakTable<TextBox, TextBoxPresentationState> _textBoxPresentationStates = new();
     private MountedNode? _root;
+    private readonly List<RenderContext> _contextsRenderedThisPass = [];
 
-    public FrameworkElement Reconcile(Element element)
+    public FrameworkElement Reconcile(Element element, RenderContext? rootContext = null)
     {
-        _root = ReconcileNode(_root, element);
+        _contextsRenderedThisPass.Clear();
+        _root = ReconcileNode(_root, element, rootContext);
         if (_root.Element is not WpfNativeInstanceElement)
         {
             ApplyElementNameBindings(_root);
@@ -29,8 +33,38 @@ internal sealed class Reconciler
         return _root.Control;
     }
 
+    internal FrameworkElement ReconcileDirty()
+    {
+        var root = _root ?? throw new InvalidOperationException("No component is mounted.");
+        _contextsRenderedThisPass.Clear();
+        RenderDirty(root);
+        if (root.Element is not WpfNativeInstanceElement)
+            ApplyElementNameBindings(root);
+        return root.Control;
+    }
+
+    internal void UpdateContext(object key, object? value, bool remove)
+    {
+        if (_root is null) return;
+        foreach (var node in Enumerate(_root))
+        {
+            if (node.ComponentContext is not { } context) continue;
+            if (remove) context.RemoveContextValue(key);
+            else context.SetContextValue(key, value);
+            node.Dirty |= context.Reads(key);
+        }
+    }
+
+    internal void CommitEffects()
+    {
+        foreach (var context in _contextsRenderedThisPass)
+            context.CommitEffects();
+        _contextsRenderedThisPass.Clear();
+    }
+
     public void Reset()
     {
+        _contextsRenderedThisPass.Clear();
         if (_root is not null)
         {
             Release(_root);
@@ -38,8 +72,13 @@ internal sealed class Reconciler
         }
     }
 
-    private MountedNode ReconcileNode(MountedNode? previous, Element element)
+    private MountedNode ReconcileNode(MountedNode? previous, Element element, RenderContext? parentContext)
     {
+        if (element is ComponentElement componentElement)
+        {
+            return ReconcileComponent(previous, componentElement, parentContext);
+        }
+
         if (previous is not null &&
             (previous.Element.GetType() != element.GetType() ||
              previous.Element is NativeControlElement oldNative &&
@@ -73,8 +112,129 @@ internal sealed class Reconciler
             ApplyModifiers(node.Control, element.Modifiers);
         }
         PatchControl(node.Control, element, isNew ? null : previousElement);
-        ReconcileChildren(node);
+        ReconcileChildren(node, parentContext);
         return node;
+    }
+
+    private MountedNode ReconcileComponent(
+        MountedNode? previous,
+        ComponentElement element,
+        RenderContext? parentContext)
+    {
+        if (previous is not null &&
+            (previous.Element is not ComponentElement oldComponent ||
+             oldComponent.ComponentType != element.ComponentType ||
+             !StringComparer.Ordinal.Equals(oldComponent.Key, element.Key)))
+        {
+            Release(previous);
+            previous = null;
+        }
+
+        bool isNew = previous is null;
+        var node = previous ?? new MountedNode(null, element);
+        var oldElement = node.Element;
+        node.Element = element;
+        if (isNew)
+        {
+            node.Component = element.CreateInstance();
+            node.ComponentContext = new RenderContext(dispatch, () =>
+            {
+                node.Dirty = true;
+                scheduleComponentRender();
+            });
+            if (parentContext is not null)
+                node.ComponentContext.CopyContextValuesFrom(parentContext);
+            node.Component.Attach(node.ComponentContext);
+            node.Dirty = true;
+        }
+        if (isNew || !ReferenceEquals(oldElement, element))
+        {
+            if (node.Component is IPropsComponent receiver)
+                node.Dirty |= receiver.SetProps(element.Props, isNew);
+            else if (!isNew)
+                node.Dirty |= node.Component!.ShouldUpdate();
+        }
+
+        RefreshComponent(node, oldElement, isNew);
+        return node;
+    }
+
+    private void RefreshComponent(MountedNode node, Element previous, bool first)
+    {
+        var previousControl = first ? null : node.Control;
+        var oldModifiers = previous.Modifiers;
+        if (node.Dirty)
+            RenderComponent(node);
+        else
+            RenderDirty(node.Children[0]);
+        node.Control = node.Children[0].Control;
+        bool replaced = !ReferenceEquals(previousControl, node.Control);
+        if (replaced && previousControl is not null)
+            previous.Modifiers.FocusTrap?.ClearContainer(previousControl);
+        UpdateElementRef(previous, node.Control, node.Element);
+        UpdateFocusTrap(node.Control, previous.Modifiers.FocusTrap, node.Element.Modifiers.FocusTrap, replaced);
+        // Removing a boundary modifier restores the output's own value.
+        if (!first && oldModifiers != node.Element.Modifiers)
+        {
+            var output = node.Children[0];
+            while (output.Component != null) output = output.Children[0];
+            if (output.Element is not (NativeControlElement or WpfNativeInstanceElement))
+                ApplyModifiers(node.Control, output.Element.Modifiers);
+            foreach (var boundary in NestedBoundaries(node.Children[0]).Reverse())
+                ApplyInstanceModifiers(node.Control, boundary.Modifiers);
+        }
+        ApplyInstanceModifiers(node.Control, node.Element.Modifiers);
+    }
+
+    private static IEnumerable<Element> NestedBoundaries(MountedNode node)
+    {
+        while (node.Component is not null)
+        {
+            yield return node.Element;
+            node = node.Children[0];
+        }
+    }
+
+    private void RenderComponent(MountedNode node)
+    {
+        if (node.Component is null || node.ComponentContext is null)
+            return;
+
+        node.Dirty = false;
+        _contextsRenderedThisPass.Add(node.ComponentContext);
+        node.ComponentContext.BeginRender();
+        try
+        {
+            var output = node.Component.Render();
+            node.ComponentContext.EndRender();
+            var oldOutput = node.Children.Count == 0 ? null : node.Children[0];
+            var outputNode = ReconcileNode(oldOutput, output, node.ComponentContext);
+            node.Children = [outputNode];
+        }
+        catch
+        {
+            node.ComponentContext.AbortRender();
+            throw;
+        }
+    }
+
+    private void RenderDirty(MountedNode node)
+    {
+        if (node.Component is not null)
+        {
+            RefreshComponent(node, node.Element, first: false);
+            return;
+        }
+        bool changed = false;
+        foreach (var child in node.Children)
+        {
+            var previous = child.Control;
+            RenderDirty(child);
+            changed |= !ReferenceEquals(child.Control, previous) ||
+                       child.Component is not null && node.Element is StackPanelElement;
+        }
+        if (changed)
+            SynchronizeVisualChildren(node, node.Children, node.Children);
     }
 
     private FrameworkElement CreateControl(Element element)
@@ -118,6 +278,8 @@ internal sealed class Reconciler
         switch (element)
         {
             case TextBlockElement textElement when control is TextBlock textBlock:
+                if (AutomationProperties.GetHeadingLevel(textBlock) != textElement.HeadingLevel)
+                    AutomationProperties.SetHeadingLevel(textBlock, textElement.HeadingLevel);
                 SetIfDifferent(textBlock, textBlock.Text, textElement.Text, static (target, value) => target.Text = value);
                 SetIfDifferent(textBlock, textBlock.FontSize, textElement.FontSize, static (target, value) => target.FontSize = value);
                 SetIfDifferent(textBlock, textBlock.FontWeight, textElement.Weight ?? FontWeights.Normal, static (target, value) => target.FontWeight = value);
@@ -138,12 +300,31 @@ internal sealed class Reconciler
             {
                 var state = GetEventState(textBox);
                 state.IsPatching = true;
-                SetIfDifferent(textBox, textBox.Text, textBoxElement.Text, static (target, value) => target.Text = value);
-                SetIfDifferent(textBox, textBox.IsReadOnly, textBoxElement.IsReadOnly, static (target, value) => target.IsReadOnly = value);
-                SetIfDifferent(textBox, textBox.Background, textBoxElement.Background ?? SystemColors.WindowBrush, static (target, value) => target.Background = value);
-                SetIfDifferent(textBox, textBox.Foreground, textBoxElement.Foreground ?? SystemColors.WindowTextBrush, static (target, value) => target.Foreground = value);
-                SetIfDifferent(textBox, textBox.Padding, textBoxElement.Padding ?? new Thickness(8, 5, 8, 5), static (target, value) => target.Padding = value);
-                state.IsPatching = false;
+                try
+                {
+                    // An unset value is deliberately a no-op.  This is what
+                    // makes the element uncontrolled and preserves text typed
+                    // by the user across renders.  An explicit null is still
+                    // controlled and maps to WPF's empty Text value.
+                    if (textBoxElement.Value.HasValue)
+                    {
+                        var value = textBoxElement.Value.GetValueOrDefault() ?? string.Empty;
+                        if (!StringComparer.Ordinal.Equals(textBox.Text, value))
+                        {
+                            SetTextPreservingSelection(textBox, value);
+                        }
+                    }
+
+                    SetIfDifferent(textBox, textBox.IsReadOnly, textBoxElement.IsReadOnly, static (target, value) => target.IsReadOnly = value);
+                    SetIfDifferent(textBox, textBox.Background, textBoxElement.Background ?? SystemColors.WindowBrush, static (target, value) => target.Background = value);
+                    SetIfDifferent(textBox, textBox.Foreground, textBoxElement.Foreground ?? SystemColors.WindowTextBrush, static (target, value) => target.Foreground = value);
+                    SetIfDifferent(textBox, textBox.Padding, textBoxElement.Padding ?? new Thickness(8, 5, 8, 5), static (target, value) => target.Padding = value);
+                    ApplyTextBoxPresentation(textBox, textBoxElement, previousElement as TextBoxElement);
+                }
+                finally
+                {
+                    state.IsPatching = false;
+                }
                 break;
             }
 
@@ -204,7 +385,7 @@ internal sealed class Reconciler
         }
     }
 
-    private void ReconcileChildren(MountedNode node)
+    private void ReconcileChildren(MountedNode node, RenderContext? parentContext)
     {
         if (node.Element is WpfNativeInstanceElement)
         {
@@ -244,7 +425,7 @@ internal sealed class Reconciler
                 used.Add(match);
             }
 
-            nextNodes.Add(ReconcileNode(match, element));
+            nextNodes.Add(ReconcileNode(match, element, parentContext));
         }
 
         foreach (var oldNode in oldNodes)
@@ -256,6 +437,15 @@ internal sealed class Reconciler
         }
 
         node.Children = nextNodes;
+
+        SynchronizeVisualChildren(node, oldNodes, nextNodes);
+    }
+
+    private void SynchronizeVisualChildren(
+        MountedNode node,
+        IReadOnlyList<MountedNode> oldNodes,
+        IReadOnlyList<MountedNode> nextNodes)
+    {
 
         switch (node.Control)
         {
@@ -872,7 +1062,7 @@ internal sealed class Reconciler
             : 0;
         var modifierMargin = child.Modifiers.Margin;
         AppliedStackMargin? previousInstanceMargin = null;
-        if (child is WpfNativeInstanceElement)
+        if (child is WpfNativeInstanceElement or ComponentElement)
         {
             _stackMargins.TryGetValue(control, out previousInstanceMargin);
         }
@@ -905,7 +1095,7 @@ internal sealed class Reconciler
             : new Thickness(margin.Left, margin.Top, margin.Right + spacing, margin.Bottom);
         control.Margin = spacedMargin;
 
-        if (child is WpfNativeInstanceElement && !hasMarginModifier)
+        if (child is (WpfNativeInstanceElement or ComponentElement) && !hasMarginModifier)
         {
             _stackMargins.Remove(control);
             _stackMargins.Add(control, new AppliedStackMargin(margin, spacedMargin));
@@ -1017,9 +1207,37 @@ internal sealed class Reconciler
             case TextBox textBox:
                 textBox.TextChanged += (_, _) =>
                 {
+                    if (_textBoxPresentationStates.TryGetValue(textBox, out var presentation))
+                    {
+                        UpdateTextBoxPlaceholder(textBox, presentation);
+                    }
+
                     if (!state.IsPatching && state.Current is TextBoxElement element)
                     {
-                        element.OnTextChanged?.Invoke(textBox.Text);
+                        element.OnChanged?.Invoke(textBox.Text);
+                    }
+                };
+                textBox.Loaded += (_, _) =>
+                {
+                    if (_textBoxPresentationStates.TryGetValue(textBox, out var presentation))
+                    {
+                        UpdateTextBoxPlaceholder(textBox, presentation);
+                        if (presentation.Adorner is null && !string.IsNullOrEmpty(presentation.PlaceholderText))
+                        {
+                            // The host's adorner layer may join the visual tree after Loaded.
+                            textBox.Dispatcher.InvokeAsync(() =>
+                            {
+                                if (textBox.IsLoaded && state.Current is TextBoxElement)
+                                    UpdateTextBoxPlaceholder(textBox, presentation);
+                            }, System.Windows.Threading.DispatcherPriority.Loaded);
+                        }
+                    }
+                };
+                textBox.Unloaded += (_, _) =>
+                {
+                    if (_textBoxPresentationStates.TryGetValue(textBox, out var presentation))
+                    {
+                        RemoveTextBoxPlaceholder(presentation);
                     }
                 };
                 break;
@@ -1051,10 +1269,13 @@ internal sealed class Reconciler
 
     private void Release(MountedNode node)
     {
-        node.Element.Modifiers.FocusTrap?.ClearContainer(node.Control);
-        if (node.Element.FrameworkElementRef is { } elementRef && ReferenceEquals(elementRef.Current, node.Control))
+        if (node.Control is { } control)
         {
-            elementRef.Current = null;
+            node.Element.Modifiers.FocusTrap?.ClearContainer(control);
+            if (node.Element.FrameworkElementRef is { } elementRef && ReferenceEquals(elementRef.Current, control))
+            {
+                elementRef.Current = null;
+            }
         }
 
         foreach (var child in node.Children)
@@ -1062,11 +1283,23 @@ internal sealed class Reconciler
             Release(child);
         }
 
+        if (node.Control is TextBox textBox &&
+            _textBoxPresentationStates.TryGetValue(textBox, out var presentation))
+        {
+            RemoveTextBoxPlaceholder(presentation);
+            _textBoxPresentationStates.Remove(textBox);
+        }
+
         node.Children.Clear();
-        if (_eventStates.TryGetValue(node.Control, out var state))
+        if (node.Control is { } releasedControl && _eventStates.TryGetValue(releasedControl, out var state))
         {
             state.Current = null;
         }
+
+        node.ComponentContext?.Dispose();
+        node.Component?.Detach();
+        node.ComponentContext = null;
+        node.Component = null;
     }
 
     private static void UpdateElementRef(Element previous, FrameworkElement control, Element next)
@@ -1115,6 +1348,108 @@ internal sealed class Reconciler
         }
     }
 
+    private void ApplyTextBoxPresentation(
+        TextBox textBox,
+        TextBoxElement element,
+        TextBoxElement? previousElement)
+    {
+        var presentation = _textBoxPresentationStates.GetValue(
+            textBox,
+            static _ => new TextBoxPresentationState());
+
+        if (!StringComparer.Ordinal.Equals(presentation.PlaceholderText, element.PlaceholderText))
+        {
+            presentation.PlaceholderText = element.PlaceholderText;
+            UpdateTextBoxPlaceholder(textBox, presentation);
+        }
+
+        // WPF's stock TextBox has no PlaceholderText or Header dependency
+        // properties.  Keep the native TextBox as the mounted element while
+        // exposing a visible placeholder adorner and useful native fallbacks:
+        // the placeholder is also a tooltip/help text and the header becomes
+        // the automation name.  Clear only values that this element supplied.
+        if (!StringComparer.Ordinal.Equals(previousElement?.PlaceholderText, element.PlaceholderText))
+        {
+            if (element.PlaceholderText is null)
+            {
+                textBox.ClearValue(FrameworkElement.ToolTipProperty);
+                textBox.ClearValue(AutomationProperties.HelpTextProperty);
+            }
+            else
+            {
+                textBox.ToolTip = element.PlaceholderText;
+                AutomationProperties.SetHelpText(textBox, element.PlaceholderText);
+            }
+        }
+
+        if (!StringComparer.Ordinal.Equals(previousElement?.Header, element.Header))
+        {
+            if (element.Header is null)
+            {
+                textBox.ClearValue(AutomationProperties.NameProperty);
+            }
+            else
+            {
+                AutomationProperties.SetName(textBox, element.Header);
+            }
+        }
+    }
+
+    private static void UpdateTextBoxPlaceholder(TextBox textBox, TextBoxPresentationState presentation)
+    {
+        var placeholder = presentation.PlaceholderText;
+        if (string.IsNullOrEmpty(placeholder))
+        {
+            RemoveTextBoxPlaceholder(presentation);
+            return;
+        }
+
+        if (presentation.Adorner is null && textBox.IsLoaded)
+        {
+            var layer = AdornerLayer.GetAdornerLayer(textBox);
+            if (layer is not null)
+            {
+                var adorner = new TextBoxPlaceholderAdorner(textBox, placeholder);
+                presentation.Layer = layer;
+                presentation.Adorner = adorner;
+                layer.Add(adorner);
+            }
+        }
+
+        if (presentation.Adorner is { } currentAdorner)
+        {
+            currentAdorner.SetPlaceholder(placeholder);
+            currentAdorner.Visibility = string.IsNullOrEmpty(textBox.Text)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+    }
+
+    private static void RemoveTextBoxPlaceholder(TextBoxPresentationState presentation)
+    {
+        if (presentation.Adorner is { } adorner && presentation.Layer is { } layer)
+        {
+            layer.Remove(adorner);
+        }
+
+        presentation.Adorner = null;
+        presentation.Layer = null;
+    }
+
+    private static void SetTextPreservingSelection(TextBox textBox, string value)
+    {
+        var selectionStart = textBox.SelectionStart;
+        var selectionLength = textBox.SelectionLength;
+        textBox.Text = value;
+
+        // WPF resets the selection when Text is assigned.  Restoring the
+        // clamped range keeps a rerender from moving the user's caret when a
+        // controlled value actually changes.
+        var start = Math.Clamp(selectionStart, 0, textBox.Text.Length);
+        var length = Math.Clamp(selectionLength, 0, textBox.Text.Length - start);
+        textBox.Select(start, length);
+    }
+
     private static void SetTextBlockForeground(TextBlock textBlock, Brush? foreground, TextBlockElement? previousElement)
     {
         if (foreground is null)
@@ -1135,11 +1470,15 @@ internal sealed class Reconciler
         }
     }
 
-    private sealed class MountedNode(FrameworkElement control, Element element)
+    private sealed class MountedNode(FrameworkElement? control, Element element)
     {
-        public FrameworkElement Control { get; } = control;
+        // During the first render a component has no visual until its child mounts.
+        public FrameworkElement Control { get; set; } = control!;
         public Element Element { get; set; } = element;
         public List<MountedNode> Children { get; set; } = [];
+        public Component? Component { get; set; }
+        public RenderContext? ComponentContext { get; set; }
+        public bool Dirty { get; set; }
     }
 
     private sealed class EventState
@@ -1147,6 +1486,64 @@ internal sealed class Reconciler
         public Element? Current { get; set; }
         public bool IsPatching { get; set; }
         public HashSet<EventInfo> NativeEventsAttached { get; } = [];
+    }
+
+    private sealed class TextBoxPresentationState
+    {
+        public string? PlaceholderText { get; set; }
+        public AdornerLayer? Layer { get; set; }
+        public TextBoxPlaceholderAdorner? Adorner { get; set; }
+    }
+
+    private sealed class TextBoxPlaceholderAdorner : Adorner
+    {
+        private readonly TextBlock _placeholder;
+
+        public TextBoxPlaceholderAdorner(TextBox textBox, string placeholder)
+            : base(textBox)
+        {
+            IsHitTestVisible = false;
+            _placeholder = new TextBlock
+            {
+                Text = placeholder,
+                Foreground = SystemColors.GrayTextBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                IsHitTestVisible = false
+            };
+            AddVisualChild(_placeholder);
+            AddLogicalChild(_placeholder);
+        }
+
+        public void SetPlaceholder(string placeholder)
+        {
+            _placeholder.Text = placeholder;
+            InvalidateMeasure();
+            InvalidateArrange();
+        }
+
+        protected override int VisualChildrenCount => 1;
+
+        protected override Visual GetVisualChild(int index) =>
+            index == 0
+                ? _placeholder
+                : throw new ArgumentOutOfRangeException(nameof(index));
+
+        protected override Size MeasureOverride(Size constraint)
+        {
+            _placeholder.Measure(constraint);
+            return AdornedElement.RenderSize;
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            var textBox = (TextBox)AdornedElement;
+            var padding = textBox.Padding;
+            var width = Math.Max(0, finalSize.Width - padding.Left - padding.Right);
+            var height = Math.Max(0, finalSize.Height - padding.Top - padding.Bottom);
+            _placeholder.Arrange(new Rect(padding.Left, padding.Top, width, height));
+            return finalSize;
+        }
     }
 
     private sealed class NameScopeState(NameScope scope)

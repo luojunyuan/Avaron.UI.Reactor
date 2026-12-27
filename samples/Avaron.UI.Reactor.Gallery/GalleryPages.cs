@@ -149,7 +149,7 @@ internal static partial class GalleryPages
                 ]);
 
         var hero = VStack(0,
-                Text(".NET 10", 20, FontWeights.SemiBold, Brushes.Black, TextWrapping.NoWrap)
+                Text("Avaron.UI.Reactor · .NET 11", 20, FontWeights.SemiBold, Brushes.Black, TextWrapping.NoWrap)
                     .Margin(new Thickness(0, 0, 0, 2)),
                 Text("WPF Gallery", 40, FontWeights.SemiBold, Brushes.Black, TextWrapping.NoWrap)
                     .Margin(new Thickness(0, 0, 0, 8)),

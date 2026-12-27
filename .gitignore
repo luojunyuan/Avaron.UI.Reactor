@@ -1,5 +1,7 @@
 **/bin/
 **/obj/
+/artifacts/compatibility/
+/artifacts/port-dev/
 .vs/
 .idea/
 *.user

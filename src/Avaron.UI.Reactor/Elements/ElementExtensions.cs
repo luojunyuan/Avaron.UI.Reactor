@@ -26,8 +26,8 @@ public static class ElementExtensions
         return (T)(element with { Modifiers = element.Modifiers with { FocusTrap = handle } });
     }
 
-    public static Element WithKey(this Element element, string key) =>
-        element with { Key = key };
+    public static T WithKey<T>(this T el, string key) where T : Element =>
+        ReferenceEquals(el.Key, key) ? el : el with { Key = key };
 
     public static Element Margin(this Element element, double all) =>
         element.Margin(new Thickness(all));
