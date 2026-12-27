@@ -1,6 +1,7 @@
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.Threading;
 using Avaron.UI.Reactor;
 using Avaron.UI.Reactor.Advanced.Win2D;
 using Avaron.UI.Reactor.Charting;
@@ -63,5 +64,83 @@ internal static class ChartChecks
         await Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         if (draws == 0)
             throw new Exception("Win2DCanvas did not invoke its DrawingContext callback.");
+
+        var resourceStarted = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resourceGate = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resourceDraws = 0;
+        host.Mount(_ => (Element)Win2DCanvas((session, args) => resourceDraws++, async _ =>
+        {
+            resourceStarted.TrySetResult(null);
+            await resourceGate.Task;
+        }));
+        await resourceStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        if (resourceDraws != 0)
+            throw new Exception("Win2DCanvas drew before asynchronous resources completed.");
+        resourceGate.TrySetResult(null);
+        await ((CanvasControl)host.Content!).EnsureResourcesAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        ((CanvasControl)host.Content!).Invalidate();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        if (resourceDraws == 0)
+            throw new Exception("Win2DCanvas did not draw after asynchronous resources completed.");
+
+        foreach (var animated in new[] { true, false })
+        {
+            int calls = 0, frames = 0;
+            Task Fail(CanvasControl _)
+            {
+                calls++;
+                return Task.FromException(new InvalidOperationException("resource failed"));
+            }
+            host.Mount(_ => animated
+                ? Win2DAnimatedCanvas((_, _) => { }, (_, _, _) => frames++) with { OnCreateResources = Fail }
+                : Win2DVirtualCanvas((_, _) => frames++, new Size(120, 120)) with { OnCreateResources = Fail });
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var failed = (CanvasControl)host.Content!;
+            if (calls != 1 || frames != 0 ||
+                failed.EnsureResourcesAsync().Exception?.InnerException?.Message != "resource failed")
+                throw new Exception("Canvas did not retain a resource failure or drew with missing resources.");
+        }
+
+        var releasedCanvas = (CanvasVirtualControl)host.Content!;
+        var probe = new CanvasResourceProbe();
+        host.Mount(probe);
+        if (releasedCanvas.RegionDraw != null)
+            throw new Exception("An unmounted virtual canvas retained its draw callback.");
+        await probe.Created.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        host.Mount(_ => TextBlock("resource probe unmounted"));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        probe.Release.TrySetResult(null);
+        await probe.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        if (probe.Disposals != 1 || probe.Resources?.Current is not null)
+            throw new Exception("An unmounted Win2D resource must be disposed exactly once after delayed creation.");
     }
+
+    private sealed class CanvasResourceProbe : Component
+    {
+        public readonly TaskCompletionSource<object?> Created = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource<object?> Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource<object?> Disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Ref<ProbeResource?>? Resources { get; private set; }
+        public int Disposals;
+
+        public override Element Render()
+        {
+            Resources = this.UseCanvasResources(async _ =>
+            {
+                Created.TrySetResult(null);
+                await Release.Task;
+                return new ProbeResource();
+            }, _ =>
+            {
+                Interlocked.Increment(ref Disposals);
+                Disposed.TrySetResult(null);
+            });
+            return (Element)Win2DCanvas((session, args) => { });
+        }
+    }
+
+    private sealed class ProbeResource { }
 }

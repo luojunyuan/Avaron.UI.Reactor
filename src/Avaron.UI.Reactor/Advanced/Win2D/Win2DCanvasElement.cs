@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
+using System.Threading;
 using Avaron.UI.Reactor;
 
 namespace Avaron.UI.Reactor.Advanced.Win2D;
@@ -44,23 +46,49 @@ public class CanvasControl : FrameworkElement
 {
     private EventHandler<CanvasDrawEventArgs>? _elementDrawHandler;
     private EventHandler? _elementResourcesHandler;
+    private Task _resourcesReady = Task.CompletedTask;
+    private bool _resourcesStarted;
+    private int _resourceContinuationScheduled;
     public event EventHandler<CanvasDrawEventArgs>? Draw;
     public event EventHandler? CreateResources;
     public Color ClearColor { get; set; } = Colors.Transparent;
     public bool UseSharedDevice { get; set; }
     public object? RedrawKey { get; set; }
     public void Invalidate() => InvalidateVisual();
-    public Task EnsureResourcesAsync() { CreateResources?.Invoke(this, EventArgs.Empty); return Task.CompletedTask; }
+    public Task EnsureResourcesAsync()
+    {
+        if (_resourcesStarted) return _resourcesReady;
+        _resourcesStarted = true;
+        try
+        {
+            CreateResources?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception error)
+        {
+            _resourcesReady = Task.FromException(error);
+        }
+        return _resourcesReady;
+    }
     internal void SetElementDrawHandler(Action<CanvasDrawEventArgs>? callback)
     {
         if (_elementDrawHandler is not null) Draw -= _elementDrawHandler;
         _elementDrawHandler = callback is null ? null : (_, args) => callback(args);
         if (_elementDrawHandler is not null) Draw += _elementDrawHandler;
     }
-    internal void SetElementResourcesHandler(Action? callback)
+    internal void SetElementResourcesHandler(Func<Task>? callback)
     {
         if (_elementResourcesHandler is not null) CreateResources -= _elementResourcesHandler;
-        _elementResourcesHandler = callback is null ? null : (_, _) => callback();
+        _elementResourcesHandler = callback is null ? null : (_, _) =>
+        {
+            try
+            {
+                _resourcesReady = callback() ?? Task.CompletedTask;
+            }
+            catch (Exception error)
+            {
+                _resourcesReady = Task.FromException(error);
+            }
+        };
         if (_elementResourcesHandler is not null) CreateResources += _elementResourcesHandler;
     }
     internal virtual void ClearElementHandlers()
@@ -68,9 +96,33 @@ public class CanvasControl : FrameworkElement
         SetElementDrawHandler(null);
         SetElementResourcesHandler(null);
     }
+    protected bool PrepareDraw()
+    {
+        var ready = EnsureResourcesAsync();
+        if (ready.IsCompleted)
+        {
+            // Failed resources are visible through EnsureResourcesAsync. Never
+            // call a drawing callback that relies on an unavailable resource.
+            _ = ready.Exception;
+            return ready.IsCompletedSuccessfully;
+        }
+        if (Interlocked.Exchange(ref _resourceContinuationScheduled, 1) == 0)
+        {
+            _ = ready.ContinueWith(static (task, state) =>
+            {
+                var canvas = (CanvasControl)state!;
+                _ = task.Exception;
+                Interlocked.Exchange(ref canvas._resourceContinuationScheduled, 0);
+                if (!canvas.Dispatcher.HasShutdownStarted)
+                    canvas.Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(canvas.Invalidate));
+            }, this, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+        return false;
+    }
     protected override void OnRender(DrawingContext drawingContext)
     {
         base.OnRender(drawingContext);
+        if (!PrepareDraw()) return;
         drawingContext.DrawRectangle(new SolidColorBrush(ClearColor), null, new Rect(RenderSize));
         Draw?.Invoke(this, new CanvasDrawEventArgs(new CanvasDrawingSession(drawingContext), RenderSize));
     }
@@ -124,15 +176,16 @@ public sealed class CanvasAnimatedControl : CanvasControl
     }
     private void OnRendering(object? sender, EventArgs e)
     {
-        if (!IsVisible) return;
+        if (!IsVisible || Paused || !PrepareDraw()) return;
         var now = DateTime.UtcNow; var elapsed = now - _last;
         if (elapsed < TargetElapsedTime) return;
         _last = now;
-        if (!Paused) Update?.Invoke(this, new CanvasAnimatedUpdateEventArgs(elapsed));
+        Update?.Invoke(this, new CanvasAnimatedUpdateEventArgs(elapsed));
         InvalidateVisual();
     }
     protected override void OnRender(DrawingContext drawingContext)
     {
+        if (!PrepareDraw()) return;
         drawingContext.DrawRectangle(new SolidColorBrush(ClearColor), null, new Rect(RenderSize));
         AnimatedDraw?.Invoke(this, new CanvasAnimatedDrawEventArgs(new CanvasDrawingSession(drawingContext), RenderSize));
     }
@@ -143,9 +196,15 @@ public sealed class CanvasVirtualControl : CanvasControl
     public event EventHandler<IReadOnlyList<Rect>>? RegionsInvalidated;
     public Size ContentSize { get; set; } = new(800, 600);
     public Action<CanvasDrawingSession, Rect>? RegionDraw { get; set; }
+    internal override void ClearElementHandlers()
+    {
+        base.ClearElementHandlers();
+        RegionDraw = null;
+    }
     public void Invalidate(Rect region) { RegionsInvalidated?.Invoke(this, [region]); InvalidateVisual(); }
     protected override void OnRender(DrawingContext drawingContext)
     {
+        if (!PrepareDraw()) return;
         drawingContext.DrawRectangle(new SolidColorBrush(ClearColor), null, new Rect(RenderSize));
         RegionDraw?.Invoke(new CanvasDrawingSession(drawingContext), new Rect(RenderSize));
     }
@@ -171,8 +230,8 @@ public sealed record Win2DCanvasElement : WpfElement
         canvas.ClearColor = ClearColor; canvas.UseSharedDevice = UseSharedDevice; canvas.RedrawKey = RedrawKey;
         foreach (var setter in Setters) setter(canvas);
         canvas.SetElementDrawHandler(OnDraw is null ? null : args => OnDraw(args.DrawingSession, args));
-        canvas.SetElementResourcesHandler(OnCreateResources is null ? null : () => _ = OnCreateResources(canvas));
-        if (OnCreateResources is not null && previous is null) _ = OnCreateResources(canvas);
+        canvas.SetElementResourcesHandler(OnCreateResources is null ? null : () => OnCreateResources(canvas));
+        if (OnCreateResources is not null && previous is null) _ = canvas.EnsureResourcesAsync();
     }
     internal override void Release(FrameworkElement control) => ((CanvasControl)control).ClearElementHandlers();
 }
@@ -197,7 +256,8 @@ public sealed record Win2DAnimatedCanvasElement : WpfElement
         canvas.ClearColor = ClearColor; canvas.UseSharedDevice = UseSharedDevice; canvas.TargetElapsedTime = TargetElapsedTime; canvas.Paused = IsPaused; canvas.DrawState = DrawState;
         foreach (var setter in Setters) setter(canvas);
         canvas.SetElementAnimatedHandlers(IsPaused || OnUpdate is null ? null : args => OnUpdate(args, DrawState), OnDraw is null ? null : args => OnDraw(args.DrawingSession, args, DrawState));
-        if (OnCreateResources is not null && previous is null) _ = OnCreateResources(canvas);
+        canvas.SetElementResourcesHandler(OnCreateResources is null ? null : () => OnCreateResources(canvas));
+        if (OnCreateResources is not null && previous is null) _ = canvas.EnsureResourcesAsync();
     }
     internal override void Release(FrameworkElement control) => ((CanvasAnimatedControl)control).ClearElementHandlers();
 }
@@ -218,7 +278,8 @@ public sealed record Win2DVirtualCanvasElement : WpfElement
             Win2DSharedDeviceGuard.EnsureUseSharedDeviceUnchanged(previousVirtual.UseSharedDevice, UseSharedDevice);
         canvas.ContentSize = ContentSize; canvas.UseSharedDevice = UseSharedDevice; canvas.RegionDraw = OnRegionDraw;
         foreach (var setter in Setters) setter(canvas);
-        if (OnCreateResources is not null && previous is null) _ = OnCreateResources(canvas);
+        canvas.SetElementResourcesHandler(OnCreateResources is null ? null : () => OnCreateResources(canvas));
+        if (OnCreateResources is not null && previous is null) _ = canvas.EnsureResourcesAsync();
         if (InvalidateRegions is { } regions &&
             (previous is not Win2DVirtualCanvasElement old || !ReferenceEquals(old.InvalidateRegions, InvalidateRegions)))
             foreach (var region in regions) canvas.Invalidate(region);
