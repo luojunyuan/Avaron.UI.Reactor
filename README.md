@@ -45,7 +45,9 @@ dotnet restore .\artifacts\nuget-test\QuickStart --source "$PWD\artifacts\packag
 </ItemGroup>
 ```
 
-现有的 [独立消费项目](tests/Package.Consumer/Program.cs) 演示了控件生成、资源键、状态重绘和卸载。WebView2 和在线地图需 Edge WebView2 Runtime，地图还需要 Azure Maps 凭据。其余 WPF 控件无需启动浏览器。当前平台差异见[移植手册](docs/port-status.md)。
+现有的 [独立消费项目](tests/Package.Consumer/Program.cs) 演示了控件生成、资源键、状态重绘、卸载、Markdown、停靠布局、图表和画布。WebView2 和在线地图需 Edge WebView2 Runtime，地图还需要 Azure Maps 凭据。其余 WPF 控件无需启动浏览器。当前平台差异见[移植手册](docs/port-status.md)。
+
+干净提交通过打包检查后，`artifacts/packages/*-verified.zip` 会同时包含 NuGet 包、符号包、SHA256、上游版本锁和验证记录。解压后打开 `index.html` 查看本次测试和待验收项，或在 `signature-gaps.csv` 中筛选缺失及不一致的声明。文件名中的 verified 表示已执行项目配置的检查。正式兼容版本还须通过 `release`。
 
 ## 查看进度
 

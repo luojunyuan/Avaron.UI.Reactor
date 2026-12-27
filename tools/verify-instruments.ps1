@@ -51,7 +51,11 @@ try {
     $sample.PSObject.Properties.Remove('component.lifecycle')
     $sample | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $corrupt -Encoding UTF8
     Assert-TraceRejected $corrupt $corrupt 'component.lifecycle'
-    Write-Host 'Comparator rejected lost input and missing lifecycle evidence.'
+    $sample = Get-Content -LiteralPath $wpf -Raw -Encoding UTF8 | ConvertFrom-Json
+    $sample.'advanced.docking'[3] = 'alpha'
+    $sample | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $corrupt -Encoding UTF8
+    Assert-TraceRejected $corrupt $corrupt 'advanced.docking'
+    Write-Host 'Comparator rejected lost input, missing lifecycle evidence and the same wrong active document on both hosts.'
 }
 finally {
     if (Test-Path -LiteralPath $corrupt) { Remove-Item -LiteralPath $corrupt }
