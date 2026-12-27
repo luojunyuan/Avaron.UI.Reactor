@@ -257,7 +257,7 @@ internal static class Program
                     StringComparer.Ordinal.Equals(textBlock.FontFamily.Source, "Segoe Fluent Icons"));
                 var glyphCenter = glyph.TranslatePoint(new Point(0, glyph.ActualHeight / 2), window).Y;
                 Require(Math.Abs(glyphCenter - buttonCenter) < 1d,
-                    $"the '{name}' navigation icon is vertically centered in its row");
+                    $"the '{name}' navigation icon is vertically centered in its row (offset {glyphCenter - buttonCenter:0.##} DIP)");
             }
 
             Click(FindNamedButton(window, "Expand Basic Input"));

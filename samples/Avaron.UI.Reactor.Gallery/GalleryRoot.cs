@@ -287,13 +287,16 @@ internal sealed class GalleryRoot : Component
     {
         var icon = string.IsNullOrEmpty(glyph)
             ? Border(null).Width(0)
-            : Glyph(glyph, palette.Text, 16).Width(18)
+            : Glyph(glyph, palette.Text, 16).Width(18).Height(20)
                 .HorizontalAlignment(HorizontalAlignment.Center)
                 .VerticalAlignment(VerticalAlignment.Center);
+        // Keep an even line box so layout rounding doesn't compound across
+        // the nested button and glyph when the OS uses fallback font metrics.
         var content = HStack(16,
             icon,
             TextBlock(title, 14, FontWeights.Normal, palette.Text, TextWrapping.NoWrap)
                 .VerticalAlignment(VerticalAlignment.Center))
+            .Height(24)
             .Margin(new Thickness(8, 0, 6, 0));
 
         var button = WpfNativeControlBuilder.Create<System.Windows.Controls.Button>(
