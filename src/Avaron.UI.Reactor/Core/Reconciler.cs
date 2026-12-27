@@ -4,6 +4,7 @@ using Avaron.UI.Reactor.Core.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Markup;
@@ -440,12 +441,25 @@ public sealed partial class Reconciler
                         }
                     }
 
-                    SetIfDifferent(textBox, textBox.IsReadOnly, textBoxElement.IsReadOnly, static (target, value) => target.IsReadOnly = value);
+                    SetIfDifferent(textBox, textBox.IsReadOnly, textBoxElement.IsReadOnly ?? false, static (target, value) => target.IsReadOnly = value);
                     SetIfDifferent(textBox, textBox.Background, textBoxElement.Background ?? SystemColors.WindowBrush, static (target, value) => target.Background = value);
                     SetIfDifferent(textBox, textBox.Foreground, textBoxElement.Foreground ?? SystemColors.WindowTextBrush, static (target, value) => target.Foreground = value);
                     SetIfDifferent(textBox, textBox.Padding, textBoxElement.Padding ?? new Thickness(8, 5, 8, 5), static (target, value) => target.Padding = value);
+                    textBox.AcceptsReturn = textBoxElement.AcceptsReturn ?? false;
+                    textBox.TextWrapping = textBoxElement.TextWrapping ?? TextWrapping.NoWrap;
+                    textBox.MaxLength = textBoxElement.MaxLength;
+                    textBox.CharacterCasing = textBoxElement.CharacterCasing;
+                    textBox.TextAlignment = textBoxElement.TextAlignment;
+                    SpellCheck.SetIsEnabled(textBox, textBoxElement.IsSpellCheckEnabled ?? false);
                     ApplyTextBoxPresentation(textBox, textBoxElement, previousElement as TextBoxElement);
                     TextInputFormattingRuntime.Apply(textBox, textBoxElement, previousElement as TextBoxElement);
+                    if (textBoxElement.SelectionStart.HasValue || textBoxElement.SelectionLength.HasValue)
+                    {
+                        int start = Math.Clamp(textBoxElement.SelectionStart ?? textBox.SelectionStart, 0, textBox.Text.Length);
+                        int length = Math.Clamp(textBoxElement.SelectionLength ?? textBox.SelectionLength, 0, textBox.Text.Length - start);
+                        if (textBox.SelectionStart != start || textBox.SelectionLength != length)
+                            textBox.Select(start, length);
+                    }
                 }
                 finally
                 {
@@ -474,6 +488,16 @@ public sealed partial class Reconciler
                 state.IsPatching = true;
                 SetIfDifferent(slider, slider.Minimum, sliderElement.Minimum, static (target, value) => target.Minimum = value);
                 SetIfDifferent(slider, slider.Maximum, sliderElement.Maximum, static (target, value) => target.Maximum = value);
+                slider.Orientation = sliderElement.Orientation;
+                slider.SmallChange = sliderElement.StepFrequency;
+                slider.TickPlacement = sliderElement.TickPlacement;
+                slider.TickFrequency = sliderElement.SnapsTo == SliderSnapsTo.Ticks
+                    ? sliderElement.TickFrequency : sliderElement.StepFrequency;
+                slider.IsSnapToTickEnabled = slider.TickFrequency > 0;
+                slider.AutoToolTipPlacement = sliderElement.IsThumbToolTipEnabled
+                    ? AutoToolTipPlacement.TopLeft : AutoToolTipPlacement.None;
+                if (sliderElement.Header is { } header) AutomationProperties.SetName(slider, header);
+                else if (previousElement is SliderElement { Header: not null }) slider.ClearValue(AutomationProperties.NameProperty);
                 if (sliderElement.Value.HasValue)
                     SetIfDifferent(slider, slider.Value, sliderElement.Value.Value, static (target, value) => target.Value = value);
                 SetIfDifferent(slider, slider.IsEnabled, sliderElement.IsEnabled, static (target, value) => target.IsEnabled = value);
@@ -1383,6 +1407,11 @@ public sealed partial class Reconciler
                             element.OnChanged?.Invoke(value);
                     }
                 };
+                textBox.SelectionChanged += (_, _) =>
+                {
+                    if (!state.IsPatching && state.Current is TextBoxElement input)
+                        input.OnSelectionChanged?.Invoke(textBox.SelectedText, textBox.SelectionStart, textBox.SelectionLength);
+                };
                 textBox.Loaded += (_, _) =>
                 {
                     if (state.Current is TextBoxElement current)
@@ -1565,6 +1594,14 @@ public sealed partial class Reconciler
                 textBox.ToolTip = element.PlaceholderText;
                 AutomationProperties.SetHelpText(textBox, element.PlaceholderText);
             }
+        }
+
+        if (element.Description is { } description)
+            AutomationProperties.SetHelpText(textBox, description);
+        else if (previousElement?.Description is not null)
+        {
+            if (element.PlaceholderText is { } hint) AutomationProperties.SetHelpText(textBox, hint);
+            else textBox.ClearValue(AutomationProperties.HelpTextProperty);
         }
 
         if (!StringComparer.Ordinal.Equals(previousElement?.Header, element.Header))

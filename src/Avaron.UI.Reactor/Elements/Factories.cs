@@ -45,7 +45,7 @@ public static partial class Factories
         Action<string>? onChanged = null,
         string? placeholderText = null,
         string? header = null) =>
-        new(value, onChanged, PlaceholderText: placeholderText, Header: header);
+        new(value, onChanged, placeholderText) { Header = header };
 
     public static CheckBoxElement CheckBox(
         string text,

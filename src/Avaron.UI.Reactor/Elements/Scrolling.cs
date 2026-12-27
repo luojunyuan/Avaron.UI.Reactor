@@ -117,11 +117,7 @@ public static partial class ElementExtensions
     public static NumberBoxElement Focus(this NumberBoxElement el, FocusManager fm, string fieldName, bool autoFocus = false) =>
         el.FocusMeta(fm, fieldName, autoFocus);
     public static SliderElement SnapsTo(this SliderElement el, SliderSnapsTo snapsTo) =>
-        el.Local(Slider.IsSnapToTickEnabledProperty, true).ConfigureNative(c =>
-        {
-            var slider = (Slider)c;
-            if (snapsTo == SliderSnapsTo.StepValues) slider.TickFrequency = slider.SmallChange;
-        });
+        el with { SnapsTo = snapsTo };
 }
 
 public enum SliderSnapsTo { StepValues, Ticks }

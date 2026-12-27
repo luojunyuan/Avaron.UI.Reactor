@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using Avaron.UI.Reactor.Hooks;
@@ -122,13 +123,34 @@ public sealed record ButtonElement(
 public sealed record TextBoxElement(
     Optional<string> Value = default,
     Action<string>? OnChanged = null,
-    string? PlaceholderText = null,
-    string? Header = null,
-    bool IsReadOnly = false,
-    Brush? Background = null,
-    Brush? Foreground = null,
-    Thickness? Padding = null) : Element(Padding)
+    string? PlaceholderText = null) : Element
 {
+    public string? Header { get; init; }
+    public bool? IsReadOnly { get; init; }
+    public bool? AcceptsReturn { get; init; }
+    public TextWrapping? TextWrapping { get; init; }
+    public Action<string, int, int>? OnSelectionChanged { get; init; }
+    public int? SelectionStart { get; init; }
+    public int? SelectionLength { get; init; }
+    public int MaxLength { get; init; }
+    public bool? IsSpellCheckEnabled { get; init; }
+    public CharacterCasing CharacterCasing { get; init; }
+    public TextAlignment TextAlignment { get; init; } = TextAlignment.Left;
+    public string? Description { get; init; }
+    public Brush? Background { get; init; }
+    public Brush? Foreground { get; init; }
+
+    public TextBoxElement(Optional<string> Value, Action<string>? OnChanged, string? PlaceholderText,
+        string? Header, bool IsReadOnly = false, Brush? Background = null,
+        Brush? Foreground = null, Thickness? Padding = null) : this(Value, OnChanged, PlaceholderText)
+    {
+        this.Header = Header;
+        this.IsReadOnly = IsReadOnly;
+        this.Background = Background;
+        this.Foreground = Foreground;
+        if (Padding is not null) this.Padding = Padding;
+    }
+
     /// <summary>Optional format-as-you-type pipeline applied to native edits.</summary>
     public FormatterPipeline? FormatterPipeline { get; init; }
 
@@ -199,9 +221,20 @@ public sealed record SliderElement(
     Optional<double> Value = default,
     double Min = 0,
     double Max = 100,
-    Action<double>? OnValueChanged = null,
-    bool IsEnabled = true) : Element
+    Action<double>? OnValueChanged = null) : Element
 {
+    public SliderElement(Optional<double> Value, double Min, double Max,
+        Action<double>? OnValueChanged, bool IsEnabled) : this(Value, Min, Max, OnValueChanged) =>
+        this.IsEnabled = IsEnabled;
+
+    public bool IsEnabled { get; init; } = true;
+    public double StepFrequency { get; init; } = 1;
+    public string? Header { get; init; }
+    public Orientation Orientation { get; init; } = Orientation.Horizontal;
+    public double TickFrequency { get; init; }
+    public TickPlacement TickPlacement { get; init; } = TickPlacement.None;
+    public SliderSnapsTo SnapsTo { get; init; } = SliderSnapsTo.StepValues;
+    public bool IsThumbToolTipEnabled { get; init; } = true;
     public double Minimum => Min;
     public double Maximum => Max;
 }
@@ -223,7 +256,25 @@ public record StackPanelElement(
 }
 
 public sealed record StackElement(Orientation Orientation, IReadOnlyList<Element> Items, double Spacing = 8)
-    : StackPanelElement(Orientation, Items, Spacing);
+    : StackPanelElement(Orientation, Items, Spacing)
+{
+    public StackElement(Orientation Orientation, Element[] Children) : this(Orientation, Children, 8) { }
+
+    public HorizontalAlignment? HorizontalAlignment
+    {
+        get => Modifiers.HorizontalAlignment;
+        init => Modifiers = Modifiers with { HorizontalAlignment = value };
+    }
+
+    public VerticalAlignment? VerticalAlignment
+    {
+        get => Modifiers.VerticalAlignment;
+        init => Modifiers = Modifiers with { VerticalAlignment = value };
+    }
+
+    public void Deconstruct(out Orientation Orientation, out Element[] Children) =>
+        (Orientation, Children) = (this.Orientation, Items as Element[] ?? Items.ToArray());
+}
 
 public sealed record GridElement(
     IReadOnlyList<Element> Items,
