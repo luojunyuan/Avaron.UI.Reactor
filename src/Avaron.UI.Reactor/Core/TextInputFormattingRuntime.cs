@@ -94,7 +94,11 @@ internal static class TextInputFormattingRuntime
     {
         if (StringComparer.Ordinal.Equals(control.Text, text))
         {
-            control.CaretIndex = Math.Clamp(cursor, 0, text.Length);
+            // Writing the current caret again collapses a WPF selection and
+            // raises SelectionChanged during Loaded and ordinary redraws.
+            var desired = Math.Clamp(cursor, 0, text.Length);
+            if (control.CaretIndex != desired && control.SelectionLength == 0)
+                control.CaretIndex = desired;
             return;
         }
 

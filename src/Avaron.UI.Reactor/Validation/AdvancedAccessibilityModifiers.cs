@@ -455,7 +455,7 @@ public static partial class ElementExtensions
         };
     }
 
-    private static void ApplyResources(FrameworkElement control, ResourceOverrides overrides)
+    internal static void ApplyResources(FrameworkElement control, ResourceOverrides overrides, ElementTheme themeMode = ElementTheme.Default)
     {
         var state = ResourceStates.GetOrCreateValue(control);
         var desired = overrides.AllKeys.ToHashSet(StringComparer.Ordinal);
@@ -472,7 +472,7 @@ public static partial class ElementExtensions
 
         foreach (var (key, theme) in overrides.ThemeRefs)
         {
-            var value = theme.Resolve(control);
+            var value = theme.Resolve(control, themeMode);
             if (value is null)
                 control.Resources.Remove(key);
             else
@@ -481,7 +481,7 @@ public static partial class ElementExtensions
         }
     }
 
-    private static void ClearResources(FrameworkElement control)
+    internal static void ClearResources(FrameworkElement control)
     {
         if (!ResourceStates.TryGetValue(control, out var state))
             return;

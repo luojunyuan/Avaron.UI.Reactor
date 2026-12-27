@@ -108,7 +108,7 @@ public static partial class ElementExtensions
         if (element.ResourceOverrides is { } resources)
             element = element with
             {
-                Configure = element.Configure + (control => ApplyResources(control, resources)),
+                Configure = element.Configure + (control => ApplyResources(control, resources, m.RequestedTheme ?? ElementTheme.Default)),
                 OnRemoved = element.OnRemoved.SetItem(ResourceStates, ClearResources)
             };
         if (m.RichToolTip is { } tooltip)

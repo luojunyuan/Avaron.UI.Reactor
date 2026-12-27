@@ -68,7 +68,7 @@ public sealed partial class Reconciler
         });
     }
 
-    internal static void ApplySetters<T>(Action<T>[] setters, T control) where T : class
+    public static void ApplySetters<T>(Action<T>[] setters, T control) where T : class
     {
         foreach (var setter in setters)
             setter(control);

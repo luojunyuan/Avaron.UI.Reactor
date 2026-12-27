@@ -128,7 +128,7 @@ public abstract partial record Element
 
     // WPF exposes several visual properties through distinct owners. Resolve the
     // correct dependency property on the rendered type, including custom controls.
-    private static DependencyProperty MapProperty(FrameworkElement control, DependencyProperty property)
+    internal static DependencyProperty MapProperty(FrameworkElement control, DependencyProperty property)
     {
         if (property == Control.BackgroundProperty)
         {
@@ -151,7 +151,7 @@ public abstract partial record Element
         foreach (var (property, value) in LocalValues)
         {
             var mapped = MapProperty(control, property);
-            var actual = value is ThemeRef theme ? theme.Resolve(control) : value;
+            var actual = value is ThemeRef theme ? theme.Resolve(control, RequestedTheme ?? ElementTheme.Default) : value;
             if (!Equals(control.ReadLocalValue(mapped), actual)) control.SetValue(mapped, actual);
         }
         ModifierRuntime.AfterLocalValues(control, this);

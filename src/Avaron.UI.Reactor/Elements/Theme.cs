@@ -54,8 +54,9 @@ public readonly record struct ThemeRef(string ResourceKey)
     public static Brush? Resolve(string resourceKey, bool isDark) =>
         Application.Current?.TryFindResource(resourceKey) as Brush ?? Fallback(resourceKey, isDark);
 
-    internal Brush? Resolve(FrameworkElement control) =>
-        control.TryFindResource(ResourceKey) as Brush ?? Fallback(ResourceKey, ThemeSettings.IsDark);
+    internal Brush? Resolve(FrameworkElement control, ElementTheme theme = ElementTheme.Default) =>
+        control.TryFindResource(ResourceKey) as Brush ??
+        Fallback(ResourceKey, theme == ElementTheme.Default ? ThemeSettings.IsDark : theme == ElementTheme.Dark);
 
     // WPF applications can override the palette by putting brushes under the WinUI resource keys.
     private static Brush? Fallback(string key, bool isDark)

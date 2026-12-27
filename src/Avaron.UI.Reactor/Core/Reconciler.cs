@@ -18,7 +18,7 @@ namespace Avaron.UI.Reactor;
 public sealed partial class Reconciler
 {
     private readonly Action<Action> dispatch;
-    private readonly Action scheduleComponentRender;
+    private Action scheduleComponentRender;
 
     internal Reconciler(Action<Action> dispatch, Action scheduleComponentRender)
     {
@@ -90,6 +90,7 @@ public sealed partial class Reconciler
                 Extensions = lazy.Extensions
             };
         }
+        var description = element;
         element = ElementExtensions.ResolveModifiers(element);
         parentContext = parentContext?.WithProviders(element);
         using var renderScope = element.ContextValues is { Count: > 0 }
@@ -128,8 +129,7 @@ public sealed partial class Reconciler
         UpdateFocusTrap(node.Control, previousElement.Modifiers.FocusTrap, element.Modifiers.FocusTrap, isNew);
         var eventState = _eventStates.GetValue(node.Control, static _ => new EventState());
         eventState.Current = element;
-        if (handler is not null)
-            Core.V1Protocol.ProtocolState.SetCurrent(node.Control, element);
+        SetElementTag(node.Control, description);
         if (element is NativeControlElement nativeElement)
         {
             AttachNativeEvents(node.Control, nativeElement, eventState);
@@ -151,11 +151,19 @@ public sealed partial class Reconciler
                 var control = handler.Update(updateContext, previousElement, element, node.Control);
                 if (!ReferenceEquals(control, node.Control))
                 {
-                    previousElement.DetachNative(node.Control);
-                    if (element.FrameworkElementRef is { } reference)
-                        reference.Current = control;
+                    var original = node.Control;
+                    previousElement.DetachNative(original);
+                    DetachReactorState(original);
+                    GetEventState(original).Current = null;
+                    element.Modifiers.FocusTrap?.ClearContainer(original);
+                    if (element.FrameworkElementRef is { } reference) reference.Current = control;
                     node.Control = control;
+                    SetElementTag(control, description);
                     GetEventState(control).Current = element;
+                    element.BeforePatch(control, null);
+                    UpdateFocusTrap(control, null, element.Modifiers.FocusTrap, true);
+                    ApplyInstanceModifiers(control, element.Modifiers);
+                    isNew = true;
                 }
             }
             if (handler.HandlesChildren)
@@ -209,10 +217,11 @@ public sealed partial class Reconciler
         if (isNew)
         {
             node.Component = element.CreateInstance();
+            var rerender = scheduleComponentRender;
             node.ComponentContext = new RenderContext(dispatch, () =>
             {
                 node.Dirty = true;
-                scheduleComponentRender();
+                rerender();
             });
             if (parentContext is not null)
                 node.ComponentContext.CopyContextValuesFrom(parentContext);
@@ -1478,8 +1487,7 @@ public sealed partial class Reconciler
             ReactorDiagnostics.Release(control);
             node.Element.DetachNative(control);
             node.ProtocolHandler?.Unmount(new Core.V1Protocol.UnmountContext(this), node.Element, control);
-            Core.V1Protocol.ProtocolState.Detach(control);
-            Core.V1Protocol.ReferenceEdgeWiring.TeardownReferenceEdges(control);
+            DetachReactorState(control);
             if (node.Element is WpfElement descriptor)
                 descriptor.Release(control);
             node.Element.Modifiers.FocusTrap?.ClearContainer(control);

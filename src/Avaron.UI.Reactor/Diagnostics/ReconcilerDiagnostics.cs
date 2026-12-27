@@ -10,6 +10,11 @@ namespace Avaron.UI.Reactor;
 
 public sealed partial class Reconciler
 {
+    private readonly List<UIElement> _mounted = [];
+    private readonly List<UIElement> _modified = [];
+    public IReadOnlyList<UIElement> LastMountedElements => ReactorFeatureFlags.HighlightReconcileChanges ? _mounted : [];
+    public IReadOnlyList<UIElement> LastModifiedElements => ReactorFeatureFlags.HighlightReconcileChanges ? _modified : [];
+
     internal int Diffed { get; private set; }
     internal int Skipped { get; private set; }
     internal int Created { get; private set; }
@@ -19,6 +24,8 @@ public sealed partial class Reconciler
     internal void BeginDiagnosticPass()
     {
         Diffed = Skipped = Created = Modified = 0;
+        _mounted.Clear();
+        _modified.Clear();
         LastError = null;
     }
 
@@ -29,7 +36,10 @@ public sealed partial class Reconciler
         else if (!Equals(element, previous)) Modified++;
         ReactorDiagnostics.RecordElement(control, element);
         if (ReactorFeatureFlags.HighlightReconcileChanges && (previous is null || !Equals(element, previous)))
+        {
+            (previous is null ? _mounted : _modified).Add(control);
             ReconcileHighlight.Show(control, previous is null);
+        }
         if (ReactorFeatureFlags.WarnLayoutFootguns && element is StackPanelElement &&
             System.Windows.Controls.ScrollViewer.GetVerticalScrollBarVisibility(control) == System.Windows.Controls.ScrollBarVisibility.Disabled &&
             control is System.Windows.Controls.StackPanel { Orientation: System.Windows.Controls.Orientation.Vertical } stack &&
