@@ -24,12 +24,12 @@ public sealed class Counter : Component
 
 ## 安装开发包
 
-下载 [GitHub Actions](https://github.com/luojunyuan/Avaron.UI.Reactor/actions/workflows/verify.yml) 中通过检查的主分支构建，解压 `nuget-<提交号>`。也可以在本地运行以下命令。包版本 `0.1.0-dev.19.2` 表示开发快照。安装前请核对同目录的 SHA256 以及包内 nuspec 中的源提交。
+下载 [GitHub Actions](https://github.com/luojunyuan/Avaron.UI.Reactor/actions/workflows/verify.yml) 中通过检查的主分支构建，解压 `nuget-<提交号>`。也可以在本地运行以下命令。包版本 `0.1.0-dev.19.3` 表示开发快照。安装前请核对同目录的 SHA256 以及包内 nuspec 中的源提交。
 
 ```powershell
 .\verify.cmd package
 dotnet new wpf -o .\artifacts\nuget-test\QuickStart
-dotnet add .\artifacts\nuget-test\QuickStart package Avaron.UI.Reactor --version 0.1.0-dev.19.2 --no-restore
+dotnet add .\artifacts\nuget-test\QuickStart package Avaron.UI.Reactor --version 0.1.0-dev.19.3 --no-restore
 dotnet restore .\artifacts\nuget-test\QuickStart --source "$PWD\artifacts\packages" --source https://api.nuget.org/v3/index.json
 ```
 
@@ -41,7 +41,7 @@ dotnet restore .\artifacts\nuget-test\QuickStart --source "$PWD\artifacts\packag
   <UseWPF>true</UseWPF>
 </PropertyGroup>
 <ItemGroup>
-  <PackageReference Include="Avaron.UI.Reactor" Version="0.1.0-dev.19.2" />
+  <PackageReference Include="Avaron.UI.Reactor" Version="0.1.0-dev.19.3" />
 </ItemGroup>
 ```
 
@@ -50,6 +50,8 @@ dotnet restore .\artifacts\nuget-test\QuickStart --source "$PWD\artifacts\packag
 干净提交通过打包检查后，`artifacts/packages/*-verified.zip` 会同时包含 NuGet 包、符号包、SHA256、上游版本锁和验证记录。解压后打开 `index.html` 查看本次测试和待验收项，或在 `signature-gaps.csv` 中筛选缺失及不一致的声明。文件名中的 verified 表示已执行项目配置的检查。正式兼容版本还须通过 `release`。
 
 ## 查看进度
+
+开发包 `0.1.0-dev.19.3` 的 26 组同源观察项已在两端运行。7,791 条 API 声明中，7,520 条已匹配签名，237 条签名有差异，34 条未在目标类型上找到。独立行为复核已覆盖字符串 key 和 36 个主题资源键。完整记录见随包的 `index.html`，正式兼容版本仍待验收。
 
 在 Windows x64 或 ARM64 上安装 .NET 11 SDK 和 .NET 10 运行时。在仓库根目录运行下列命令。首次运行会取回微软子模块和两个固定 tag，并还原 NuGet 包。
 

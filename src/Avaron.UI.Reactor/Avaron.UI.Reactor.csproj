@@ -9,7 +9,7 @@
     <RootNamespace>Avaron.UI.Reactor</RootNamespace>
     <AssemblyName>Avaron.UI.Reactor</AssemblyName>
     <PackageId>Avaron.UI.Reactor</PackageId>
-    <Version>0.1.0-dev.19.2</Version>
+    <Version>0.1.0-dev.19.3</Version>
     <Authors>luojunyuan</Authors>
     <PackageProjectUrl>https://github.com/luojunyuan/Avaron.UI.Reactor</PackageProjectUrl>
     <RepositoryUrl>https://github.com/luojunyuan/Avaron.UI.Reactor</RepositoryUrl>
