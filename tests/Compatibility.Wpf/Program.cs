@@ -53,6 +53,7 @@ internal static class Program
                 await TextRenderingChecks.RunAsync(host);
                 await EditorChecks.RunAsync(host);
                 await ServiceChecks.RunAsync(host);
+                await ScrollChecks.RunAsync(host);
                 await VerifyPresentation(host);
                 File.WriteAllText(args.Single(), json);
                 result = 0;
