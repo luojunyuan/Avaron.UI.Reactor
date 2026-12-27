@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Avaron.UI.Reactor.Animation;
+using Avaron.UI.Reactor.Core.V1Protocol;
 
 namespace Avaron.UI.Reactor;
 
@@ -703,18 +704,27 @@ internal static class ModifierRuntime
         SetOrClear(control, WpfModifierProperties.LandmarkTypeProperty, modifiers.LandmarkType);
         SetOrClear(control, WpfModifierProperties.HierarchyLevelProperty, modifiers.Level);
         SetOrClear(control, WpfModifierProperties.LabeledByIdProperty, modifiers.LabeledBy);
-        if (modifiers.LabeledByRef?.Current is { } labeled)
-            AutomationProperties.SetLabeledBy(control, labeled);
-        else if (!string.IsNullOrWhiteSpace(modifiers.LabeledBy))
-            AutomationProperties.SetName(control, modifiers.LabeledBy);
-        SetReferenceList(control, WpfModifierProperties.DescribedByProperty, modifiers.DescribedByRefs);
-        SetReferenceList(control, WpfModifierProperties.FlowsToProperty, modifiers.FlowsToRefs);
-        SetReferenceList(control, WpfModifierProperties.FlowsFromProperty, modifiers.FlowsFromRefs);
+        const int labelSlot = 200_030;
+        if (modifiers.LabeledByRef is { } label)
+            ReferenceEdgeWiring.WireReferenceEdge(control, labelSlot, label, static (owner, target) =>
+                SetOrClear(owner, AutomationProperties.LabeledByProperty, target));
+        else
+            ReferenceEdgeWiring.ClearReferenceEdge(control, labelSlot);
+        SetReferenceList(control, 200_031, WpfModifierProperties.DescribedByProperty, modifiers.DescribedByRefs);
+        SetReferenceList(control, 200_032, WpfModifierProperties.FlowsToProperty, modifiers.FlowsToRefs);
+        SetReferenceList(control, 200_033, WpfModifierProperties.FlowsFromProperty, modifiers.FlowsFromRefs);
     }
 
-    private static void SetReferenceList(FrameworkElement control, DependencyProperty property, IReadOnlyList<ElementRef>? refs)
+    private static void SetReferenceList(FrameworkElement control, int slot, DependencyProperty property, IReadOnlyList<ElementRef>? refs)
     {
-        SetOrClear(control, property, refs?.Select(static reference => reference.Current).Where(static target => target is not null).Cast<FrameworkElement>().ToArray());
+        if (refs is null)
+        {
+            ReferenceEdgeWiring.ClearReferenceEdge(control, slot);
+            return;
+        }
+        ReferenceEdgeWiring.WireReferenceListEdge(control, slot, refs,
+            owner => owner.SetValue(property, refs.Select(r => r.Current).OfType<FrameworkElement>().ToArray()),
+            owner => owner.ClearValue(property));
     }
 
     private static void SetOrClear(DependencyObject control, DependencyProperty property, object? value)

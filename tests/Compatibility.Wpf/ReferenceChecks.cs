@@ -1,4 +1,5 @@
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows;
 using Avaron.UI.Reactor.Core.V1Protocol.Descriptor;
 
@@ -27,12 +28,15 @@ internal static class ReferenceChecks
             var (generation, set) = ctx.UseState(0);
             setGeneration = set;
             return HStack(
-                Button("anchor").Ref(anchorRef).XYFocusRight(targetRef),
+                Button("anchor").Ref(anchorRef).XYFocusRight(targetRef)
+                    .LabeledBy(targetRef).DescribedBy(targetRef).FlowsTo(targetRef),
                 Button($"target-{generation}").WithKey($"target-{generation}").Ref(targetRef));
         });
         await host.WaitForIdleAsync();
         var anchor = anchorRef.Current ?? throw new InvalidOperationException("Reference target did not mount.");
         var firstTarget = targetRef.Current ?? throw new InvalidOperationException("Forward reference did not resolve.");
+        Check(ReferenceEquals(AutomationProperties.GetLabeledBy(anchor), firstTarget),
+            "Forward accessibility reference did not resolve.");
         Check(ReferenceEquals(XYFocus.GetRight(anchor), firstTarget),
             "A reference edge did not resolve when the target mounted after its referrer.");
 
@@ -40,6 +44,10 @@ internal static class ReferenceChecks
         await host.WaitForIdleAsync();
         anchor = anchorRef.Current ?? throw new InvalidOperationException("Referrer was not retained during update.");
         var replacement = targetRef.Current ?? throw new InvalidOperationException("Replacement target did not mount.");
+        Check(ReferenceEquals(AutomationProperties.GetLabeledBy(anchor), replacement) &&
+              anchor.GetValue(WpfModifierProperties.DescribedByProperty) is FrameworkElement[] descriptions &&
+              descriptions.Length == 1 && ReferenceEquals(descriptions[0], replacement),
+            "Replacing a label left stale accessibility targets.");
         Check(!ReferenceEquals(firstTarget, replacement) && ReferenceEquals(XYFocus.GetRight(anchor), replacement),
             "A replaced target did not update its reference edge.");
 
@@ -47,6 +55,9 @@ internal static class ReferenceChecks
         await host.WaitForIdleAsync();
         Check(XYFocus.GetRight(anchor) is null && anchorRef.Current is null && targetRef.Current is null,
             "Unmount left a stale reference target or ref cell.");
+        Check(AutomationProperties.GetLabeledBy(anchor) is null &&
+              anchor.GetValue(WpfModifierProperties.FlowsToProperty) is null,
+            "Unmount left stale accessibility targets.");
     }
 
     private sealed record ScalarElement(ElementRef<Button> Target) : Element;
