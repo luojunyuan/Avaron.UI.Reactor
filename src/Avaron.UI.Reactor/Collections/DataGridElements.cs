@@ -229,7 +229,7 @@ internal sealed record WpfDataGridElement<
         {
             Header = descriptor.DisplayName ?? descriptor.Name,
             SortMemberPath = descriptor.Name,
-            IsReadOnly = !editable || descriptor.IsReadOnly,
+            IsReadOnly = !editable || descriptor.IsReadOnly || descriptor.Editor is null,
             CanUserSort = descriptor.Sortable,
             CellTemplate = CreateCellTemplate(descriptor),
         };
@@ -600,6 +600,7 @@ public static class DataGridColumns
                 if (registry is not null)
                     descriptor = descriptor with
                     {
+                        Editor = registry.ResolveEditor(property.PropertyType, EditorTier.Compact) ?? descriptor.Editor,
                         CellRenderer = registry.GetCellRenderer(property.PropertyType) ?? descriptor.CellRenderer,
                         FormatValue = registry.GetFormatter(property.PropertyType) ?? descriptor.FormatValue,
                     };
