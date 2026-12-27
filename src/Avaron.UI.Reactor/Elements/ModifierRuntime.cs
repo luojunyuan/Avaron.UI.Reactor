@@ -59,6 +59,8 @@ public static class WpfModifierProperties
     public static readonly DependencyProperty OpticalMarginAlignmentProperty = Register<OpticalMarginAlignment?>();
     public static readonly DependencyProperty TextLineBoundsProperty = Register<TextLineBounds?>();
     public static readonly DependencyProperty TextReadingOrderProperty = Register<TextReadingOrder?>();
+    /// <summary>WPF metadata for the WinUI RichTextBlock selection brush.</summary>
+    public static readonly DependencyProperty SelectionHighlightColorProperty = Register<Brush?>();
     public static readonly DependencyProperty BackgroundTransitionDurationProperty = Register<TimeSpan?>();
     public static readonly DependencyProperty ContentTransitionsProperty = Register<TransitionCollection?>();
     public static readonly DependencyProperty ItemContainerTransitionsProperty = Register<TransitionCollection?>();
@@ -292,11 +294,13 @@ internal static class ModifierRuntime
 
         if (control is TextBlock textBlock)
         {
-            if (element.LocalValues.TryGetValue(WpfModifierProperties.CharacterSpacingProperty, out var spacingValue) &&
-                spacingValue is int spacing && spacing != 0 &&
-                element is TextBlockElement textElement)
+            if (element is TextBlockElement textElement &&
+                (element.LocalValues.TryGetValue(WpfModifierProperties.CharacterSpacingProperty, out var spacingValue) &&
+                 spacingValue is int spacing && spacing != 0 ||
+                 textElement.CharacterSpacing != 0))
             {
-                ApplyCharacterSpacing(textBlock, textElement.Text, spacing);
+                var effectiveSpacing = spacingValue as int? ?? textElement.CharacterSpacing;
+                ApplyCharacterSpacing(textBlock, textElement.Text, effectiveSpacing);
                 AutomationProperties.SetName(textBlock, textElement.Text);
             }
             else if (element is TextBlockElement plainTextElement)
@@ -305,10 +309,12 @@ internal static class ModifierRuntime
                 textBlock.Text = plainTextElement.Text;
             }
             else if (element is RichTextBlockElement richTextElement && richTextElement.Paragraphs is null &&
-                     element.LocalValues.TryGetValue(WpfModifierProperties.CharacterSpacingProperty, out var richSpacing) &&
-                     richSpacing is int richSpacingValue && richSpacingValue != 0)
+                     ((element.LocalValues.TryGetValue(WpfModifierProperties.CharacterSpacingProperty, out var richSpacing) &&
+                       richSpacing is int richSpacingValue && richSpacingValue != 0) ||
+                      richTextElement.CharacterSpacing != 0))
             {
-                ApplyCharacterSpacing(textBlock, richTextElement.Text, richSpacingValue);
+                var effectiveSpacing = richSpacing as int? ?? richTextElement.CharacterSpacing;
+                ApplyCharacterSpacing(textBlock, richTextElement.Text, effectiveSpacing);
             }
             else
             {
@@ -316,7 +322,15 @@ internal static class ModifierRuntime
                 // spacing is intentionally not emulated by rewriting Text.
                 ClearCharacterSpacing(textBlock);
             }
-            if (element.LocalValues.TryGetValue(WpfModifierProperties.MaxLinesProperty, out var max) && max is int maxLines)
+            var maxLines = element.LocalValues.TryGetValue(WpfModifierProperties.MaxLinesProperty, out var max) && max is int localMax
+                ? localMax
+                : element switch
+                {
+                    TextBlockElement textElementValue => textElementValue.MaxLines,
+                    RichTextBlockElement richTextElement => richTextElement.MaxLines,
+                    _ => 0,
+                };
+            if (maxLines > 0)
             {
                 var lineHeight = textBlock.LineHeight;
                 if (double.IsNaN(lineHeight) || lineHeight <= 0)

@@ -80,7 +80,7 @@ public abstract partial record Element
     public virtual IReadOnlyList<Element> Children => Array.Empty<Element>();
 }
 
-public sealed record TextBlockElement(
+public sealed partial record TextBlockElement(
     string Text,
     double FontSize = 14,
     FontWeight? Weight = null,

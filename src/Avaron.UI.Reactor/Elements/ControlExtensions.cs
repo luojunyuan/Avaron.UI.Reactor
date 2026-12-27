@@ -33,14 +33,14 @@ public static partial class ElementExtensions
     public static TextBlockElement SemiBold(this TextBlockElement el) => el with { Weight = FontWeights.SemiBold };
     public static TextBlockElement FontSize(this TextBlockElement el, double size) => el with { FontSize = size };
     public static TextBlockElement FontFamily(this TextBlockElement el, FontFamily family) =>
-        el.Local(TextBlock.FontFamilyProperty, family);
+        el with { FontFamily = family };
     public static TextBlockElement FontFamily(this TextBlockElement el, string family) => el.FontFamily(new FontFamily(family));
-    public static TextBlockElement FontStyle(this TextBlockElement el, FontStyle style) => el.Local(TextBlock.FontStyleProperty, style);
+    public static TextBlockElement FontStyle(this TextBlockElement el, FontStyle style) => el with { FontStyle = style };
     public static TextBlockElement TextAlignment(this TextBlockElement el, TextAlignment alignment) => el with { TextAlignment = alignment };
     public static TextBlockElement TextWrapping(this TextBlockElement el, TextWrapping wrapping = System.Windows.TextWrapping.Wrap) =>
         el with { TextWrapping = wrapping };
-    public static TextBlockElement TextTrimming(this TextBlockElement el, TextTrimming trimming) => el.Local(TextBlock.TextTrimmingProperty, trimming);
-    public static TextBlockElement LineHeight(this TextBlockElement el, double height) => el.Local(TextBlock.LineHeightProperty, height);
+    public static TextBlockElement TextTrimming(this TextBlockElement el, TextTrimming trimming) => el with { TextTrimming = trimming };
+    public static TextBlockElement LineHeight(this TextBlockElement el, double height) => el with { LineHeight = height };
 
     public static TextBoxElement Changed(this TextBoxElement el, Action<string> handler) => el with { OnChanged = handler };
     public static TextBoxElement PlaceholderText(this TextBoxElement el, string text) => el with { PlaceholderText = text };

@@ -37,35 +37,14 @@ public static partial class ElementExtensions
     public static PasswordBoxElement PasswordRevealMode(this PasswordBoxElement element, PasswordRevealMode mode) =>
         element.Local(WpfModifierProperties.PasswordRevealModeProperty, mode);
 
-    public static RichTextBlockElement CharacterSpacing(this RichTextBlockElement element, int spacing) =>
-        element.Local(WpfModifierProperties.CharacterSpacingProperty, spacing);
-
-    public static RichTextBlockElement IsColorFontEnabled(this RichTextBlockElement element, bool enabled = true) =>
-        element.Local(WpfModifierProperties.IsColorFontEnabledProperty, enabled);
-
-    public static RichTextBlockElement IsTextScaleFactorEnabled(this RichTextBlockElement element, bool enabled = true) =>
-        element.Local(WpfModifierProperties.IsTextScaleFactorEnabledProperty, enabled);
-
-    public static RichTextBlockElement MaxLines(this RichTextBlockElement element, int maxLines) =>
-        element.Local(WpfModifierProperties.MaxLinesProperty, maxLines);
-
-    public static RichTextBlockElement OpticalMarginAlignment(this RichTextBlockElement element, OpticalMarginAlignment alignment) =>
-        element.Local(WpfModifierProperties.OpticalMarginAlignmentProperty, alignment);
-
-    public static RichTextBlockElement TextLineBounds(this RichTextBlockElement element, TextLineBounds bounds) =>
-        element.Local(WpfModifierProperties.TextLineBoundsProperty, bounds);
-
-    public static RichTextBlockElement TextReadingOrder(this RichTextBlockElement element, TextReadingOrder order) =>
-        element.Local(WpfModifierProperties.TextReadingOrderProperty, order);
-
     public static TextBlockElement CharacterSpacing(this TextBlockElement element, int spacing) =>
-        element.Local(WpfModifierProperties.CharacterSpacingProperty, spacing);
+        (element with { CharacterSpacing = spacing }).Local(WpfModifierProperties.CharacterSpacingProperty, spacing);
 
     public static TextBlockElement IsTextSelectionEnabled(this TextBlockElement element, bool enabled = true) =>
-        element.Local(WpfModifierProperties.IsTextSelectionEnabledProperty, enabled);
+        (element with { IsTextSelectionEnabled = enabled }).Local(WpfModifierProperties.IsTextSelectionEnabledProperty, enabled);
 
     public static TextBlockElement MaxLines(this TextBlockElement element, int maxLines) =>
-        element.Local(WpfModifierProperties.MaxLinesProperty, maxLines);
+        (element with { MaxLines = maxLines }).Local(WpfModifierProperties.MaxLinesProperty, maxLines);
 
     public static T AccessibilityHidden<T>(this T element) where T : Element =>
         element with { Accessibility = element.Accessibility with { AccessibilityView = global::Avaron.UI.Reactor.AccessibilityView.Raw } };

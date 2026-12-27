@@ -409,12 +409,7 @@ public sealed partial class Reconciler
             case TextBlockElement textElement when control is TextBlock textBlock:
                 if (AutomationProperties.GetHeadingLevel(textBlock) != textElement.HeadingLevel)
                     AutomationProperties.SetHeadingLevel(textBlock, textElement.HeadingLevel);
-                SetIfDifferent(textBlock, textBlock.Text, textElement.Text, static (target, value) => target.Text = value);
-                SetIfDifferent(textBlock, textBlock.FontSize, textElement.FontSize, static (target, value) => target.FontSize = value);
-                SetIfDifferent(textBlock, textBlock.FontWeight, textElement.Weight ?? FontWeights.Normal, static (target, value) => target.FontWeight = value);
-                SetTextBlockForeground(textBlock, textElement.Foreground, previousElement as TextBlockElement);
-                SetIfDifferent(textBlock, textBlock.TextWrapping, textElement.TextWrapping, static (target, value) => target.TextWrapping = value);
-                SetIfDifferent(textBlock, textBlock.TextAlignment, textElement.TextAlignment, static (target, value) => target.TextAlignment = value);
+                TextBlockRendering.ApplyTextBlock(textBlock, textElement, previousElement as TextBlockElement);
                 break;
 
             case ButtonElement buttonElement when control is Button button:
