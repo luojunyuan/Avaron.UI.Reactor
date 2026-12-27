@@ -20,8 +20,12 @@ internal static class DockChecks
         };
         host.Mount(_ => manager);
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        if (Find<TabControl>(host.Content as DependencyObject) is null)
-            throw new Exception($"DockManager did not render a WPF TabControl ({host.Content?.GetType().FullName}, children={VisualTreeHelper.GetChildrenCount((DependencyObject)host.Content)}).");
+        var content = host.Content as DependencyObject;
+        if (content is null || Find<TabControl>(content) is null)
+        {
+            var childCount = content is null ? 0 : VisualTreeHelper.GetChildrenCount(content);
+            throw new Exception($"DockManager did not render a WPF TabControl ({host.Content?.GetType().FullName}, children={childCount}).");
+        }
 
         var json = DockLayoutSerializer.Save(manager.Layout, activeKey: first.Key);
         var loaded = DockLayoutSerializer.Load(json);

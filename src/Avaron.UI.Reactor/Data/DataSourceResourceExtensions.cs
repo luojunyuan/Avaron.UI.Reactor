@@ -8,6 +8,21 @@ namespace Avaron.UI.Reactor.Data;
 /// </summary>
 public static class DataSourceResourceExtensions
 {
+    internal static Func<string?, CancellationToken, Task<Page<T, string>>> CreatePageFetcher<T>(
+        IDataSource<T> source, DataRequest request, int pageSize)
+        => async (cursor, ct) =>
+        {
+            var req = request with { PageSize = pageSize, ContinuationToken = cursor };
+            var page = await source.GetPageAsync(req, ct).ConfigureAwait(false);
+            return new Page<T, string>(page.Items, page.ContinuationToken, page.TotalCount);
+        };
+
+    internal static object[] CreateDeps<T>(IDataSource<T> source, DataRequest request) =>
+        [source, request.Sort ?? (object)"", request.Filters ?? (object)"", request.SearchQuery ?? "", request.Culture ?? (object)""];
+
+    internal static string? OffsetCursor(int pageIndex, int pageSize) =>
+        pageIndex == 0 ? null : (pageIndex * pageSize).ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>
     /// Projects an <see cref="IDataSource{T}"/> through <c>UseInfiniteResource</c>,
     /// surfacing its pages as an <see cref="InfiniteResource{T}"/>. Deps are identity-based

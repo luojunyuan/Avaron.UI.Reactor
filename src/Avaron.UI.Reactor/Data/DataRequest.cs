@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Avaron.UI.Reactor.Data;
 
 /// <summary>
@@ -22,4 +24,7 @@ public record DataRequest
 
     /// <summary>Fields to include in the result (projection). Null = all fields.</summary>
     public IReadOnlyList<string>? Select { get; init; }
+
+    /// <summary>Culture captured for one sort/filter request.</summary>
+    public CultureInfo? Culture { get; init; }
 }
