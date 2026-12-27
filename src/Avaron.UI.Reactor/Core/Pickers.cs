@@ -1,4 +1,6 @@
 using System.Text;
+using System.Runtime.InteropServices;
+using System.IO;
 using System.Windows;
 using Microsoft.Win32;
 
@@ -15,6 +17,9 @@ public enum PickerLocationId
     MusicLibrary,
     VideosLibrary,
     ComputerFolder,
+    HomeGroup,
+    Objects3D,
+    Unspecified,
 }
 
 /// <summary>Native view preference. WPF common dialogs may ignore this hint.</summary>
@@ -221,7 +226,7 @@ public static class PickerService
         ArgumentNullException.ThrowIfNull(options);
         return new OpenFolderDialog
         {
-            Title = string.IsNullOrWhiteSpace(options.Title) ? options.CommitButtonText ?? string.Empty : options.Title,
+            Title = options.Title ?? string.Empty,
             InitialDirectory = ResolveInitialDirectory(options.SuggestedFolder, options.SuggestedStartFolder, options.SuggestedStartLocation),
             Multiselect = false,
         };
@@ -258,16 +263,71 @@ public static class PickerService
     {
         if (!string.IsNullOrWhiteSpace(suggested)) return suggested;
         if (!string.IsNullOrWhiteSpace(start)) return start;
-        var folder = location switch
+
+        Guid? knownFolder = location switch
         {
-            PickerLocationId.Desktop => Environment.SpecialFolder.DesktopDirectory,
-            PickerLocationId.Downloads => Environment.SpecialFolder.UserProfile,
-            PickerLocationId.PicturesLibrary => Environment.SpecialFolder.MyPictures,
-            PickerLocationId.MusicLibrary => Environment.SpecialFolder.MyMusic,
-            PickerLocationId.VideosLibrary => Environment.SpecialFolder.MyVideos,
-            _ => Environment.SpecialFolder.MyDocuments,
+            PickerLocationId.Desktop => KnownFolderIds.Desktop,
+            PickerLocationId.DocumentsLibrary => KnownFolderIds.Documents,
+            PickerLocationId.Downloads => KnownFolderIds.Downloads,
+            PickerLocationId.MusicLibrary => KnownFolderIds.Music,
+            PickerLocationId.Objects3D => KnownFolderIds.Objects3D,
+            PickerLocationId.PicturesLibrary => KnownFolderIds.Pictures,
+            PickerLocationId.VideosLibrary => KnownFolderIds.Videos,
+            _ => null,
         };
-        return Environment.GetFolderPath(folder);
+        if (knownFolder is { } folder && TryGetKnownFolderPath(folder, out var path))
+            return path;
+
+        // Keep a useful fallback when the shell API is unavailable (for example in a
+        // non-Windows test host). The Windows path above remains the source of truth,
+        // including for redirected Downloads folders.
+        return location switch
+        {
+            PickerLocationId.Desktop => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            PickerLocationId.Downloads => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
+            PickerLocationId.PicturesLibrary => Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+            PickerLocationId.MusicLibrary => Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
+            PickerLocationId.VideosLibrary => Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
+            PickerLocationId.Objects3D => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "3D Objects"),
+            PickerLocationId.ComputerFolder or PickerLocationId.HomeGroup or PickerLocationId.Unspecified => string.Empty,
+            _ => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+    }
+
+    private static bool TryGetKnownFolderPath(Guid folderId, out string path)
+    {
+        path = string.Empty;
+        if (!OperatingSystem.IsWindows()) return false;
+
+        var result = SHGetKnownFolderPath(ref folderId, 0, IntPtr.Zero, out var nativePath);
+        if (result != 0 || nativePath == IntPtr.Zero) return false;
+        try
+        {
+            path = Marshal.PtrToStringUni(nativePath) ?? string.Empty;
+            return path.Length > 0;
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(nativePath);
+        }
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHGetKnownFolderPath(
+        ref Guid rfid,
+        uint flags,
+        IntPtr token,
+        out IntPtr path);
+
+    private static class KnownFolderIds
+    {
+        public static readonly Guid Desktop = new("B4BFCC3A-DB2C-424C-B029-7FE99A87C641");
+        public static readonly Guid Documents = new("FDD39AD0-238F-46AF-ADB4-6C85480369C7");
+        public static readonly Guid Downloads = new("374DE290-123F-4565-9164-39C4925E467B");
+        public static readonly Guid Music = new("4BD8D571-6D19-48D3-BE97-422220080E43");
+        public static readonly Guid Objects3D = new("31C0DD25-9439-4F12-BF41-7FF4EDA38722");
+        public static readonly Guid Pictures = new("33E28130-4E1E-4676-835A-98395C3BC3BB");
+        public static readonly Guid Videos = new("18989B1D-99B5-455B-841C-AB7C74E4DDFC");
     }
 
     private static void Validate(FilePickerOptions options)

@@ -80,6 +80,13 @@ internal static class CommandPickerChecks
             open.InitialDirectory == Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             "OpenFileDialog options were not mapped to the WPF dialog.");
 
+        var downloads = PickerService.CreateOpenFileDialog(new FilePickerOptions(
+            SuggestedStartLocation: PickerLocationId.Downloads));
+        Check(!string.Equals(downloads.InitialDirectory,
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                StringComparison.OrdinalIgnoreCase),
+            "Downloads location was reduced to the user's profile instead of the known folder.");
+
         var choices = new[]
         {
             new FileTypeChoice("Text", [".txt", ".md"]),
@@ -105,6 +112,10 @@ internal static class CommandPickerChecks
         Check(folder is OpenFolderDialog { Multiselect: false, Title: "Choose folder" } &&
             folder.InitialDirectory == Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
             "OpenFolderDialog options were not mapped to the WPF dialog.");
+
+        var folderWithoutTitle = PickerService.CreateFolderDialog(new FolderPickerOptions(CommitButtonText: "Choose"));
+        Check(folderWithoutTitle.Title == string.Empty,
+            "Folder picker commit button text was incorrectly used as the window title.");
 
         var options = new FilePickerOptions([".txt"]);
         var cancelled = false;
