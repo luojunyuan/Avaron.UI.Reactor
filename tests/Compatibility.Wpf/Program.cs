@@ -36,6 +36,7 @@ internal static class Program
                 await ValidationChecks.RunAsync(host);
                 await ControlChecks.RunAsync(host);
                 await IntlChecks.RunAsync(host);
+                await DockChecks.RunAsync(host);
                 await VerifyPresentation(host);
                 File.WriteAllText(args.Single(), json);
                 result = 0;
