@@ -103,6 +103,18 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
             };
             Unloaded += (_, _) => Close();
         }
+        private void MenuOpened(object? sender, RoutedEventArgs args) => Current?.OnOpened?.Invoke();
+        private void MenuClosed(object? sender, RoutedEventArgs args) => Current?.OnClosed?.Invoke();
+        internal void AttachMenu(ContextMenu menu)
+        {
+            menu.Opened += MenuOpened;
+            menu.Closed += MenuClosed;
+        }
+        internal void DetachMenu(ContextMenu menu)
+        {
+            menu.Opened -= MenuOpened;
+            menu.Closed -= MenuClosed;
+        }
         public void Show()
         {
             if (Menu is { } menu) menu.IsOpen = true;
@@ -139,10 +151,17 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
             FlyoutPlacementMode.Right or FlyoutPlacementMode.RightEdgeAlignedBottom or FlyoutPlacementMode.RightEdgeAlignedTop => PlacementMode.Right,
             _ => PlacementMode.Bottom
         };
-        if (anchor.Menu is not null && !ReferenceEquals(anchor.Menu, children[1])) anchor.Close();
+        var priorMenu = anchor.Menu;
+        if (priorMenu is not null && !ReferenceEquals(priorMenu, children[1]))
+        {
+            anchor.DetachMenu(priorMenu);
+            anchor.Close();
+        }
         anchor.Menu = children[1] as ContextMenu;
         if (anchor.Menu is { } menu)
         {
+            if (!ReferenceEquals(menu, priorMenu))
+                anchor.AttachMenu(menu);
             anchor.Surface.Child = null;
             menu.PlacementTarget = children[0];
             menu.Placement = mode;
@@ -163,7 +182,11 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
         anchor.Current = null;
         anchor.Close();
         anchor.Surface.Child = null;
-        if (anchor.Menu is { } menu) menu.PlacementTarget = null;
+        if (anchor.Menu is { } menu)
+        {
+            anchor.DetachMenu(menu);
+            menu.PlacementTarget = null;
+        }
         anchor.Menu = null;
     }
 }

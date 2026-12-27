@@ -230,16 +230,16 @@ public sealed class CanvasVirtualControl : CanvasControl
     {
         if (!PrepareDraw()) return;
         drawingContext.DrawRectangle(new SolidColorBrush(ClearColor), null, new Rect(RenderSize));
+        var pending = _pendingRegions.Count == 0 ? null : _pendingRegions.ToArray();
+        _pendingRegions.Clear();
         if (RegionDraw is not { } draw) return;
         var session = new CanvasDrawingSession(drawingContext);
-        if (_pendingRegions.Count == 0)
+        if (pending is null)
         {
             draw(session, new Rect(RenderSize));
             return;
         }
 
-        var pending = _pendingRegions.ToArray();
-        _pendingRegions.Clear();
         foreach (var region in pending)
             draw(session, region);
     }
