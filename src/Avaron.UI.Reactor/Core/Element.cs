@@ -109,6 +109,15 @@ public sealed record TextBoxElement(
     Brush? Foreground = null,
     Thickness? Padding = null) : Element
 {
+    /// <summary>Optional format-as-you-type pipeline applied to native edits.</summary>
+    public FormatterPipeline? FormatterPipeline { get; init; }
+
+    /// <summary>Optional mask applied to native edits. Masked text is displayed with placeholders.</summary>
+    public MaskEngine? MaskEngine { get; init; }
+
+    /// <summary>Placeholder character used when <see cref="MaskEngine"/> is set.</summary>
+    public char MaskPlaceholder { get; init; } = '_';
+
     /// <summary>
     /// Compatibility alias for the former WPF element shape.  Reading an
     /// unset value returns the empty string, while assigning the property is

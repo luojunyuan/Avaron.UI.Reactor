@@ -385,6 +385,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
                     SetIfDifferent(textBox, textBox.Foreground, textBoxElement.Foreground ?? SystemColors.WindowTextBrush, static (target, value) => target.Foreground = value);
                     SetIfDifferent(textBox, textBox.Padding, textBoxElement.Padding ?? new Thickness(8, 5, 8, 5), static (target, value) => target.Padding = value);
                     ApplyTextBoxPresentation(textBox, textBoxElement, previousElement as TextBoxElement);
+                    TextInputFormattingRuntime.Apply(textBox, textBoxElement, previousElement as TextBoxElement);
                 }
                 finally
                 {
@@ -1304,11 +1305,14 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
                     if (!state.IsPatching && state.Current is TextBoxElement element)
                     {
-                        element.OnChanged?.Invoke(textBox.Text);
+                        if (TextInputFormattingRuntime.TryHandleUserTextChanged(textBox, out var value))
+                            element.OnChanged?.Invoke(value);
                     }
                 };
                 textBox.Loaded += (_, _) =>
                 {
+                    if (state.Current is TextBoxElement current)
+                        TextInputFormattingRuntime.Apply(textBox, current, null);
                     if (_textBoxPresentationStates.TryGetValue(textBox, out var presentation))
                     {
                         UpdateTextBoxPlaceholder(textBox, presentation);
@@ -1329,7 +1333,9 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
                     {
                         RemoveTextBoxPlaceholder(presentation);
                     }
+                    TextInputFormattingRuntime.Clear(textBox);
                 };
+                textBox.LostFocus += (_, _) => TextInputFormattingRuntime.Commit(textBox);
                 break;
 
             case CheckBox checkBox:
@@ -1387,6 +1393,8 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             RemoveTextBoxPlaceholder(presentation);
             _textBoxPresentationStates.Remove(textBox);
         }
+        if (node.Control is TextBox releasedTextBox)
+            TextInputFormattingRuntime.Clear(releasedTextBox);
 
         node.Children.Clear();
         if (node.Control is { } releasedControl && _eventStates.TryGetValue(releasedControl, out var state))
