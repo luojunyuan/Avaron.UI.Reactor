@@ -216,6 +216,14 @@ internal sealed class MarkdownSelectionMarker : Border
                     marker.Metadata.Role == SelectionRole.Visibility &&
                     !marker.Metadata.IsVisible)
                     return false;
+                // A custom renderer may return an explicit Surface from a
+                // paragraph/link callback. The paragraph itself is annotated
+                // afterwards, so keep the outer surface as the single visible
+                // registration and avoid copying the nested replacement twice.
+                if (current is MarkdownSelectionMarker nested &&
+                    !ReferenceEquals(nested, this) &&
+                    nested.Metadata.Role == SelectionRole.Surface)
+                    return false;
                 if (current is MarkdownSelectionHost && !ReferenceEquals(current, _owner))
                     return false;
             }
