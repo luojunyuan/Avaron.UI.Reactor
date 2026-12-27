@@ -31,6 +31,7 @@ public class ReactorHost : ContentControl, IDisposable
     private RenderContext? _context;
     private bool _rootPending;
     private bool _renderQueued;
+    private Animation.AnimationScope.Batch? _pendingAnimation;
     private bool _isRendering;
     private bool _isDisposed;
 
@@ -152,6 +153,7 @@ public class ReactorHost : ContentControl, IDisposable
         Dispatcher.VerifyAccess();
         _isDisposed = true;
         UnmountCurrent();
+        _reconciler.Dispose();
         if (_attachedWindow is not null) _attachedWindow.Closed -= OnWindowClosed;
         _attachedWindow = null;
         WindowScope.Dispose();
@@ -188,6 +190,12 @@ public class ReactorHost : ContentControl, IDisposable
         if (_isDisposed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
             return;
         _rootPending |= root;
+        if (Animation.AnimationScope.Active is { } batch && !ReferenceEquals(batch, _pendingAnimation))
+        {
+            _pendingAnimation?.Complete();
+            _pendingAnimation = batch;
+            batch.Retain();
+        }
         if (_renderQueued)
             return;
         _renderQueued = true;
@@ -199,7 +207,14 @@ public class ReactorHost : ContentControl, IDisposable
             _renderQueued = false;
             var renderRoot = _rootPending;
             _rootPending = false;
-            RenderNow(renderRoot);
+            var animation = _pendingAnimation;
+            _pendingAnimation = null;
+            if (animation is null) RenderNow(renderRoot);
+            else
+            {
+                try { animation.Run(() => RenderNow(renderRoot)); }
+                finally { animation.Complete(); }
+            }
         }));
     }
 
@@ -285,6 +300,8 @@ public class ReactorHost : ContentControl, IDisposable
     internal void UnmountCurrent()
     {
         _renderQueued = _rootPending = false;
+        _pendingAnimation?.Complete();
+        _pendingAnimation = null;
         Content = null;
         // Release nested component contexts before the root context so child
         // cleanups run before the host's final root cleanup.

@@ -37,9 +37,12 @@ public enum BackdropKind
 {
     None,
     Mica,
-    Acrylic,
+    MicaAlt,
     DesktopAcrylic,
-    HostBackdrop,
+    AcrylicThin,
+    Transparent,
+    Acrylic = AcrylicThin,
+    HostBackdrop = MicaAlt,
 }
 
 public enum ElementSoundMode

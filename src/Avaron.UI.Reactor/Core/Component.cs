@@ -199,7 +199,7 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
         _isRendering = false;
         if (_expectedHookCount is int expectedHookCount && _nextSlot != expectedHookCount)
         {
-            throw new InvalidOperationException(
+            throw new Core.HookOrderException(
                 $"Component hook order changed: this render used {_nextSlot} hook(s), but previous renders used {expectedHookCount}.");
         }
 
@@ -451,7 +451,7 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
         var slotIndex = _nextSlot++;
         if (_expectedHookCount is int expectedHookCount && slotIndex >= expectedHookCount)
         {
-            throw new InvalidOperationException(
+            throw new Core.HookOrderException(
                 $"Component hook order changed: this render called more than the expected {expectedHookCount} hook(s).");
         }
 
@@ -467,7 +467,7 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
             return existing;
         }
 
-        throw new InvalidOperationException($"The hook type at position {slotIndex} changed between renders.");
+        throw new Core.HookOrderException($"The hook type at position {slotIndex} changed between renders.");
     }
 
     internal static bool DepsEqual(IReadOnlyList<object?>? previous, IReadOnlyList<object?>? next)
