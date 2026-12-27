@@ -6,7 +6,16 @@ namespace Avaron.UI.Reactor;
 
 public interface IReactorKeyed { string Key { get; } }
 
-public sealed record GridDefinition(GridSize[] Columns, GridSize[] Rows);
+public sealed record GridDefinition(GridSize[] Columns, GridSize[] Rows)
+{
+    public GridDefinition(string[] columns, string[] rows) : this(Parse(columns), Parse(rows)) { }
+
+    private static GridSize[] Parse(string[] sizes)
+    {
+        ArgumentNullException.ThrowIfNull(sizes);
+        return Array.ConvertAll(sizes, GridSize.Parse);
+    }
+}
 
 public sealed record EmptyElement : WpfElement
 {

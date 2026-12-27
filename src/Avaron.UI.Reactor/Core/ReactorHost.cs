@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Avaron.UI.Reactor.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Avaron.UI.Reactor;
 
@@ -17,9 +18,19 @@ namespace Avaron.UI.Reactor;
 public class ReactorHost : ContentControl, IDisposable
 {
     private readonly Reconciler _reconciler;
+    private readonly ILogger? _logger;
+    private readonly bool _windowHost;
+    private Border? _publishedTarget;
+    private FrameworkElement? _publishedRoot;
     private readonly RenderMeasurements _measurements = new();
     private RenderStats _stats;
     internal Reconciler NativeReconciler => _reconciler;
+    public Reconciler Reconciler => _reconciler;
+    /// <summary>Optional destination in an existing WPF layout. Applied on the next render.</summary>
+    public Border? ContentTarget { get; set; }
+    internal FrameworkElement? PublishedRoot => _publishedTarget is null
+        ? Content as FrameworkElement
+        : ReferenceEquals(_publishedTarget.Child, _publishedRoot) ? _publishedRoot : null;
     public ref readonly RenderStats Stats => ref _stats;
     public RenderErrorHandler? RenderErrorHandler { get; set; }
     public RenderErrorHandler? EffectiveRenderErrorHandler => RenderErrorHandler ?? ReactorApp.DefaultRenderErrorHandler;
@@ -35,21 +46,51 @@ public class ReactorHost : ContentControl, IDisposable
     private bool _isRendering;
     private bool _isDisposed;
 
-    public ReactorHost()
+    public ReactorHost() : this(logger: null) { }
+
+    private protected ReactorHost(ILogger? logger)
     {
+        _logger = logger ?? ReactorApp.AppLogger;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         Background = Brushes.Transparent;
-        _reconciler = new Reconciler(Dispatch, () => QueueRender(root: false));
+        _reconciler = new Reconciler(Dispatch, () => QueueRender(root: false), _logger);
     }
 
     public ReactorHost(Component component) : this() => Mount(component);
 
-    public ReactorHost(Window window) : this()
+    public ReactorHost(Window window, ILogger? logger = null) : this(logger)
     {
         ArgumentNullException.ThrowIfNull(window);
-        window.Content = this;
+        _windowHost = true;
+        // The initializer can select a target within an existing window layout.
+        if (window.Content is null) window.Content = this;
         SetHostWindow(window);
+    }
+
+    private void Publish(FrameworkElement root)
+    {
+        var target = ContentTarget;
+        if (!ReferenceEquals(target, _publishedTarget)) ReleasePublishedRoot();
+        if (target is null)
+        {
+            if (_windowHost && _attachedWindow is { } window && !ReferenceEquals(window.Content, this))
+                window.Content = this;
+            Content = root;
+        }
+        else target.Child = root;
+        _publishedTarget = target;
+        _publishedRoot = root;
+    }
+
+    private void ReleasePublishedRoot()
+    {
+        // Another host or the embedding application may already have replaced the child.
+        if (_publishedTarget is { } target && ReferenceEquals(target.Child, _publishedRoot))
+            target.Child = null;
+        if (ReferenceEquals(Content, _publishedRoot)) Content = null;
+        _publishedTarget = null;
+        _publishedRoot = null;
     }
 
     private void OnWindowClosed(object? sender, EventArgs e) => Dispose();
@@ -286,7 +327,7 @@ public class ReactorHost : ContentControl, IDisposable
                     _context.EndRender();
                     built = System.Diagnostics.Stopwatch.GetTimestamp();
                     phase = RenderErrorSource.Reconcile;
-                    Content = _reconciler.Reconcile(element, _context);
+                    Publish(_reconciler.Reconcile(element, _context));
                 }
                 catch
                 {
@@ -297,11 +338,11 @@ public class ReactorHost : ContentControl, IDisposable
             else
             {
                 phase = RenderErrorSource.Reconcile;
-                Content = _reconciler.ReconcileDirty();
+                Publish(_reconciler.ReconcileDirty());
             }
             var reconciled = System.Diagnostics.Stopwatch.GetTimestamp();
             ReactorDiagnostics.RecordComponent(this, _component, _context, true);
-            if (Content is UIElement control)
+            if (PublishedRoot is UIElement control)
                 ReactorDiagnostics.RecordComponent(control, _component, _context, true);
             phase = RenderErrorSource.Effects;
             _reconciler.CommitEffects();
@@ -321,7 +362,7 @@ public class ReactorHost : ContentControl, IDisposable
                 ? nested : new RenderError(exception, phase, _component?.GetType().Name, true);
             if (!DispatchRenderError(error, out var fallback)) throw;
             if (fallback is not null && !_isDisposed)
-                Content = _reconciler.Reconcile(fallback, _context);
+                Publish(_reconciler.Reconcile(fallback, _context));
         }
         finally
         {
@@ -331,6 +372,8 @@ public class ReactorHost : ContentControl, IDisposable
 
     private bool DispatchRenderError(RenderError error, out Element? fallback)
     {
+        _logger?.LogError(error.Exception, "Reactor {Source} failed for {ComponentName}",
+            error.Source, error.ComponentName);
         ReactorTrace.Publish(19, "RenderError", EventLevel.Error, (EventKeywords)1,
             [error.ComponentName, error.Exception.GetType().Name, error.Source.ToString()],
             ["componentName", "exceptionType", "message"]);
@@ -344,7 +387,7 @@ public class ReactorHost : ContentControl, IDisposable
         _renderQueued = _rootPending = false;
         _pendingAnimation?.Complete();
         _pendingAnimation = null;
-        Content = null;
+        ReleasePublishedRoot();
         // Release nested component contexts before the root context so child
         // cleanups run before the host's final root cleanup.
         ReactorDiagnostics.Release(this);

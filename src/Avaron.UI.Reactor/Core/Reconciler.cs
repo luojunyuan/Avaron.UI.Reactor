@@ -20,8 +20,10 @@ public sealed partial class Reconciler
     private readonly Action<Action> dispatch;
     private Action scheduleComponentRender;
 
-    internal Reconciler(Action<Action> dispatch, Action scheduleComponentRender)
+    internal Reconciler(Action<Action> dispatch, Action scheduleComponentRender,
+        Microsoft.Extensions.Logging.ILogger? logger = null)
     {
+        _logger = logger;
         this.dispatch = dispatch;
         this.scheduleComponentRender = scheduleComponentRender;
     }

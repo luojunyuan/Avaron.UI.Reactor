@@ -40,7 +40,7 @@ public sealed class ReactorHostInfo
         ReactorWindow = host.OwningWindow;
         Window = host.DiagnosticWindow;
         HostElement = host;
-        RootControl = host.Content as UIElement;
+        RootControl = host.PublishedRoot;
         RootComponentName = host.RenderFunctionName is null ? host.RootComponent?.GetType().Name : null;
         RootRenderFunctionName = host.RenderFunctionName;
         MountSite = host.MountSite;

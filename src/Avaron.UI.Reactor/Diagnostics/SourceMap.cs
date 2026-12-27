@@ -5,10 +5,11 @@ using System.Reflection;
 namespace Avaron.UI.Reactor.Diagnostics;
 
 /// <summary>Source file and line associated with a rendered element.</summary>
-public readonly record struct SourceLocation(string FilePath, int Line, int Column = 0)
+public readonly record struct SourceLocation(string FilePath, int LineNumber, int ColumnNumber)
 {
-    public int LineNumber { get => Line; init => Line = value; }
-    public int ColumnNumber { get => Column; init => Column = value; }
+    public SourceLocation(string FilePath, int LineNumber) : this(FilePath, LineNumber, 0) { }
+    public int Line { get => LineNumber; init => LineNumber = value; }
+    public int Column { get => ColumnNumber; init => ColumnNumber = value; }
     public string? DeclaredName => ReactorSourceMap.GetDeclaredName(this);
     public override string ToString() => $"{FilePath}:{LineNumber}";
 
