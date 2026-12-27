@@ -23,6 +23,13 @@ public sealed class VirtualListRef
     internal ScrollViewer? Scroller;
     internal Func<int, double>? Offset;
     internal bool Horizontal;
+    private ItemsRepeater? _repeater;
+
+    /// <summary>Underlying WPF repeater handle, when the host exposes one.</summary>
+    public ItemsRepeater? Repeater => _repeater;
+
+    internal void AttachRepeater(ItemsRepeater? repeater) => _repeater = repeater;
+
     public double ScrollOffset => Horizontal ? Scroller?.HorizontalOffset ?? 0 : Scroller?.VerticalOffset ?? 0;
     public void ScrollToIndex(int index)
     {
@@ -52,6 +59,7 @@ public static partial class Factories
 public sealed class VirtualListComponent : Component<VirtualListElement>
 {
     private readonly VirtualListRef _ref = new();
+    private readonly ItemsRepeater _repeater = new();
     private readonly Dictionary<int, double> _measured = [];
     private double _viewport, _cross, _offset;
     private int _first = -1, _last = -1;
@@ -112,6 +120,7 @@ public sealed class VirtualListComponent : Component<VirtualListElement>
         bool horizontal = Props.Axis == Orientation.Horizontal;
         _ref.Horizontal = horizontal;
         _ref.Offset = i => Position(Math.Clamp(i, 0, Math.Max(Props.ItemCount - 1, 0)));
+        _ref.AttachRepeater(_repeater);
         var first = Row(_offset);
         var last = Props.ItemCount == 0 ? -1 : Row(Math.Max(_offset, _offset + _viewport - 0.001));
         UseEffect(() =>
@@ -122,6 +131,7 @@ public sealed class VirtualListComponent : Component<VirtualListElement>
                 if (_ref.Scroller is { } scroll) scroll.ScrollChanged -= Capture;
                 _ref.Scroller = null;
                 _ref.Offset = null;
+                _ref.AttachRepeater(null);
                 _invalidate = null;
             };
         });

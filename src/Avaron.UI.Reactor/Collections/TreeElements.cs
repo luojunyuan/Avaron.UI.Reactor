@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using Avaron.UI.Reactor.Core;
 
 namespace Avaron.UI.Reactor;
 
@@ -117,6 +118,14 @@ public abstract record TemplatedTreeViewElementBase : WpfElement
     public abstract void InvokeItemInvoked(object item);
     public abstract void InvokeExpanding(object item);
     public abstract TreeViewSelectionMode GetSelectionMode();
+    public abstract bool GetCanDragItems();
+    public abstract bool GetAllowDrop();
+    public abstract bool GetCanReorderItems();
+    public virtual void ApplyControlSetters(object control)
+    {
+        if (control is FrameworkElement element)
+            Configure?.Invoke(element);
+    }
 
     protected abstract IReadOnlyList<Element> BuildChildren();
     public override IReadOnlyList<Element> Children => BuildChildren();
@@ -132,16 +141,19 @@ internal sealed record TemplatedTreeNodeElement(
     Func<object, Element> BuildView,
     Func<object, bool> IsExpanded,
     Action<object> OnInvoked,
-    Action<object> OnExpanding) : WpfElement
+    Action<object> OnExpanding) : WpfElement, IChildPresenter
 {
     public override IReadOnlyList<Element> Children =>
-        GetChildren(Value) is not { } children
-            ? Array.Empty<Element>()
-            : children.Select((child, index) => (Element)new TemplatedTreeNodeElement(
-                child, GetKey, GetChildren, BuildView, IsExpanded, OnInvoked, OnExpanding)
-            {
-                Key = $"tree-{GetKey(child)}",
-            }).ToArray();
+        [
+            BuildView(Value),
+            .. (GetChildren(Value) is not { } children
+                ? Array.Empty<Element>()
+                : children.Select((child, index) => (Element)new TemplatedTreeNodeElement(
+                    child, GetKey, GetChildren, BuildView, IsExpanded, OnInvoked, OnExpanding)
+                {
+                    Key = $"tree-{GetKey(child)}",
+                }))
+        ];
 
     internal override FrameworkElement Create()
     {
@@ -153,7 +165,6 @@ internal sealed record TemplatedTreeNodeElement(
     internal override void Patch(FrameworkElement control, Element? previous)
     {
         var item = (TreeViewItem)control;
-        item.Header = BuildView(Value) is { } view ? view : null;
         item.IsExpanded = IsExpanded(Value);
         // TreeNodeState is specialized for node-mode data; typed callbacks are
         // bridged through a temporary data object so the same native event hook
@@ -163,6 +174,15 @@ internal sealed record TemplatedTreeNodeElement(
         state.Node = data;
         state.OnInvoked = _ => OnInvoked(Value);
         state.OnExpanding = _ => OnExpanding(Value);
+    }
+
+    void IChildPresenter.Present(FrameworkElement control, IReadOnlyList<FrameworkElement> children)
+    {
+        if (control is not TreeViewItem item) return;
+        item.Header = children.Count == 0 ? null : children[0];
+        item.Items.Clear();
+        for (var index = 1; index < children.Count; index++)
+            item.Items.Add(children[index]);
     }
 }
 
@@ -189,6 +209,10 @@ public sealed record TemplatedTreeViewElement<T>(
     public override void InvokeItemInvoked(object item) => OnItemInvoked?.Invoke((T)item);
     public override void InvokeExpanding(object item) => OnExpanding?.Invoke((T)item);
     public override TreeViewSelectionMode GetSelectionMode() => SelectionMode;
+    public override bool GetCanDragItems() => CanDragItems;
+    public override bool GetAllowDrop() => AllowDrop;
+    public override bool GetCanReorderItems() => CanReorderItems;
+    public override void ApplyControlSetters(object control) => base.ApplyControlSetters(control);
 
     protected override IReadOnlyList<Element> BuildChildren() =>
         Items.Select((item, index) => (Element)new TemplatedTreeNodeElement(
