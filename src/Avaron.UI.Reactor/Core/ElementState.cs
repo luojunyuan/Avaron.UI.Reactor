@@ -487,5 +487,11 @@ public sealed partial record ElementModifiers
         OnAccessKeyDisplayRequested = other.OnAccessKeyDisplayRequested ?? OnAccessKeyDisplayRequested,
         OnPointerCanceled = other.OnPointerCanceled ?? OnPointerCanceled,
         OnHolding = other.OnHolding ?? OnHolding,
+        Pan = other.Pan ?? Pan,
+        Pinch = other.Pinch ?? Pinch,
+        Rotate = other.Rotate ?? Rotate,
+        LongPress = other.LongPress ?? LongPress,
+        DragSource = other.DragSource ?? DragSource,
+        DropTarget = other.DropTarget ?? DropTarget,
     };
 }

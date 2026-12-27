@@ -156,6 +156,7 @@ public abstract partial record Element
         }
         ModifierRuntime.AfterLocalValues(control, this);
         Configure?.Invoke(control);
+        GestureModifiers.Apply(control, Modifiers);
         foreach (var (ev, handler) in Handlers)
             control.AddHandler(ev, handler);
         if (ReferenceTarget is { } target) target.Current = control;
@@ -164,6 +165,7 @@ public abstract partial record Element
 
     internal void DetachNative(FrameworkElement control)
     {
+        GestureModifiers.Detach(control);
         ModifierRuntime.Clear(control);
         foreach (var cleanup in OnRemoved.Values) cleanup(control);
         foreach (var (ev, handler) in Handlers)
