@@ -1,15 +1,15 @@
-﻿namespace Avaron.UI.Reactor.Docking.Native;
+namespace Avaron.UI.Reactor.Docking.Native;
 
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
-//  Spec 045 搂2.26 鈥?DockManager snapshot shape for the docking.snapshot
+// ════════════════════════════════════════════════════════════════════════
+//  Spec 045 §2.26 — DockManager snapshot shape for the docking.snapshot
 //  MCP tool. Mirrors the host's live state without exposing pane
 //  Content references (which may carry app-owned objects that aren't
-//  safe to surface to an MCP client) 鈥?just identity + structure.
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
+//  safe to surface to an MCP client) — just identity + structure.
+// ════════════════════════════════════════════════════════════════════════
 
 /// <summary>
 /// Read-only snapshot of a <see cref="DockManager"/>'s layout tree +
-/// sides. Returned by the 搂2.26 <c>docking.snapshot</c> MCP tool.
+/// sides. Returned by the §2.26 <c>docking.snapshot</c> MCP tool.
 /// </summary>
 public sealed record DockSnapshot
 {
@@ -72,7 +72,7 @@ public sealed record DockSnapshotPane(
 
 /// <summary>
 /// Builds <see cref="DockSnapshot"/> values from a live host. Pure-
-/// function transform 鈥?no mutation, no side effects.
+/// function transform — no mutation, no side effects.
 /// </summary>
 public static class DockSnapshotBuilder
 {

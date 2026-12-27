@@ -1,10 +1,10 @@
-﻿// C# port of Martin Mitas's md4c Markdown parser inline processing.
+// C# port of Martin Mitas's md4c Markdown parser inline processing.
 // Ported from md4c/src/md4c.c
 //
 // AI-HINT: Inline-level parsing: emphasis (*, _, ~), code spans, links, images, autolinks,
 // HTML entities, raw HTML. Uses a Mark-based approach: first pass collects potential
 // opener/closer marks, second pass resolves them using delimiter stack rules from
-// CommonMark spec 搂6. FNV1A hashing used for reference link label matching.
+// CommonMark spec §6. FNV1A hashing used for reference link label matching.
 
 using System;
 using System.Collections.Generic;
@@ -14,7 +14,7 @@ namespace Avaron.UI.Reactor.Advanced.Markdown;
 
 internal sealed partial class Md4cParser
 {
-    // 鈹€鈹€ Constants 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Constants ────────────────────────────────────────────────────────
 
     private const uint FNV1A_BASE  = 2166136261U;
     private const uint FNV1A_PRIME = 16777619U;
@@ -30,7 +30,7 @@ internal sealed partial class Md4cParser
         ("ftp", "//"),
     };
 
-    // 鈹€鈹€ Raw HTML recognition 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Raw HTML recognition ────────────────────────────────────────────
 
     /// <summary>
     /// Recognizes an HTML tag starting at <paramref name="beg"/>.
@@ -288,7 +288,7 @@ internal sealed partial class Md4cParser
                IsHtmlCdata(lines, nLines, lineOffset, beg, maxEnd, out pEnd);
     }
 
-    // 鈹€鈹€ Entity recognition 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Entity recognition ──────────────────────────────────────────────
 
     private static bool IsHexEntityContents(string txt, int beg, int maxEnd, out int pEnd)
     {
@@ -372,7 +372,7 @@ internal sealed partial class Md4cParser
         return IsEntityStr(text, beg, maxEnd, out pEnd);
     }
 
-    // 鈹€鈹€ Attribute management 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Attribute management ────────────────────────────────────────────
 
     private static void BuildAttrAppendSubstr(ref AttributeBuild build, MarkdownTextType type, int off)
     {
@@ -475,7 +475,7 @@ internal sealed partial class Md4cParser
         return 0;
     }
 
-    // 鈹€鈹€ FNV1A hash 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── FNV1A hash ──────────────────────────────────────────────────────
 
     private static uint Fnv1a(uint hash, ReadOnlySpan<byte> data)
     {
@@ -503,7 +503,7 @@ internal sealed partial class Md4cParser
         return hash;
     }
 
-    // 鈹€鈹€ Reference definition dictionary 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Reference definition dictionary ─────────────────────────────────
 
     private static uint LinkLabelHash(ReadOnlySpan<char> label)
     {
@@ -687,7 +687,7 @@ internal sealed partial class Md4cParser
         return null;
     }
 
-    // 鈹€鈹€ Link recognition 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Link recognition ────────────────────────────────────────────────
 
     private bool IsLinkLabel(Line[] lines, int nLines, int lineOffset,
                              int beg, out int pEnd, out int pBegLineIndex,
@@ -1192,7 +1192,7 @@ internal sealed partial class Md4cParser
         return 1;
     }
 
-    // 鈹€鈹€ Code span recognition 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Code span recognition ───────────────────────────────────────────
 
     private bool IsCodeSpan(Line[] lines, int nLines, int lineOffset,
                             int beg, ref Mark opener, ref Mark closer,
@@ -1312,7 +1312,7 @@ internal sealed partial class Md4cParser
         return true;
     }
 
-    // 鈹€鈹€ Autolink recognition 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Autolink recognition ────────────────────────────────────────────
 
     private bool IsAutolinkUri(int beg, int maxEnd, out int pEnd)
     {
@@ -1416,7 +1416,7 @@ internal sealed partial class Md4cParser
         return false;
     }
 
-    // 鈹€鈹€ Mark collection 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Mark collection ─────────────────────────────────────────────────
 
     private int CollectMarks(Line[] lines, int nLines, int lineOffset, bool tableMode)
     {
@@ -1779,7 +1779,7 @@ internal sealed partial class Md4cParser
         return ret;
     }
 
-    // 鈹€鈹€ Inline analysis 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Inline analysis ─────────────────────────────────────────────────
 
     private void AnalyzeBracket(int markIndex)
     {
@@ -2590,7 +2590,7 @@ internal sealed partial class Md4cParser
             openerStacks[i].Top = -1;
     }
 
-    // 鈹€鈹€ Span enter/leave helpers 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Span enter/leave helpers ────────────────────────────────────────
 
     private int EnterLeaveSpanA(bool enter, MarkdownSpanType type,
                                 string dest, int destSize, bool isAutolink,
@@ -2651,7 +2651,7 @@ internal sealed partial class Md4cParser
         return ret;
     }
 
-    // 鈹€鈹€ Inline processing / rendering 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Inline processing / rendering ───────────────────────────────────
 
     private int ProcessInlines(Line[] lines, int nLines, int lineOffset)
     {
@@ -2927,7 +2927,7 @@ internal sealed partial class Md4cParser
                        ((marks[markIndex].Flags & MARK_RESOLVED) == 0 || marks[markIndex].Beg < off))
                     markIndex++;
 
-                // Refresh line ref 鈥?the ']' closer may have advanced lineIndex.
+                // Refresh line ref — the ']' closer may have advanced lineIndex.
                 line = ref lines[lineOffset + lineIndex];
             }
 
@@ -3010,7 +3010,7 @@ internal sealed partial class Md4cParser
 
     // IsAnyOf is defined in Md4cParser.Block.cs
 
-    // 鈹€鈹€ Partial method implementations for Block.cs stubs 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Partial method implementations for Block.cs stubs ───────────────
 
     /// <summary>
     /// Build an MarkdownAttribute from a range within <see cref="text"/>.
@@ -3044,7 +3044,7 @@ internal sealed partial class Md4cParser
         return IsHtmlTag(Array.Empty<Line>(), 0, 0, beg, end, out pEnd);
     }
 
-    // 鈹€鈹€ Unicode helpers that work on offsets into text 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Unicode helpers that work on offsets into text ───────────────────
 
     private bool IsUnicodeWhitespaceAt(int off)
     {

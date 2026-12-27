@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using System.Windows.Media;
 using Avaron.UI.Reactor;
 using Avaron.UI.Reactor.Localization;
@@ -17,7 +17,7 @@ namespace Avaron.UI.Reactor.Advanced.Markdown;
 
 /// <summary>
 /// Options for customizing how markdown is rendered to Reactor elements.
-/// All callback properties are optional 鈥?null means use the default rendering.
+/// All callback properties are optional — null means use the default rendering.
 /// </summary>
 public record MarkdownOptions
 {
@@ -68,7 +68,7 @@ public record MarkdownOptions
 
     /// <summary>
     /// Per-cell padding applied to every cell of the default markdown table
-    /// renderer. Default <c>(12, 6, 12, 6)</c> 鈥?wide enough that adjacent
+    /// renderer. Default <c>(12, 6, 12, 6)</c> — wide enough that adjacent
     /// numeric columns don't visually touch on Star-sized auto-shrunk tables
     /// (as happens when the table is hosted inside an
     /// <see cref="RichTextInlineUIContainer"/> under
@@ -138,7 +138,7 @@ internal sealed class MarkdownBuilder
 {
     private readonly MarkdownOptions _options;
 
-    // Block stack 鈥?each frame accumulates child elements for that block.
+    // Block stack — each frame accumulates child elements for that block.
     private readonly struct BlockFrame
     {
         public readonly MarkdownBlockType Type;
@@ -216,7 +216,7 @@ internal sealed class MarkdownBuilder
         if (options.MaxInputBytes > 0 && markdown is not null
             && markdown.Length * 4L > options.MaxInputBytes)
         {
-            // Char-length 脳 4 is the worst-case UTF-8 expansion. Probe the
+            // Char-length × 4 is the worst-case UTF-8 expansion. Probe the
             // exact byte count only when the cheap bound trips.
             var byteCount = global::System.Text.Encoding.UTF8.GetByteCount(markdown);
             if (byteCount > options.MaxInputBytes)
@@ -238,7 +238,7 @@ internal sealed class MarkdownBuilder
         return builder._result ?? VStack();
     }
 
-    // 鈹€鈹€ Block callbacks 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Block callbacks ──────────────────────────────────────────────────
 
     private int OnEnterBlock(MarkdownBlockType type, object? detail)
     {
@@ -295,7 +295,7 @@ internal sealed class MarkdownBuilder
                 break;
 
             case MarkdownBlockType.Hr:
-                // Hr has no children 鈥?produce it immediately.
+                // Hr has no children — produce it immediately.
                 break;
         }
 
@@ -362,7 +362,7 @@ internal sealed class MarkdownBuilder
         return 0;
     }
 
-    // 鈹€鈹€ Block leave helpers 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Block leave helpers ──────────────────────────────────────────────
 
     private void LeaveDoc()
     {
@@ -699,7 +699,7 @@ internal sealed class MarkdownBuilder
     private void LeaveTableSection()
     {
         var frame = _blockStack.Pop();
-        // Thead/Tbody are passthrough 鈥?rows are already added to tableAllCells.
+        // Thead/Tbody are passthrough — rows are already added to tableAllCells.
         if (_blockStack.Count > 0)
             _blockStack.Peek().Children.AddRange(frame.Children);
     }
@@ -749,7 +749,7 @@ internal sealed class MarkdownBuilder
             _ => cell.HAlign(HorizontalAlignment.Left),
         };
 
-        // Apply padding directly on the cell 鈥?RichTextBlockDescriptor now
+        // Apply padding directly on the cell — RichTextBlockDescriptor now
         // wires the standard Element.Padding modifier through to
         // Microsoft.UI.Xaml.Controls.RichTextBlock.Padding, so no extra Border
         // layer is needed (which would change the layout-bounds shape).
@@ -768,7 +768,7 @@ internal sealed class MarkdownBuilder
         _tableCellIndex++;
     }
 
-    // 鈹€鈹€ Span callbacks 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Span callbacks ───────────────────────────────────────────────────
 
     private Element Selectable(string text, Element content, string separator = "\n") => content;
 
@@ -999,7 +999,7 @@ internal sealed class MarkdownBuilder
         _imageSrc = null;
     }
 
-    // 鈹€鈹€ Text callback 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Text callback ────────────────────────────────────────────────────
 
     private int OnText(MarkdownTextType type, ReadOnlySpan<char> text)
     {
@@ -1017,7 +1017,7 @@ internal sealed class MarkdownBuilder
             return 0;
         }
 
-        // Inside image 鈥?accumulate alt text.
+        // Inside image — accumulate alt text.
         if (_insideImage)
         {
             _imageAlt?.Append(text);
@@ -1067,7 +1067,7 @@ internal sealed class MarkdownBuilder
                 break;
 
             case MarkdownTextType.Html:
-                // Inline HTML 鈥?pass through as text.
+                // Inline HTML — pass through as text.
                 _inlines.Add(new RichTextRun(text.ToString()));
                 break;
         }
@@ -1075,7 +1075,7 @@ internal sealed class MarkdownBuilder
         return 0;
     }
 
-    // 鈹€鈹€ Helpers 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Helpers ──────────────────────────────────────────────────────────
 
     private void AddInlineRun(string text)
     {
@@ -1096,7 +1096,7 @@ internal sealed class MarkdownBuilder
             return DecodeNumericReference(entityStr);
         var entity = Md4cEntity.EntityLookup(entityStr);
         if (entity is null)
-            return entityStr; // Unknown entity 鈥?pass through verbatim.
+            return entityStr; // Unknown entity — pass through verbatim.
         var decoded = char.ConvertFromUtf32((int)entity.Value.Codepoint0);
         return entity.Value.Codepoint1 != 0
             ? decoded + char.ConvertFromUtf32((int)entity.Value.Codepoint1)

@@ -1,27 +1,27 @@
-﻿namespace Avaron.UI.Reactor.Docking.Native;
+namespace Avaron.UI.Reactor.Docking.Native;
 
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
-//  Spec 045 搂2.6 / 搂2.25 鈥?multi-display clamp for restored floating
+// ════════════════════════════════════════════════════════════════════════
+//  Spec 045 §2.6 / §2.25 — multi-display clamp for restored floating
 //  window bounds.
 //
 //  Pure math used by `DockFloatingWindow.Open` when a saved (x, y, w, h)
-//  needs to be honored. Lives separately so the 搂8.10 reliability
+//  needs to be honored. Lives separately so the §8.10 reliability
 //  selftest can exercise the algorithm with synthetic `DisplayArea`
 //  rectangles instead of requiring a real multi-monitor rig.
 //
 //  Algorithm:
 //   1. If the saved bounds intersect any display by at least the minimum
-//      visible area (200 脳 100 DIPs), keep them 鈥?that's enough chrome
+//      visible area (200 × 100 DIPs), keep them — that's enough chrome
 //      for the user to grab and reposition.
 //   2. Otherwise, recenter on the *primary* display (first display in the
 //      list, matching `DisplayArea.Primary` enumeration order). The
 //      window size is preserved unless it exceeds the primary; then we
 //      clamp to the primary work area minus a 32-DIP margin.
 //
-//  The 200 脳 100 visibility floor matches Windows' own off-screen
+//  The 200 × 100 visibility floor matches Windows' own off-screen
 //  restore heuristic (the same threshold WinUI's `AppWindow` uses to
 //  decide whether to honor a saved Position).
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
+// ════════════════════════════════════════════════════════════════════════
 
 /// <summary>
 /// A display rectangle in screen-coords (DIPs). Mirrors the subset of
@@ -41,7 +41,7 @@ public readonly record struct DockDisplay(double X, double Y, double Width, doub
 public readonly record struct DockFloatingBounds(double X, double Y, double Width, double Height);
 
 /// <summary>
-/// Pure clamp math for spec 搂2.6 / 搂2.25 multi-display restore.
+/// Pure clamp math for spec §2.6 / §2.25 multi-display restore.
 /// </summary>
 public static class DockFloatingClamp
 {
@@ -59,7 +59,7 @@ public static class DockFloatingClamp
     /// (the primary by convention) with size preserved or clamped.
     /// </summary>
     /// <remarks>
-    /// When <paramref name="displays"/> is empty (no displays 鈥?unusual,
+    /// When <paramref name="displays"/> is empty (no displays — unusual,
     /// e.g. a headless harness with no <c>DisplayArea</c>) returns the
     /// saved bounds unchanged.
     /// </remarks>
@@ -92,7 +92,7 @@ public static class DockFloatingClamp
 
     /// <summary>
     /// Returns true when the saved bounds overlap at least one display
-    /// by the minimum visible area (200 脳 100 DIPs).
+    /// by the minimum visible area (200 × 100 DIPs).
     /// </summary>
     public static bool IsSufficientlyVisible(DockFloatingBounds saved, IReadOnlyList<DockDisplay> displays)
     {

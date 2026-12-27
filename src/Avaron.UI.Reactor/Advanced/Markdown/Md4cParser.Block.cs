@@ -1,10 +1,10 @@
-﻿// C# port of Martin Mit谩拧's md4c Markdown parser block processing.
+// C# port of Martin Mitáš's md4c Markdown parser block processing.
 // Ported from md4c/src/md4c.c
 //
 // AI-HINT: Block-level parsing: identifies block structure (headings, lists, code fences,
 // block quotes, tables, HTML blocks) by analyzing line prefixes and indentation.
 // Key method: ProcessLine() classifies each line. AnalyzeLine() handles nesting.
-// Block types are tracked in a container stack. CommonMark spec 搂1-搂5.
+// Block types are tracked in a container stack. CommonMark spec §1-§5.
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -14,16 +14,16 @@ namespace Avaron.UI.Reactor.Advanced.Markdown;
 
 internal sealed partial class Md4cParser
 {
-    // 鈹€鈹€ Block-level constants 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Block-level constants ────────────────────────────────────────────
 
     private const string IndentChunkStr = "                "; // 16 spaces
     private const int IndentChunkSize = 16;
 
-    // 鈹€鈹€ HTML block type 1 tags 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── HTML block type 1 tags ───────────────────────────────────────────
 
     private static readonly string[] HtmlType1Tags = { "pre", "script", "style", "textarea" };
 
-    // 鈹€鈹€ HTML block type 6 tag table (indexed by first letter a-z) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── HTML block type 6 tag table (indexed by first letter a-z) ────────
 
     private static readonly string[][] HtmlType6Map = BuildType6Map();
 
@@ -60,7 +60,7 @@ internal sealed partial class Md4cParser
         return map;
     }
 
-    // 鈹€鈹€ Helper: IsAnyOf 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Helper: IsAnyOf ──────────────────────────────────────────────────
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsAnyOf(char ch, string palette)
@@ -75,7 +75,7 @@ internal sealed partial class Md4cParser
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsAnyOf3(char ch, char c1, char c2, char c3) => ch == c1 || ch == c2 || ch == c3;
 
-    // 鈹€鈹€ Normal block processing 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Normal block processing ──────────────────────────────────────────
 
     private int ProcessNormalBlockContents(Line[] lines, int nLines, int lineOffset)
     {
@@ -94,7 +94,7 @@ internal sealed partial class Md4cParser
         return ret;
     }
 
-    // 鈹€鈹€ Verbatim block processing 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Verbatim block processing ────────────────────────────────────────
 
     private int ProcessVerbatimBlockContents(MarkdownTextType textType, VerbatimLine[] lines, int nLines, int lineOffset)
     {
@@ -132,7 +132,7 @@ internal sealed partial class Md4cParser
         return ret;
     }
 
-    // 鈹€鈹€ Code block processing 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Code block processing ────────────────────────────────────────────
 
     private int ProcessCodeBlockContents(bool isFenced, VerbatimLine[] lines, int nLines, int lineOffset)
     {
@@ -162,7 +162,7 @@ internal sealed partial class Md4cParser
         return ProcessVerbatimBlockContents(MarkdownTextType.Code, lines, nLines, lineOffset);
     }
 
-    // 鈹€鈹€ Fenced code detail setup 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Fenced code detail setup ─────────────────────────────────────────
 
     private int SetupFencedCodeDetail(int blockIndex, out MarkdownBlockCodeDetail det)
     {
@@ -206,7 +206,7 @@ internal sealed partial class Md4cParser
         return ret;
     }
 
-    // 鈹€鈹€ Table cell processing 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Table cell processing ────────────────────────────────────────────
 
     private int ProcessTableCell(MarkdownBlockType cellType, MarkdownAlign align, int beg, int end)
     {
@@ -230,7 +230,7 @@ internal sealed partial class Md4cParser
         return ret;
     }
 
-    // 鈹€鈹€ Table row processing 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Table row processing ─────────────────────────────────────────────
 
     private int ProcessTableRow(MarkdownBlockType cellType, int beg, int end,
                                 MarkdownAlign[] align, int colCount)
@@ -291,7 +291,7 @@ internal sealed partial class Md4cParser
         return ret;
     }
 
-    // 鈹€鈹€ Table block contents processing 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Table block contents processing ──────────────────────────────────
 
     private int ProcessTableBlockContents(int colCount, Line[] lines, int nLines, int lineOffset)
     {
@@ -330,7 +330,7 @@ internal sealed partial class Md4cParser
         return ret;
     }
 
-    // 鈹€鈹€ Leaf block processing 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Leaf block processing ────────────────────────────────────────────
 
     private int ProcessLeafBlock(int blockIndex)
     {
@@ -430,7 +430,7 @@ internal sealed partial class Md4cParser
         return ret;
     }
 
-    // 鈹€鈹€ Process all blocks 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Process all blocks ───────────────────────────────────────────────
 
     // Arrays snapshotted from lists before processing.
     private Block[] blocks_arr = Array.Empty<Block>();
@@ -578,7 +578,7 @@ internal sealed partial class Md4cParser
         return ret;
     }
 
-    // 鈹€鈹€ Grouping Lines into Blocks 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Grouping Lines into Blocks ───────────────────────────────────────
 
     private int StartNewBlock(ref LineAnalysis line)
     {
@@ -614,7 +614,7 @@ internal sealed partial class Md4cParser
             case LineType.SetextUnderline:
             case LineType.TableUnderline:
             default:
-                // Spec 044 搂4.3 鈥?promoted from Debug.Fail (release no-op)
+                // Spec 044 §4.3 — promoted from Debug.Fail (release no-op)
                 // to UnreachableException so a real bug surfaces in
                 // production builds too. Reachable line types are
                 // enumerated exhaustively above.
@@ -761,7 +761,7 @@ internal sealed partial class Md4cParser
         return 0;
     }
 
-    // 鈹€鈹€ Current block accessor 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Current block accessor ───────────────────────────────────────────
 
     private ref Block CurrentBlock
     {
@@ -784,7 +784,7 @@ internal sealed partial class Md4cParser
         return lineIdx;
     }
 
-    // 鈹€鈹€ Line Analysis 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Line Analysis ────────────────────────────────────────────────────
 
     private bool IsHrLine(int beg, out int pEnd, out int pKiller)
     {
@@ -974,7 +974,7 @@ internal sealed partial class Md4cParser
         return result;
     }
 
-    // 鈹€鈹€ HTML block detection 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── HTML block detection ─────────────────────────────────────────────
 
     private int IsHtmlBlockStartCondition(int beg)
     {
@@ -1138,7 +1138,7 @@ internal sealed partial class Md4cParser
                 return 0;
 
             default:
-                // Spec 044 搂4.3 鈥?promoted to UnreachableException.
+                // Spec 044 §4.3 — promoted to UnreachableException.
                 // htmlBlockType is bounded to {1..7} by ScanHtmlBlockType
                 // which returns 0 (filtering this entry out) for any
                 // other value.
@@ -1147,7 +1147,7 @@ internal sealed partial class Md4cParser
         }
     }
 
-    // 鈹€鈹€ Container management 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Container management ─────────────────────────────────────────────
 
     private static bool IsContainerCompatible(ref Container pivot, ref Container container)
     {
@@ -1221,7 +1221,7 @@ internal sealed partial class Md4cParser
                     break;
 
                 default:
-                    // Spec 044 搂4.3 鈥?promoted to UnreachableException.
+                    // Spec 044 §4.3 — promoted to UnreachableException.
                     // c.Ch is set only by container-opener detection
                     // which limits the alphabet to {-, +, *, ., ), >}.
                     throw new UnreachableException(
@@ -1271,7 +1271,7 @@ internal sealed partial class Md4cParser
                     break;
 
                 default:
-                    // Spec 044 搂4.3 鈥?promoted to UnreachableException.
+                    // Spec 044 §4.3 — promoted to UnreachableException.
                     // c.Ch is set only by container-opener detection;
                     // any value reaching this default is a parser-state
                     // corruption that we want surfaced in Release.
@@ -1364,7 +1364,7 @@ internal sealed partial class Md4cParser
         return indent - totalIndent;
     }
 
-    // 鈹€鈹€ The main line classification state machine 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── The main line classification state machine ───────────────────────
 
     private int AnalyzeLine(int beg, out int pEnd, ref LineAnalysis pivotLine, ref LineAnalysis line)
     {
@@ -1885,7 +1885,7 @@ internal sealed partial class Md4cParser
         return false;
     }
 
-    // 鈹€鈹€ Process a single line 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Process a single line ────────────────────────────────────────────
 
     /// <summary>
     /// Process a parsed line. pivotSlot tracks which lineBuf slot
@@ -1986,7 +1986,7 @@ internal sealed partial class Md4cParser
         return ret;
     }
 
-    // 鈹€鈹€ Process the entire document 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Process the entire document ──────────────────────────────────────
 
     private int ProcessDoc()
     {
@@ -2048,7 +2048,7 @@ internal sealed partial class Md4cParser
         return ret;
     }
 
-    // 鈹€鈹€ Table alignment analysis 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Table alignment analysis ─────────────────────────────────────────
 
     private void AnalyzeTableAlignment(int beg, int end, MarkdownAlign[] align, int colCount)
     {

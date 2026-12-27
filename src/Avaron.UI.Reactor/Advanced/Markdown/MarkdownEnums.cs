@@ -1,4 +1,4 @@
-﻿// C# port of Martin Mit谩拧's md4c Markdown parser enums and flags.
+// C# port of Martin Mitáš's md4c Markdown parser enums and flags.
 // Ported from md4c/src/md4c.h
 
 namespace Avaron.UI.Reactor.Advanced.Markdown;

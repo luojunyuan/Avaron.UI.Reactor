@@ -69,7 +69,7 @@ public sealed record DockTabGroup(
     DockGroupRole Role = DockGroupRole.General) : DockNode;
 
 /// <summary>
-/// A single dockable pane â€?the leaf of the dock tree. Carries
+/// A single dockable pane â€” the leaf of the dock tree. Carries
 /// <see cref="Content"/> (a Reactor element subtree), a stable
 /// <see cref="Key"/> for keyed reconciliation across reorderings,
 /// and per-pane permission flags.
@@ -85,7 +85,7 @@ public sealed record DockTabGroup(
 /// required for the reconciler to preserve pane state across reorderings
 /// and across drag-out / drop-back. <see cref="Key"/> replaces upstream
 /// WinUI.Dock's <c>Title</c>-as-key convention (with the <c>##</c>
-/// namespace hack) â€?there is no fallback to title-keying.
+/// namespace hack) â€” there is no fallback to title-keying.
 /// </para>
 /// </remarks>
 public abstract record DockableContent : DockNode

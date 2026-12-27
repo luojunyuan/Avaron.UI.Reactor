@@ -1,11 +1,11 @@
-﻿using System.Runtime.CompilerServices;
+using System.Runtime.CompilerServices;
 
 namespace Avaron.UI.Reactor.Docking.Native;
 
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
-//  Spec 045 搂2.25 鈥?which mounted host a DockManager element belongs to.
+// ════════════════════════════════════════════════════════════════════════
+//  Spec 045 §2.25 — which mounted host a DockManager element belongs to.
 //
-//  Apps build `new DockManager { 鈥?}` in their render, and every state
+//  Apps build `new DockManager { … }` in their render, and every state
 //  change renders the app again (the host's own changes included), so one
 //  mounted host sees a new element instance on almost every render. The
 //  per-host tables (floating windows, host registry, chord bridge, live
@@ -21,7 +21,7 @@ namespace Avaron.UI.Reactor.Docking.Native;
 //  accelerators go through the identity itself: an element reused by a new
 //  host resolves to the host that rendered it last, and a type change
 //  mounts the new host before it unmounts the old one.
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
+// ════════════════════════════════════════════════════════════════════════
 
 /// <summary>The identity of one mounted native dock host.</summary>
 internal sealed class DockHostIdentity

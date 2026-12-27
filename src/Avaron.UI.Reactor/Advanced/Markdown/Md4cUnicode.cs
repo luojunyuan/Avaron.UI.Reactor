@@ -1,4 +1,4 @@
-﻿// C# port of Martin Mitas's md4c Markdown parser Unicode support.
+// C# port of Martin Mitas's md4c Markdown parser Unicode support.
 // Ported from md4c/src/md4c.c (Unicode Support section)
 //
 // AI-HINT: Unicode case-folding property table (multi-codepoint folds the BCL
@@ -106,12 +106,12 @@ namespace Avaron.UI.Reactor.Advanced.Markdown
         // Case folding
         // ---------------------------------------------------------------
 
-        // Unicode full case-folding maps (retained by design 鈥?issue #433 item 4).
+        // Unicode full case-folding maps (retained by design — issue #433 item 4).
         // The BCL exposes only simple lower-casing / ignore-case comparison, not
         // full Unicode case folding, which CommonMark requires for reference-label
         // matching. Full folding includes multi-codepoint expansions the BCL cannot
-        // produce (e.g. U+00DF 脽 -> "ss", U+0130 陌 -> "i" + combining dot, ligatures
-        // such as U+FB03 铿?-> "ffi"). C# port of md4c's fold maps; do not hand-edit.
+        // produce (e.g. U+00DF ß -> "ss", U+0130 İ -> "i" + combining dot, ligatures
+        // such as U+FB03 ﬃ -> "ffi"). C# port of md4c's fold maps; do not hand-edit.
 
         private static readonly uint[] FoldMap1 =
         {

@@ -4,7 +4,7 @@ using Avaron.UI.Reactor.Docking.Persistence;
 namespace Avaron.UI.Reactor.Docking.Diagnostics;
 
 // ════════════════════════════════════════════════════════════════════════
-//  Spec 045 �?Docking operation log.
+//  Spec 045 — Docking operation log.
 //
 //  In-memory ring buffer recording every state-altering operation that
 //  flows through a DockManager: drag begin / hover / confirm / cancel /
@@ -18,7 +18,7 @@ namespace Avaron.UI.Reactor.Docking.Diagnostics;
 //  Replay model: each entry carries the POST-state (layout + ratios).
 //  Replay = scrub the cursor to entry N, hand its Layout + Ratios back
 //  to the app, the docking renderer applies them. Gesture-level replay
-//  (synthesized pointer events) is intentionally out of scope �?the
+//  (synthesized pointer events) is intentionally out of scope — the
 //  layout effects ARE the user-visible outcome of every gesture, so
 //  replaying the post-states reproduces the visible journey.
 //
@@ -32,17 +32,17 @@ public enum DockOperationKind
 {
     /// <summary>Initial layout captured at mount.</summary>
     Mount,
-    /// <summary>Tab drag began �?source pane captured into a DockDragSession.</summary>
+    /// <summary>Tab drag began — source pane captured into a DockDragSession.</summary>
     DragStart,
     /// <summary>Drop-target overlay hover changed during a drag.</summary>
     DragHover,
-    /// <summary>User confirmed a drop target �?layout mutated.</summary>
+    /// <summary>User confirmed a drop target — layout mutated.</summary>
     DragConfirm,
     /// <summary>User cancelled the drag (Esc or dismiss).</summary>
     DragCancel,
-    /// <summary>Drag ended outside any tab strip �?pane torn out to a floating window.</summary>
+    /// <summary>Drag ended outside any tab strip — pane torn out to a floating window.</summary>
     DragTearOut,
-    /// <summary>Splitter drag completed �?ratios shifted.</summary>
+    /// <summary>Splitter drag completed — ratios shifted.</summary>
     SplitterResize,
     /// <summary>
     /// Splitter intermediate event during a drag (pressed / moved / released
@@ -57,7 +57,7 @@ public enum DockOperationKind
 }
 
 /// <summary>
-/// A single recorded operation. All fields are snapshots �?the
+/// A single recorded operation. All fields are snapshots — the
 /// log never holds references to mutable state.
 /// </summary>
 public sealed record DockOperation
@@ -101,10 +101,10 @@ public sealed record DockOperation
 
 /// <summary>
 /// Ring-buffer log of docking operations + a cursor-based replay API.
-/// Thread-affined to the UI thread �?appends from background threads
+/// Thread-affined to the UI thread — appends from background threads
 /// throw, matching the rest of the docking subsystem (spec §8.10).
 /// </summary>
-/// <remarks>Spec 045 �?long-lived diagnostic infrastructure.</remarks>
+/// <remarks>Spec 045 — long-lived diagnostic infrastructure.</remarks>
 public sealed class DockOperationLog
 {
     /// <summary>Max entries retained in the ring buffer.</summary>
@@ -120,7 +120,7 @@ public sealed class DockOperationLog
         if (Environment.CurrentManagedThreadId != _ownerThreadId)
             throw new InvalidOperationException(
                 "DockOperationLog must be called on the owning UI dispatcher. " +
-                "Spec 045 §8.10 �?docking subsystem is UI-thread-affined.");
+                "Spec 045 §8.10 — docking subsystem is UI-thread-affined.");
     }
 
     /// <summary>All operations currently held, oldest first.</summary>
@@ -129,7 +129,7 @@ public sealed class DockOperationLog
         get { ThrowIfOffThread(); return _ops; }
     }
 
-    /// <summary>Current count of recorded operations (�?<see cref="MaxOperations"/>).</summary>
+    /// <summary>Current count of recorded operations (≤ <see cref="MaxOperations"/>).</summary>
     public int Count => _ops.Count;
 
     /// <summary>
@@ -172,7 +172,7 @@ public sealed class DockOperationLog
     }
 
     /// <summary>
-    /// Convenience overload �?captures TimestampUtc, computes JSON
+    /// Convenience overload — captures TimestampUtc, computes JSON
     /// from <paramref name="layout"/> via <see cref="DockLayoutSerializer.Save"/>,
     /// clones <paramref name="ratios"/> into an immutable snapshot.
     /// </summary>
@@ -240,7 +240,7 @@ public sealed class DockOperationLog
         return Current;
     }
 
-    /// <summary>Drop every entry after the cursor �?used when re-recording from a replay point.</summary>
+    /// <summary>Drop every entry after the cursor — used when re-recording from a replay point.</summary>
     public void TruncateAfterCursor()
     {
         ThrowIfOffThread();

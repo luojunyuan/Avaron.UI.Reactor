@@ -1,11 +1,11 @@
-﻿// C# port of Martin Mit谩拧's md4c Markdown parser.
+// C# port of Martin Mitáš's md4c Markdown parser.
 // Ported from md4c/src/md4c.c
 //
-// AI-HINT: Faithful C# port of md4c 鈥?a CommonMark-compliant SAX-style Markdown parser.
+// AI-HINT: Faithful C# port of md4c — a CommonMark-compliant SAX-style Markdown parser.
 // Split across 3 partial files: Md4cParser.cs (orchestration, core structs),
 // Md4cParser.Block.cs (block-level parsing: headings, lists, code blocks, HTML blocks),
 // Md4cParser.Inline.cs (inline parsing: emphasis, links, code spans, autolinks).
-// The parser works in phases: lines 鈫?blocks 鈫?inlines 鈫?callbacks.
+// The parser works in phases: lines → blocks → inlines → callbacks.
 // Mark struct tracks potential opener/closer positions for inline delimiters.
 // Uses flag bitmasks extensively (MARK_OPENER, MARK_CLOSER, etc.).
 
@@ -17,11 +17,11 @@ namespace Avaron.UI.Reactor.Advanced.Markdown;
 /// </summary>
 internal sealed partial class Md4cParser
 {
-    // 鈹€鈹€ Internal limits 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Internal limits ──────────────────────────────────────────────────
     private const int CODESPAN_MARK_MAXLEN = 32;
     private const int TABLE_MAXCOLCOUNT = 128;
 
-    // 鈹€鈹€ Internal types 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Internal types ───────────────────────────────────────────────────
 
     private struct Mark
     {
@@ -146,7 +146,7 @@ internal sealed partial class Md4cParser
         public int SubstrCount;
     }
 
-    // 鈹€鈹€ Context fields (the full parser state) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Context fields (the full parser state) ───────────────────────────
 
     // Immutable: parameters of Parse()
     private readonly string text;
@@ -234,7 +234,7 @@ internal sealed partial class Md4cParser
     private bool lastLineHasListLooseningEffect;
     private bool lastListItemStartsWithTwoBlankLines;
 
-    // 鈹€鈹€ Constructor (private 鈥?use Parse()) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Constructor (private — use Parse()) ──────────────────────────────
 
     private Md4cParser(
         string text,
@@ -272,7 +272,7 @@ internal sealed partial class Md4cParser
         tableCellBoundariesTail = -1;
     }
 
-    // 鈹€鈹€ Public API 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Public API ───────────────────────────────────────────────────────
 
     /// <summary>
     /// Parse a Markdown document and invoke callbacks for each structural element.
@@ -292,18 +292,18 @@ internal sealed partial class Md4cParser
         return parser.ProcessDoc();
     }
 
-    // 鈹€鈹€ Character accessors 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Character accessors ──────────────────────────────────────────────
 
     private char CH(int off) => text[off];
 
-    // 鈹€鈹€ Logging 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Logging ──────────────────────────────────────────────────────────
 
     private void Log(string msg)
     {
         debugLog?.Invoke(msg);
     }
 
-    // 鈹€鈹€ Callback helpers 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Callback helpers ─────────────────────────────────────────────────
 
     private int EnterBlock(MarkdownBlockType type, object? detail)
     {
@@ -389,7 +389,7 @@ internal sealed partial class Md4cParser
         return 0;
     }
 
-    // 鈹€鈹€ Temp buffer 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Temp buffer ──────────────────────────────────────────────────────
 
     private void EnsureBuffer(int needed)
     {
@@ -400,7 +400,7 @@ internal sealed partial class Md4cParser
         }
     }
 
-    // 鈹€鈹€ Mark management 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Mark management ──────────────────────────────────────────────────
 
     private int AddMark(char ch, int beg, int end, byte markFlags)
     {
@@ -532,7 +532,7 @@ internal sealed partial class Md4cParser
         return ch < markCharMap.Length && markCharMap[ch];
     }
 
-    // 鈹€鈹€ Emphasis stack selection 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Emphasis stack selection ─────────────────────────────────────────
 
     private ref MarkStack EmphStack(char ch, byte markFlags)
     {
@@ -572,7 +572,7 @@ internal sealed partial class Md4cParser
         }
     }
 
-    // 鈹€鈹€ String helpers 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── String helpers ───────────────────────────────────────────────────
 
     private bool AsciiCaseEq(int off1, string s2, int len)
     {
@@ -650,7 +650,7 @@ internal sealed partial class Md4cParser
         return off;
     }
 
-    // 鈹€鈹€ Line lookup (binary search) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Line lookup (binary search) ──────────────────────────────────────
 
     private int LookupLineIndex(int off, Line[] lines, int nLines, int lineOffset)
     {
@@ -677,7 +677,7 @@ internal sealed partial class Md4cParser
         return -1;
     }
 
-    // 鈹€鈹€ Block bytes management 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Block bytes management ───────────────────────────────────────────
 
     private int AllocBlockBytes(int size)
     {
@@ -698,7 +698,7 @@ internal sealed partial class Md4cParser
     private readonly List<Line> blockLines = new();
     private readonly List<VerbatimLine> blockVerbatimLines = new();
 
-    // 鈹€鈹€ Dummy blank line analysis (used as sentinel) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Dummy blank line analysis (used as sentinel) ─────────────────────
 
     private static readonly LineAnalysis DummyBlankLine = new() { Type = LineType.Blank };
 }

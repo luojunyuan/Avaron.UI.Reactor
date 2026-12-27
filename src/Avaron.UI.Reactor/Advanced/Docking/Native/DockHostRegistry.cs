@@ -1,13 +1,13 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 
 namespace Avaron.UI.Reactor.Docking.Native;
 
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
-//  Spec 045 搂2.26 鈥?DockManager host registry.
+// ════════════════════════════════════════════════════════════════════════
+//  Spec 045 §2.26 — DockManager host registry.
 //
 //  ConditionalWeakTable-keyed bridges (DockChordBridge, DockHostModelBridge,
 //  DockHostLiveAnnouncer) resolve a host from a DockManager element ref but
-//  do NOT expose the enumeration the 搂2.26 MCP tools (`docking.snapshot`,
+//  do NOT expose the enumeration the §2.26 MCP tools (`docking.snapshot`,
 //  `docking.dock`) need. This registry keeps a parallel WeakReference
 //  list so live hosts can be enumerated for headless test driving and
 //  devtools introspection.
@@ -17,17 +17,17 @@ namespace Avaron.UI.Reactor.Docking.Native;
 //  across MCP calls). A mounted host gets one entry however many element
 //  instances it renders: registering another element of the same host
 //  (DockHostIdentity) points the host's entry at that element instead of
-//  adding one, so apps that build `new DockManager { 鈥?}` every render
+//  adding one, so apps that build `new DockManager { … }` every render
 //  don't list the host once per render or change its id. Entries are
 //  pruned lazily when WeakReference.Target reads null, and the native
 //  host's unmount removes its entry. The registry is process-wide and
-//  thread-safe behind a simple lock 鈥?the host count is small (a handful
+//  thread-safe behind a simple lock — the host count is small (a handful
 //  per app) so the lock contention is negligible.
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
+// ════════════════════════════════════════════════════════════════════════
 
 /// <summary>
 /// Per-host record in the registry. The <c>Manager</c> reference is
-/// weak 鈥?the registry holds no strong root for the element.
+/// weak — the registry holds no strong root for the element.
 /// </summary>
 public sealed class DockHostRecord
 {
@@ -52,7 +52,7 @@ public sealed class DockHostRecord
 /// <summary>
 /// Process-wide registry of mounted <see cref="DockManager"/> elements.
 /// Lets tools and tests enumerate live hosts without holding strong refs
-/// (spec 045 搂2.26; the MCP tools that first used it have been removed).
+/// (spec 045 §2.26; the MCP tools that first used it have been removed).
 /// </summary>
 public static class DockHostRegistry
 {
@@ -62,7 +62,7 @@ public static class DockHostRegistry
 
     /// <summary>
     /// Register a freshly-mounted host. Idempotent for the same
-    /// <paramref name="manager"/> reference 鈥?returns the existing record.
+    /// <paramref name="manager"/> reference — returns the existing record.
     /// A later element of an already registered native host also returns
     /// that host's record, which then points at <paramref name="manager"/>.
     /// </summary>

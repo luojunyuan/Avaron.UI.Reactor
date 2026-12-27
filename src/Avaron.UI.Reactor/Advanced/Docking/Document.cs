@@ -3,7 +3,7 @@
 namespace Avaron.UI.Reactor.Docking;
 
 /// <summary>
-/// A closable document pane â€?lives inside a <c>DocumentPane</c>; cannot be
+/// A closable document pane â€” lives inside a <c>DocumentPane</c>; cannot be
 /// pinned to a side. Default tab styling: top-position, full.
 /// </summary>
 /// <remarks>
@@ -28,13 +28,13 @@ public record Document : DockableContent
 
     internal sealed override Native.DockContentCategory Category => Native.DockContentCategory.Document;
 
-    /// <summary>Parameterless ctor â€?overrides the base permission defaults to Document semantics.</summary>
+    /// <summary>Parameterless ctor â€” overrides the base permission defaults to Document semantics.</summary>
     public Document()
     {
         // We can't shadow the base init-only props (the `new` keyword would
         // hide them without changing the value the serializer reads via a
         // DockableContent reference). Instead, set the base props through
-        // the init setter inside this ctor â€?the runtime treats the
+        // the init setter inside this ctor â€” the runtime treats the
         // constructor body as init-scope, so the setter is callable.
         CanClose = true;   // documents close by default
         CanPin   = false;  // documents do not pin to sides
@@ -42,7 +42,7 @@ public record Document : DockableContent
 }
 
 /// <summary>
-/// A hideable tool window â€?lives inside a <c>ToolPane</c>; pinnable to a
+/// A hideable tool window â€” lives inside a <c>ToolPane</c>; pinnable to a
 /// side strip; can be auto-hidden. Default tab styling: bottom-position,
 /// compact.
 /// </summary>
@@ -76,14 +76,14 @@ public sealed record ToolWindow : DockableContent
     /// own terms) should clear the mask via <c>tw with { AllowedSides =
     /// DockSides.All }</c> before calling <see cref="DockHostModel.PinToSide"/>.
     /// Setting the mask to <see cref="DockSides.None"/> is allowed and
-    /// means the tool window is float-only â€?every <see cref="DockHostModel.PinToSide"/>
+    /// means the tool window is float-only â€” every <see cref="DockHostModel.PinToSide"/>
     /// call throws.
     /// </remarks>
     public DockSides AllowedSides { get; init; } = DockSides.All;
 
     internal override Native.DockContentCategory Category => Native.DockContentCategory.ToolWindow;
 
-    /// <summary>Parameterless ctor â€?overrides the base permission defaults to ToolWindow semantics.</summary>
+    /// <summary>Parameterless ctor â€” overrides the base permission defaults to ToolWindow semantics.</summary>
     public ToolWindow()
     {
         CanClose = false;  // X button hides, doesn't close
@@ -99,7 +99,7 @@ public sealed record ToolWindow : DockableContent
 /// </summary>
 /// <remarks>
 /// Spec 045 Â§5.3.2 (Phase 2 addition). Per-pane <typeparamref name="TState"/>
-/// schema versioning is the app's responsibility â€?Reactor stores
+/// schema versioning is the app's responsibility â€” Reactor stores
 /// whatever round-trips through the configured JSON serializer; if the
 /// app changes <typeparamref name="TState"/>'s shape it owns the
 /// migration (spec 045 Â§8.11).

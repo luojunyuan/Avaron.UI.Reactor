@@ -116,19 +116,19 @@ public sealed class DockFloatingWindowCreatedEventArgs
 /// Why a docking floating window closed. Lets <see cref="DockManager.OnFloatingWindowClosed"/>
 /// handlers tell a genuine user close (release per-document resources)
 /// apart from a synthetic close that follows a tab migrating to another
-/// surface (the content is still alive â€?do NOT release anything).
+/// surface (the content is still alive â€” do NOT release anything).
 /// </summary>
 /// <remarks>Spec 045 Â§5.3.5.</remarks>
 public enum DockFloatingCloseReason
 {
     /// <summary>
-    /// The window closed and its content is gone â€?the OS close button,
+    /// The window closed and its content is gone â€” the OS close button,
     /// Alt+F4, an app-driven <c>Close()</c>, the last tab being closed, or
     /// the owning host unmounting. It is safe to release per-document state
     /// tied to the content. This is the zero value, so a handler that ignores
     /// <see cref="DockFloatingWindowClosedEventArgs.Reason"/> sees the
     /// pre-#417 behaviour. Named for the outcome (content gone), not the
-    /// initiator â€?it deliberately covers app-driven and host-unmount closes
+    /// initiator â€” it deliberately covers app-driven and host-unmount closes
     /// too, and so is distinct from <c>WindowCloseReason.UserClosed</c>.
     /// </summary>
     ContentClosed = 0,
@@ -136,7 +136,7 @@ public enum DockFloatingCloseReason
     /// <summary>
     /// The window closed synthetically because its last pane was
     /// dock-backed into another host (cross-window dock-back). The content
-    /// is alive and visible in its new dock position â€?handlers must NOT
+    /// is alive and visible in its new dock position â€” handlers must NOT
     /// release resources tied to it.
     /// </summary>
     MigratedToHost,
@@ -144,7 +144,7 @@ public enum DockFloatingCloseReason
     /// <summary>
     /// The window closed synthetically because its last pane was re-torn-out
     /// or dropped into a different floating window. The content is alive in
-    /// the destination float â€?handlers must NOT release resources tied to it.
+    /// the destination float â€” handlers must NOT release resources tied to it.
     /// </summary>
     MigratedToFloat,
 }

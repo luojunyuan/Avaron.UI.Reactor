@@ -15,10 +15,10 @@ namespace Avaron.UI.Reactor.Docking;
 /// doesn't keep panes alive after they fall out of the layout.
 ///
 /// <para>
-/// The tracker is internal â€?apps don't see it. The data survives a layout
+/// The tracker is internal â€” apps don't see it. The data survives a layout
 /// serialization round-trip via <see cref="DockableContent.PersistenceState"/>
 /// (the host writes / reads a sentinel marker; future refinement may move
-/// this to a dedicated <c>previousContainer</c> JSON field â€?already
+/// this to a dedicated <c>previousContainer</c> JSON field â€” already
 /// reserved in <see cref="Persistence.DockLayoutPane"/>).
 /// </para>
 /// </remarks>
@@ -38,7 +38,7 @@ internal static class PreviousContainerTracker
         ArgumentNullException.ThrowIfNull(container);
 
         // ConditionalWeakTable uses reference equality on the key; we WANT
-        // that â€?the tracker is keyed by the pane's specific instance, so
+        // that â€” the tracker is keyed by the pane's specific instance, so
         // a new pane with the same Key won't accidentally inherit history.
         lock (_lock)
         {
@@ -82,7 +82,7 @@ internal static class PreviousContainerTracker
     }
 
     /// <summary>
-    /// Removes every tracking entry. Used by tests for isolation â€?
+    /// Removes every tracking entry. Used by tests for isolation â€”
     /// <see cref="ConditionalWeakTable{TKey, TValue}"/> has no Clear()
     /// operation, so we swap in a fresh table under the lock. The old
     /// table's references decay with normal GC.

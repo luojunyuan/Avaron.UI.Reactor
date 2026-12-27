@@ -10,8 +10,8 @@ namespace Avaron.UI.Reactor.Docking.Persistence;
 /// </summary>
 /// <remarks>
 /// Apps register migrations at startup with <see cref="Add"/>. The loader
-/// resolves the shortest <c>fromVersion â†?currentSchema</c> chain by
-/// walking <c>FromVersion â†?ToVersion</c> edges greedily; circular or
+/// resolves the shortest <c>fromVersion â†’ currentSchema</c> chain by
+/// walking <c>FromVersion â†’ ToVersion</c> edges greedily; circular or
 /// missing chains report a clean failure via <see cref="TryUpgrade"/>.
 ///
 /// <para>
@@ -55,7 +55,7 @@ public sealed class DockLayoutMigrationRegistry
         {
             return v;
         }
-        return 1; // Â§5.4.4 â€?phase-1 format has no $schema marker
+        return 1; // Â§5.4.4 â€” phase-1 format has no $schema marker
     }
 
     /// <summary>
@@ -79,7 +79,7 @@ public sealed class DockLayoutMigrationRegistry
         }
         if (fromVersion > toVersion)
         {
-            // Newer-than-known: spec Â§8.11 forward tolerance â€?the loader
+            // Newer-than-known: spec Â§8.11 forward tolerance â€” the loader
             // logs a warning and best-effort parses what it understands.
             // Migration ladder is for upgrade-only; downgrade isn't a thing.
             migrated = root;
@@ -120,7 +120,7 @@ public sealed class DockLayoutMigrationRegistry
     /// Built-in v1â†’v2 migration. v1 is the P1 wrapper's vendored format
     /// (no <c>$schema</c> field; titles serve as keys). The migration sets
     /// <c>$schema = 2</c>, propagates a <c>key</c> equal to the v1 title
-    /// when no explicit key is present, and renames "version"â†?$schema"
+    /// when no explicit key is present, and renames "version"â†’"$schema"
     /// when the v1 file happened to have one.
     /// </summary>
     private sealed class BuiltinV1ToV2Migration : IDockLayoutMigration
@@ -135,7 +135,7 @@ public sealed class DockLayoutMigrationRegistry
                 if (obj.TryGetPropertyValue("version", out _)) obj.Remove("version");
                 obj["$schema"] = 2;
 
-                // Walk pane leaves and ensure each has a "key" â€?infer from title.
+                // Walk pane leaves and ensure each has a "key" â€” infer from title.
                 if (obj.TryGetPropertyValue("root", out var rootNode) && rootNode is not null)
                     SynthesizeKeys(rootNode);
 

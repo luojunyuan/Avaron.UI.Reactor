@@ -7,7 +7,7 @@ using System.Windows.Controls;
 namespace Avaron.UI.Reactor.Docking.Persistence;
 
 /// <summary>
-/// Reactor-native docking layout persistence �?v2 schema reader/writer.
+/// Reactor-native docking layout persistence — v2 schema reader/writer.
 /// Spec 045 §5.4 / §8.9 (security limits) / §8.10 (safe-fallback);
 /// tracking §2.7 / §2.11.
 /// </summary>
@@ -20,7 +20,7 @@ namespace Avaron.UI.Reactor.Docking.Persistence;
 /// <para>
 /// The reader's failure mode never throws on the load path: corrupt JSON
 /// causes a log event (via <c>ReactorEventSource</c> in callers) and a
-/// fallback to the default layout �?the load returns
+/// fallback to the default layout — the load returns
 /// <see cref="DockLayoutLoadResult.Fallback"/>. The caller decides what
 /// the default is (spec §8.10).
 /// </para>
@@ -75,7 +75,7 @@ public static class DockLayoutSerializer
     }
 
     /// <summary>
-    /// Parses a persisted layout JSON string. Always returns a result �?
+    /// Parses a persisted layout JSON string. Always returns a result —
     /// corruption / oversize / depth-overflow yield <see cref="DockLayoutLoadResult.Fallback"/>
     /// with the reason logged (caller is responsible for the actual log
     /// emit via <see cref="DockLayoutLoadResult.FailureReason"/>).
@@ -88,8 +88,8 @@ public static class DockLayoutSerializer
     /// Parses a persisted layout JSON string, routing pre-v<see cref="CurrentSchemaVersion"/>
     /// payloads through the supplied <see cref="DockLayoutMigrationRegistry"/>
     /// (§5.4.4 / §8.11). When <paramref name="migrations"/> is null, a fresh
-    /// registry with the built-in v1→v2 step is used so the common case �?
-    /// loading a P1 file with no <c>$schema</c> marker �?succeeds without
+    /// registry with the built-in v1→v2 step is used so the common case —
+    /// loading a P1 file with no <c>$schema</c> marker — succeeds without
     /// requiring callers to pre-build a registry.
     /// </summary>
     public static DockLayoutLoadResult Load(string? json, DockLayoutMigrationRegistry? migrations)
@@ -117,7 +117,7 @@ public static class DockLayoutSerializer
         if (rootNode is null)
             return Fail("null-document", "null document");
 
-        // §5.4.4 �?detect the source schema. Absent $schema means v1 (the
+        // §5.4.4 — detect the source schema. Absent $schema means v1 (the
         // P1 wrapper's vendored format). The registry's DetectSchema
         // encodes that convention.
         int sourceSchema = DockLayoutMigrationRegistry.DetectSchema(rootNode);
@@ -129,7 +129,7 @@ public static class DockLayoutSerializer
         if (!upgraded || migratedRoot is null)
         {
             return Fail("schema-missing",
-                migrationWarning ?? $"unable to migrate schema v{sourceSchema} �?v{CurrentSchemaVersion}");
+                migrationWarning ?? $"unable to migrate schema v{sourceSchema} → v{CurrentSchemaVersion}");
         }
 
         // Forward tolerance (§8.11): the registry returns success-with-warning
@@ -199,7 +199,7 @@ public static class DockLayoutSerializer
     /// Build a fallback result + emit a coarse-grained
     /// <c>Microsoft-UI-Reactor</c> ETW event so on-disk traces capture
     /// load failures (spec 044 / 045 §2.7). The event payload is the
-    /// <paramref name="category"/> bucket only �?PII-safe �?while the
+    /// <paramref name="category"/> bucket only — PII-safe — while the
     /// in-process <see cref="DockLayoutLoadResult.FailureReason"/>
     /// carries the full message for app-level diagnostics.
     /// </summary>
@@ -209,7 +209,7 @@ public static class DockLayoutSerializer
         return DockLayoutLoadResult.Fallback(reason);
     }
 
-    // ── Tree �?JSON ─────────────────────────────────────────────────────
+    // ── Tree → JSON ─────────────────────────────────────────────────────
 
     private static DockLayoutNode Convert(DockNode node) => node switch
     {
@@ -238,7 +238,7 @@ public static class DockLayoutSerializer
             },
             ShowWhenEmpty = grp.ShowWhenEmpty ? true : null,
             SelectedIndex = grp.SelectedIndex >= 0 ? grp.SelectedIndex : null,
-            // Spec 046 §6.7 �?group role; emit only when non-default to keep
+            // Spec 046 §6.7 — group role; emit only when non-default to keep
             // legacy files unchanged.
             Role = grp.Role switch
             {
@@ -274,7 +274,7 @@ public static class DockLayoutSerializer
         CanAutoHide         = (leaf as ToolWindow) is { } twA && !twA.CanAutoHide ? false : null,
         CanDockAsDocument   = (leaf as ToolWindow) is { } twD && !twD.CanDockAsDocument ? false : null,
         CanDockAsToolWindow = (leaf as Document) is { CanDockAsToolWindow: true } ? true : null,
-        // Spec 046 §6.7 �?AllowedSides on ToolWindow panes. Emit only when
+        // Spec 046 §6.7 — AllowedSides on ToolWindow panes. Emit only when
         // the mask is not the default DockSides.All. Sides are lowercase
         // invariant-culture strings; ordered Left/Top/Right/Bottom for a
         // stable JSON diff.
@@ -317,7 +317,7 @@ public static class DockLayoutSerializer
         return leaf.CanPin == roleDefault ? null : leaf.CanPin;
     }
 
-    // ── JSON �?tree ─────────────────────────────────────────────────────
+    // ── JSON → tree ─────────────────────────────────────────────────────
 
     private static DockNode ConvertNodeBack(DockLayoutNode node) => node.Kind switch
     {
@@ -358,7 +358,7 @@ public static class DockLayoutSerializer
             "titleBar"      => Docking.TabChrome.TitleBar,
             _ => throw new InvalidOperationException($"tabGroup node has invalid tabChrome '{node.TabChrome}'"),
         };
-        // Spec 046 §6.7 �?group role. Unknown strings (forward-compat) fall
+        // Spec 046 §6.7 — group role. Unknown strings (forward-compat) fall
         // back to General and emit a Debug trace so the round-trip surfaces
         // the issue without failing the load.
         var role = node.Role switch
@@ -372,7 +372,7 @@ public static class DockLayoutSerializer
             && gr != "general")
         {
             global::System.Diagnostics.Debug.WriteLine(
-                $"[DockLayoutSerializer] Unknown DockTabGroup.role '{gr}' �?defaulting to General. Spec 046 §6.7.");
+                $"[DockLayoutSerializer] Unknown DockTabGroup.role '{gr}' — defaulting to General. Spec 046 §6.7.");
         }
         return new DockTabGroup(docs,
             TabPosition: tabPos,
@@ -420,8 +420,8 @@ public static class DockLayoutSerializer
         CanHide             = pane.CanHide             ?? true,
         CanAutoHide         = pane.CanAutoHide         ?? true,
         CanDockAsDocument   = pane.CanDockAsDocument   ?? true,
-        // Spec 046 §6.7 �?AllowedSides round-trip. null (field omitted) �?All;
-        // empty list �?None. Symmetric with the writer above, which omits the
+        // Spec 046 §6.7 — AllowedSides round-trip. null (field omitted) → All;
+        // empty list → None. Symmetric with the writer above, which omits the
         // field when the mask is All and emits an empty list when None.
         AllowedSides = ParseAllowedSides(pane.AllowedSides),
         PersistenceState = pane.State,
@@ -442,7 +442,7 @@ public static class DockLayoutSerializer
                 case "bottom": mask |= DockSides.Bottom; break;
                 default:
                     global::System.Diagnostics.Debug.WriteLine(
-                        $"[DockLayoutSerializer] Unknown AllowedSides entry '{sides[i]}' �?ignored. Spec 046 §6.7.");
+                        $"[DockLayoutSerializer] Unknown AllowedSides entry '{sides[i]}' — ignored. Spec 046 §6.7.");
                     break;
             }
         }
@@ -494,7 +494,7 @@ public sealed class DockLayoutLoadResult
     /// <summary>True when the load failed and the caller should fall back to default.</summary>
     public bool IsFallback { get; init; }
 
-    /// <summary>If <see cref="IsFallback"/>, the reason �?suitable for logging.</summary>
+    /// <summary>If <see cref="IsFallback"/>, the reason — suitable for logging.</summary>
     public string? FailureReason { get; init; }
 
     /// <summary>Constructs a fallback (failure) result with the given reason.</summary>

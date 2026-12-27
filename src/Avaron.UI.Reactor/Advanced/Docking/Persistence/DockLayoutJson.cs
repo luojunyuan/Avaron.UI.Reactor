@@ -3,25 +3,25 @@ using System.Text.Json.Serialization;
 namespace Avaron.UI.Reactor.Docking.Persistence;
 
 // ════════════════════════════════════════════════════════════════════════
-//  Docking Layout JSON �?schema v2
+//  Docking Layout JSON — schema v2
 //
 //  Spec 045 §5.4 (Phase 2). The v2 schema is Reactor-native: structure +
 //  identity only, no code paths, no reflection-discovered types. The
 //  wire format is small, AOT-clean (System.Text.Json source-gen via
-//  DockLayoutJsonContext), and forward-tolerant �?unknown fields are
+//  DockLayoutJsonContext), and forward-tolerant — unknown fields are
 //  silently dropped on read; missing required fields reject the whole
 //  layout (loader falls back to default per §8.9 / §8.10).
 //
 //  Schema conventions:
-//    �?Root carries "$schema": <integer>. v1 (P1's vendored shape) had no
+//    • Root carries "$schema": <integer>. v1 (P1's vendored shape) had no
 //      $schema marker; loader infers v1 from absence and runs the
 //      migration ladder.
-//    �?Sizes for splits are stored as ratios (0..1 of parent). Absolute
+//    • Sizes for splits are stored as ratios (0..1 of parent). Absolute
 //      px is reserved for floating x/y/w/h and per-pane width/height
-//      overrides �?DPI-robust per §5.4 note 1.
-//    �?Numerics use the invariant culture (System.Text.Json default) �?
+//      overrides — DPI-robust per §5.4 note 1.
+//    • Numerics use the invariant culture (System.Text.Json default) —
 //      verified by a save-de-DE / load-en-US selftest (§2.23).
-//    �?Per-pane <typeparamref name="TState"/> is stored as a serialized
+//    • Per-pane <typeparamref name="TState"/> is stored as a serialized
 //      JSON envelope; the loader hands it to the app's adapter on
 //      content recreation (§5.3.2).
 //  ════════════════════════════════════════════════════════════════════════
@@ -66,7 +66,7 @@ internal sealed class DockLayoutDoc
 
 /// <summary>
 /// Tagged-union node in the persisted layout tree. Discriminated by the
-/// <see cref="Kind"/> field �?split / tabGroup / pane.
+/// <see cref="Kind"/> field — split / tabGroup / pane.
 /// </summary>
 internal sealed class DockLayoutNode
 {
@@ -103,7 +103,7 @@ internal sealed class DockLayoutNode
 
     /// <summary>
     /// Visual chrome preset for tabGroup nodes ("win11" | "flat" | "titleBar").
-    /// Missing/null = "win11" (back-compat �?legacy layout files predate the
+    /// Missing/null = "win11" (back-compat — legacy layout files predate the
     /// field). Spec 045 §4.6.
     /// </summary>
     [JsonPropertyName("tabChrome")]
@@ -118,7 +118,7 @@ internal sealed class DockLayoutNode
     public int? SelectedIndex { get; set; }
 
     /// <summary>
-    /// Spec 046 §6.7 �?group role on tabGroup nodes:
+    /// Spec 046 §6.7 — group role on tabGroup nodes:
     /// "general" | "documentArea" | "toolWindowStrip". Omitted when "general"
     /// (the default for back-compat). Unknown strings round-trip as "general"
     /// with a serializer warning.
@@ -158,7 +158,7 @@ internal sealed class DockLayoutNode
 }
 
 /// <summary>
-/// Serialized pane (leaf) �?title + key + state envelope + role discriminator
+/// Serialized pane (leaf) — title + key + state envelope + role discriminator
 /// + permission overrides. Adapter rehydrates content via OnContentCreated.
 /// </summary>
 internal sealed class DockLayoutPane
@@ -187,7 +187,7 @@ internal sealed class DockLayoutPane
     [JsonPropertyName("previousContainer")]
     public string? PreviousContainer { get; set; }
 
-    /// <summary>Per-pane permission overrides �?written only when they differ from role default.</summary>
+    /// <summary>Per-pane permission overrides — written only when they differ from role default.</summary>
     [JsonPropertyName("canClose")]    public bool? CanClose { get; set; }
     /// <summary>Per-pane permission override.</summary>
     [JsonPropertyName("canPin")]      public bool? CanPin { get; set; }
@@ -205,7 +205,7 @@ internal sealed class DockLayoutPane
     [JsonPropertyName("canDockAsToolWindow")] public bool? CanDockAsToolWindow { get; set; }
 
     /// <summary>
-    /// Spec 046 §6.7 �?<see cref="ToolWindow.AllowedSides"/> mask, persisted
+    /// Spec 046 §6.7 — <see cref="ToolWindow.AllowedSides"/> mask, persisted
     /// as an array of <c>"left" | "top" | "right" | "bottom"</c> strings.
     /// Omitted when the value is <see cref="DockSides.All"/> (the default
     /// for back-compat). Unknown side strings are dropped at read time

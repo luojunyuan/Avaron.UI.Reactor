@@ -70,7 +70,7 @@ public sealed record FloatingDockWindow
 /// <strong>Not a parallel writable surface.</strong> Apps interact via the
 /// controlled <see cref="DockManager.Layout"/> prop plus the round-trip
 /// events on <see cref="DockManager"/>. The model surface is exposed to
-/// <see cref="IDockLayoutStrategy"/> and devtools (spec 045 §8.2) �?not
+/// <see cref="IDockLayoutStrategy"/> and devtools (spec 045 §8.2) — not
 /// pane-content components.
 /// </para>
 /// </remarks>
@@ -113,7 +113,7 @@ public sealed class DockHostModel
     /// Each entry carries the pane + best-effort bounds: today the
     /// dimensions reflect the spec values captured when the window
     /// opened, and <c>X</c>/<c>Y</c> are <c>0</c>. Live position /
-    /// size tracking is a §2.6 follow-up �?callers that depend on
+    /// size tracking is a §2.6 follow-up — callers that depend on
     /// current bounds should read off the underlying window rather
     /// than trusting this snapshot.
     /// </remarks>
@@ -189,7 +189,7 @@ public sealed class DockHostModel
     /// <para>
     /// When <see cref="LayoutStrategy"/> is supplied (§5.3.6 / tracking
     /// §2.13), the strategy's <c>BeforeInsert*</c> hook runs first.
-    /// Returning <c>true</c> short-circuits the default insertion �?the
+    /// Returning <c>true</c> short-circuits the default insertion — the
     /// strategy is responsible for whatever placement it performed via
     /// the model surface. Returning <c>false</c> queues the default
     /// <see cref="PendingMutation.DockOp"/> and then fires the
@@ -202,7 +202,7 @@ public sealed class DockHostModel
         ArgumentNullException.ThrowIfNull(content);
         ThrowIfOffThread();
 
-        // §2.13 �?Before* dispatch. The strategy may pin to a side, dock
+        // §2.13 — Before* dispatch. The strategy may pin to a side, dock
         // elsewhere, or skip the operation entirely. Subtype-dispatch
         // routes Document vs ToolWindow to the right interface method.
         if (LayoutStrategy is { } strategy)
@@ -225,7 +225,7 @@ public sealed class DockHostModel
 
         Pending.Add(new PendingMutation.DockOp(content, target));
 
-        // §2.13 �?After* dispatch. Runs after the default routing has
+        // §2.13 — After* dispatch. Runs after the default routing has
         // been queued so the strategy can layer adjustments on top
         // (size hints, side pinning, activation).
         if (LayoutStrategy is { } postStrategy)
@@ -240,7 +240,7 @@ public sealed class DockHostModel
     }
 
     /// <summary>
-    /// Spec 046 §6.4 �?group-targeted dock. Inserts <paramref name="content"/>
+    /// Spec 046 §6.4 — group-targeted dock. Inserts <paramref name="content"/>
     /// into the specific <paramref name="targetGroup"/> at <paramref name="target"/>.
     /// <paramref name="targetGroup"/> must come from the current layout snapshot
     /// (e.g. captured at layout-build time, or resolved from <see cref="Root"/>);
@@ -251,9 +251,9 @@ public sealed class DockHostModel
     /// This is the explicit-control escape hatch for placements the
     /// role/category routing in <see cref="Dock(DockableContent, DockTarget)"/>
     /// can't express. The overload is <em>trusted</em>: it does NOT consult
-    /// <see cref="DockTabGroup.Role"/> compatibility (per spec §9 Q3) �?the
+    /// <see cref="DockTabGroup.Role"/> compatibility (per spec §9 Q3) — the
     /// caller is taking responsibility for the placement. Pass through
-    /// <see cref="LayoutStrategy"/> hooks is also skipped �?strategies that
+    /// <see cref="LayoutStrategy"/> hooks is also skipped — strategies that
     /// want to redirect should override <c>Dock(content, target)</c> via
     /// <c>BeforeInsert*</c>, possibly calling this overload from inside.
     ///
@@ -261,7 +261,7 @@ public sealed class DockHostModel
     /// If <paramref name="targetGroup"/> can't be resolved against the
     /// current layout (e.g. the caller passed a stale group), the
     /// operation is a no-op and a <c>Note</c>-kind diagnostic is queued
-    /// to the <c>DockOperationLog</c> �?no exception thrown, matching
+    /// to the <c>DockOperationLog</c> — no exception thrown, matching
     /// the model's best-effort feel.
     /// </para>
     /// </remarks>
@@ -321,15 +321,15 @@ public sealed class DockHostModel
 
     /// <summary>Pins <paramref name="toolWindow"/> to <paramref name="side"/>.</summary>
     /// <remarks>
-    /// Spec 045 §5.3.6 �?strategies use this to route by category.
+    /// Spec 045 §5.3.6 — strategies use this to route by category.
     ///
     /// <para>
-    /// Spec 046 §6.6 / §9 Q4 �?throws <see cref="InvalidOperationException"/>
+    /// Spec 046 §6.6 / §9 Q4 — throws <see cref="InvalidOperationException"/>
     /// when <paramref name="side"/> is not in <paramref name="toolWindow"/>'s
     /// <see cref="ToolWindow.AllowedSides"/> mask. The exception message
     /// includes the tool window's title/key and the mask, for diagnostics.
     /// Strategies that need to bypass the mask should clear it before
-    /// calling �?<c>toolWindow with { AllowedSides = DockSides.All }</c>.
+    /// calling — <c>toolWindow with { AllowedSides = DockSides.All }</c>.
     /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
@@ -350,7 +350,7 @@ public sealed class DockHostModel
         OnMutationQueued?.Invoke();
     }
 
-    // Pending mutation queue �?the reconciler drains it on each render pass.
+    // Pending mutation queue — the reconciler drains it on each render pass.
     // Tests and strategies read this to verify decisions.
     internal List<PendingMutation> Pending { get; } = new();
 
@@ -360,7 +360,7 @@ public sealed class DockHostModel
     /// tick so the reconciler drains the queue on the next render pass.
     /// Null when the model is detached (unit-test usage or pre-mount).
     /// </summary>
-    /// <remarks>Spec 045 §2.16 �?drain trigger.</remarks>
+    /// <remarks>Spec 045 §2.16 — drain trigger.</remarks>
     internal Action? OnMutationQueued { get; set; }
 
     /// <summary>
@@ -383,13 +383,13 @@ public sealed class DockHostModel
 
 /// <summary>
 /// Sealed algebra of model mutations queued for the reconciler to apply on
-/// the next render pass. Internal �?exposed to strategy tests via
+/// the next render pass. Internal — exposed to strategy tests via
 /// <see cref="DockHostModel.Pending"/> through InternalsVisibleTo.
 /// </summary>
 internal abstract record PendingMutation
 {
     internal sealed record DockOp(DockableContent Content, DockTarget Target) : PendingMutation;
-    /// <summary>Spec 046 §6.4 �?group-targeted dock.</summary>
+    /// <summary>Spec 046 §6.4 — group-targeted dock.</summary>
     internal sealed record DockToGroupOp(DockableContent Content, DockTabGroup TargetGroup, DockTarget Target) : PendingMutation;
     internal sealed record FloatOp(DockableContent Content) : PendingMutation;
     internal sealed record HideOp(ToolWindow ToolWindow) : PendingMutation;

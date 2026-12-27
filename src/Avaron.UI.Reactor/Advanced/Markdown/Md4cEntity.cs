@@ -1,7 +1,7 @@
-﻿// C# port of Martin Mit谩拧's md4c Markdown parser entity table.
+// C# port of Martin Mitáš's md4c Markdown parser entity table.
 // Ported from md4c/src/entity.h, md4c/src/entity.c
 //
-// AI-HINT: Auto-generated lookup table 鈥?~2100 HTML named entities mapping to Unicode codepoints.
+// AI-HINT: Auto-generated lookup table — ~2100 HTML named entities mapping to Unicode codepoints.
 // Used by the inline parser to resolve &amp; sequences. Binary search by entity name.
 // Retained by design (issue #433 item 5): Markdown() needs entity decoding for native
 // text rendering and System.Net.WebUtility.HtmlDecode does not cover the full

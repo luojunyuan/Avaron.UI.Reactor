@@ -33,7 +33,7 @@ public enum DashStyle
 }
 
 /// <summary>
-/// Result of <see cref="ChartPalette.Harden"/> 閳?contains the adjusted palette
+/// Result of <see cref="ChartPalette.Harden"/> — contains the adjusted palette
 /// plus diagnostic diffs showing what changed.
 /// </summary>
 public sealed class HardenResult
@@ -44,7 +44,7 @@ public sealed class HardenResult
     /// <summary>Per-color diffs showing what changed from input to output.</summary>
     public required IReadOnlyList<HardenDiff> Diffs { get; init; }
 
-    /// <summary>True if no adjustments were needed 閳?input palette already passed all checks.</summary>
+    /// <summary>True if no adjustments were needed — input palette already passed all checks.</summary>
     public required bool PassedWithoutChanges { get; init; }
 }
 
@@ -61,7 +61,7 @@ public sealed class HardenOptions
     /// <summary>Minimum WCAG non-text contrast ratio between any two series colors. Default 3.0.</summary>
     public double MinPairwiseContrast { get; init; } = 3.0;
 
-    /// <summary>Minimum 铻朎 in simulated colorblind space between any two series. Default 10.</summary>
+    /// <summary>Minimum ΔE in simulated colorblind space between any two series. Default 10.</summary>
     public double MinColorblindDeltaE { get; init; } = 10.0;
 
     /// <summary>Minimum contrast ratio of each color against the background. Default 3.0.</summary>
@@ -104,7 +104,7 @@ public sealed class ChartPalette
     /// <summary>Number of colors in this palette.</summary>
     public int Count => _colors.Length;
 
-    /// <summary>Gets the color at the specified index (wraps for indices 閳?Count).</summary>
+    /// <summary>Gets the color at the specified index (wraps for indices ≥ Count).</summary>
     public D3.D3Color this[int index] => _colors[((index % _colors.Length) + _colors.Length) % _colors.Length];
 
     /// <summary>Gets all colors in this palette.</summary>
@@ -130,7 +130,7 @@ public sealed class ChartPalette
         _ => [],
     };
 
-    // 閳光偓閳光偓 Default cycles 閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓
+    // ── Default cycles ──────────────────────────────────────────────
 
     internal static readonly MarkerShape[] DefaultMarkerCycle =
     [
@@ -144,10 +144,10 @@ public sealed class ChartPalette
         DashStyle.Dash6_2_2_2, DashStyle.Dash8_4, DashStyle.Dash1_1,
     ];
 
-    // 閳光偓閳光偓 Curated palettes (Tier 1) 閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓
+    // ── Curated palettes (Tier 1) ───────────────────────────────────
 
     /// <summary>
-    /// Okabe-Ito 8-color palette 閳?designed for universal color vision.
+    /// Okabe-Ito 8-color palette — designed for universal color vision.
     /// Safe for deuteranopia, protanopia, and tritanopia.
     /// </summary>
     public static readonly ChartPalette OkabeIto = new(
@@ -163,7 +163,7 @@ public sealed class ChartPalette
     ]);
 
     /// <summary>
-    /// IBM Design Language 5-color palette 閳?accessible categorical palette.
+    /// IBM Design Language 5-color palette — accessible categorical palette.
     /// </summary>
     public static readonly ChartPalette IBM = new(
     [
@@ -175,7 +175,7 @@ public sealed class ChartPalette
     ]);
 
     /// <summary>
-    /// Viridis-inspired 6-color discrete palette 閳?perceptually uniform.
+    /// Viridis-inspired 6-color discrete palette — perceptually uniform.
     /// </summary>
     public static readonly ChartPalette Viridis = new(
     [
@@ -188,7 +188,7 @@ public sealed class ChartPalette
     ]);
 
     /// <summary>
-    /// Cividis 6-color discrete palette 閳?optimized for color vision deficiency.
+    /// Cividis 6-color discrete palette — optimized for color vision deficiency.
     /// </summary>
     public static readonly ChartPalette Cividis = new(
     [
@@ -201,7 +201,7 @@ public sealed class ChartPalette
     ]);
 
     /// <summary>
-    /// Fluent default palette 閳?matches WinUI design language.
+    /// Fluent default palette — matches WinUI design language.
     /// </summary>
     public static readonly ChartPalette FluentDefault = new(
     [
@@ -215,7 +215,7 @@ public sealed class ChartPalette
         new(194, 57, 179),  // Fluent magenta
     ]);
 
-    // 閳光偓閳光偓 Factory methods 閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓
+    // ── Factory methods ─────────────────────────────────────────────
 
     /// <summary>
     /// Creates a palette from curated colors that have been pre-verified for accessibility.
@@ -237,7 +237,7 @@ public sealed class ChartPalette
     /// already hold the colors in an <see cref="IReadOnlyList{T}"/> (e.g. the pie
     /// <c>.SetColors(...)</c> scanner palette, issue #645). Produces an identical Tier-3 palette
     /// but avoids the extra array allocation the <c>params</c> overload incurs when the source is
-    /// not already a <c>D3Color[]</c> 閳?the list is materialized exactly once.
+    /// not already a <c>D3Color[]</c> — the list is materialized exactly once.
     /// </summary>
     internal static ChartPalette FromColors(IReadOnlyList<D3.D3Color> colors)
     {
@@ -246,7 +246,7 @@ public sealed class ChartPalette
     }
 
     /// <summary>
-    /// Creates a palette from raw colors 閳?escape hatch with no validation (Tier 4).
+    /// Creates a palette from raw colors — escape hatch with no validation (Tier 4).
     /// Triggers scanner warning A11Y_CHART_012.
     /// </summary>
     public static ChartPalette FromRaw(params D3.D3Color[] colors)
@@ -255,7 +255,7 @@ public sealed class ChartPalette
         return new([.. colors]);
     }
 
-    // 閳光偓閳光偓 Harden utility 閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓
+    // ── Harden utility ──────────────────────────────────────────────
 
     /// <summary>
     /// Checks and adjusts colors for WCAG contrast, colorblind safety, and
@@ -273,7 +273,7 @@ public sealed class ChartPalette
         {
             bool passChanged = false;
 
-            // Check pairwise WCAG non-text contrast 閳?3:1
+            // Check pairwise WCAG non-text contrast ≥ 3:1
             for (int i = 0; i < adjusted.Length; i++)
             {
                 for (int j = i + 1; j < adjusted.Length; j++)
@@ -288,7 +288,7 @@ public sealed class ChartPalette
                 }
             }
 
-            // Check pairwise 铻朎 under colorblind simulation
+            // Check pairwise ΔE under colorblind simulation
             for (int i = 0; i < adjusted.Length; i++)
             {
                 for (int j = i + 1; j < adjusted.Length; j++)
@@ -305,7 +305,7 @@ public sealed class ChartPalette
 
             // Check each color against the background(s) it must remain legible on. When
             // the caller declares a single representative background (issue #633), the set
-            // is just {active} 閳?a palette is only penalized for a background it will
+            // is just {active} — a palette is only penalized for a background it will
             // actually render on. Otherwise the palette is theme-agnostic and must clear
             // contrast against *either* fixed background, so the set is {light, dark}.
             // Both cases share this one path.
@@ -333,7 +333,7 @@ public sealed class ChartPalette
                 // near-black background (you cannot get darker than black) and lightening
                 // can never satisfy a near-white one, so a fixed luminance-ordering rule
                 // would pick an impossible direction and echo a still-failing color back
-                // (issue #633 M2 閳?the same bad-fix-suggestion class as #628/#629). Build
+                // (issue #633 M2 — the same bad-fix-suggestion class as #628/#629). Build
                 // both candidates and keep whichever raises contrast against the target
                 // background the most.
                 var (l, c, h) = RgbToLch(adjusted[i]);
@@ -345,7 +345,7 @@ public sealed class ChartPalette
 
                 // Series distinguishability takes priority: a color and its background
                 // both being legible is impossible to guarantee for every theme when
-                // colors must also stay 閳?:1 apart from each other. Only apply the
+                // colors must also stay ≥3:1 apart from each other. Only apply the
                 // background nudge when it does not push this color below the pairwise
                 // minimum against any other series.
                 bool breaksPairwise = false;
@@ -389,7 +389,7 @@ public sealed class ChartPalette
         };
     }
 
-    // 閳光偓閳光偓 Color science utilities 閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓
+    // ── Color science utilities ──────────────────────────────────────
 
     /// <summary>
     /// Computes WCAG 2.x contrast ratio between two colors (1:1 to 21:1).
@@ -421,7 +421,7 @@ public sealed class ChartPalette
         => c <= 0.0031308 ? 12.92 * c : 1.055 * Math.Pow(c, 1.0 / 2.4) - 0.055;
 
     /// <summary>
-    /// Computes CIE76 铻朎 between two colors (Euclidean distance in Lab).
+    /// Computes CIE76 ΔE between two colors (Euclidean distance in Lab).
     /// </summary>
     public static double DeltaE(D3.D3Color a, D3.D3Color b)
     {
@@ -434,7 +434,7 @@ public sealed class ChartPalette
     }
 
     /// <summary>
-    /// Minimum 铻朎 across deuteranopia, protanopia, and tritanopia simulations.
+    /// Minimum ΔE across deuteranopia, protanopia, and tritanopia simulations.
     /// </summary>
     internal static double MinColorblindDeltaE(D3.D3Color a, D3.D3Color b)
     {
@@ -445,11 +445,11 @@ public sealed class ChartPalette
         return min;
     }
 
-    // 閳光偓閳光偓 RGB 閳?Lab 閳?LCH conversions 閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓
+    // ── RGB ↔ Lab ↔ LCH conversions ────────────────────────────────
 
     internal static (double L, double a, double b) RgbToLab(D3.D3Color c)
     {
-        // sRGB 閳?linear RGB 閳?XYZ (D65) 閳?Lab
+        // sRGB → linear RGB → XYZ (D65) → Lab
         double r = LinearizeChannel(c.R / 255.0);
         double g = LinearizeChannel(c.G / 255.0);
         double b = LinearizeChannel(c.B / 255.0);
@@ -512,7 +512,7 @@ public sealed class ChartPalette
             ClampByte(GammaChannel(bl) * 255));
     }
 
-    // 閳光偓閳光偓 Colorblind simulation (Brettel 1997, simplified) 閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓
+    // ── Colorblind simulation (Brettel 1997, simplified) ───────────────
     //
     // These use simplified channel-mixing matrices rather than the full
     // Brettel two-plane spectral projection. This is an approximation that
@@ -549,7 +549,7 @@ public sealed class ChartPalette
             ClampByte((0.475 * g + 0.525 * b) * 255));
     }
 
-    // 閳光偓閳光偓 Private helpers 閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓閳光偓
+    // ── Private helpers ─────────────────────────────────────────────
 
     private static void AdjustPairLightness(D3.D3Color[] colors, int i, int j)
     {

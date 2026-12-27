@@ -11,24 +11,24 @@ namespace Avaron.UI.Reactor.Docking;
 /// consumer's re-render scope is the smallest slice that can answer the
 /// question:
 /// <list type="bullet">
-///   <item><see cref="UseDockHost"/> â€?re-renders only when the *host model
+///   <item><see cref="UseDockHost"/> â€” re-renders only when the *host model
 ///   instance* changes (rare; mostly mount/unmount).</item>
-///   <item><see cref="UseActivePaneKey"/> â€?re-renders only when the active
+///   <item><see cref="UseActivePaneKey"/> â€” re-renders only when the active
 ///   key changes. Tab focus across the whole layout naturally invalidates
 ///   one consumer of this hook per pane subtree.</item>
-///   <item><see cref="UseIsActivePane"/> â€?re-renders only on transitions
+///   <item><see cref="UseIsActivePane"/> â€” re-renders only on transitions
 ///   (falseâ†’true or trueâ†’false).</item>
-///   <item><see cref="UsePane"/> â€?fixed identity for the lifetime of the
+///   <item><see cref="UsePane"/> â€” fixed identity for the lifetime of the
 ///   pane subtree. Throws when called outside any pane content.</item>
-///   <item><see cref="UseDockState"/> â€?re-renders per pane on transitions
-///   (Docked â†?Floating â†?Hidden â†?â€?.</item>
-///   <item><see cref="UseDockLayout"/> â€?wide-net; re-renders on any
+///   <item><see cref="UseDockState"/> â€” re-renders per pane on transitions
+///   (Docked â†’ Floating â†’ Hidden â†’ â€¦).</item>
+///   <item><see cref="UseDockLayout"/> â€” wide-net; re-renders on any
 ///   structural change. Used by devtools; rarely by pane content.</item>
 /// </list>
 ///
 /// <para>
 /// The hooks are extension methods on <see cref="RenderContext"/> so the
-/// call site reads <c>ctx.UseDockHost()</c> â€?symmetric with the other
+/// call site reads <c>ctx.UseDockHost()</c> â€” symmetric with the other
 /// context hooks like <c>UseColorScheme</c>.
 /// </para>
 /// </remarks>
@@ -59,7 +59,7 @@ public static class DockHooks
 
     /// <summary>
     /// Returns true when the *enclosing pane* is the host's currently-active
-    /// pane. Re-renders the consumer only on the false â†?true transition.
+    /// pane. Re-renders the consumer only on the false â†” true transition.
     /// </summary>
     /// <remarks>
     /// Resolves "the enclosing pane" via <see cref="UsePane"/>; returns
@@ -104,8 +104,8 @@ public static class DockHooks
     }
 
     /// <summary>
-    /// Returns a wide snapshot of the dock layout â€?re-renders the consumer
-    /// on any structural change. Documented as "used sparingly â€?devtools,
+    /// Returns a wide snapshot of the dock layout â€” re-renders the consumer
+    /// on any structural change. Documented as "used sparingly â€” devtools,
     /// not pane content."
     /// </summary>
     /// <remarks>Spec 045 Â§5.3.11. Returns null outside any host.</remarks>
@@ -156,7 +156,7 @@ public static class DockHooks
     /// colons in the user-supplied portions so two panes whose
     /// <see cref="DockableContent.Key"/> values share a string
     /// representation but differ in runtime type (e.g. <c>"42"</c> vs.
-    /// <c>42</c>) get independent persisted slots â€?and so user keys
+    /// <c>42</c>) get independent persisted slots â€” and so user keys
     /// containing <c>:</c> can't construct ambiguous scopes. Spec Â§2.9.
     /// </summary>
     /// <remarks>
@@ -176,7 +176,7 @@ public static class DockHooks
     }
 
     // Escape `%` first (otherwise it would double-escape), then `:` and
-    // `|` which are the structural separators. Allocation-light â€?only
+    // `|` which are the structural separators. Allocation-light â€” only
     // copies the string when an escape is actually required.
     private static string EscapeKeySegment(string segment)
     {

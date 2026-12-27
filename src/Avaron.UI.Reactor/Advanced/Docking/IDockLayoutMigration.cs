@@ -6,7 +6,7 @@ namespace Avaron.UI.Reactor.Docking;
 /// Layout-JSON schema migration step. Registered with the layout-migration
 /// registry exposed on <see cref="DockManager"/> (Phase 2 wiring); the
 /// loader resolves an ordered ladder
-/// (<c>FromVersion</c>â†?c>ToVersion</c>, applied sequentially) when a
+/// (<c>FromVersion</c>â†’<c>ToVersion</c>, applied sequentially) when a
 /// persisted layout is loaded under a newer schema target.
 /// </summary>
 /// <remarks>

@@ -1,7 +1,7 @@
 namespace Avaron.UI.Reactor.Docking;
 
 /// <summary>
-/// Spec 046 §6.4 �?public façade over the layout-tree operations apps
+/// Spec 046 §6.4 — public façade over the layout-tree operations apps
 /// need to build, mutate, and inspect a <see cref="DockNode"/> tree
 /// programmatically (e.g. an "Open new document" button that should
 /// route through role-aware <see cref="DockTarget.Center"/> insert,
@@ -10,7 +10,7 @@ namespace Avaron.UI.Reactor.Docking;
 /// </summary>
 /// <remarks>
 /// Pure functional helpers over the public <see cref="DockNode"/> records
-/// �?no host, no model, no UI-thread affinity. Apps typically keep the
+/// — no host, no model, no UI-thread affinity. Apps typically keep the
 /// live layout in state (<c>UseState&lt;DockNode?&gt;</c>) and either
 /// wire <see cref="DockManager.OnLiveLayoutChanged"/> for drag-driven
 /// mutations or call these helpers from app-driven mutations (button
@@ -20,7 +20,7 @@ namespace Avaron.UI.Reactor.Docking;
 /// The internal <c>DockLayoutMutator</c> class wraps a larger set of
 /// drag-drop infrastructure operations (group-targeted inserts, shape-
 /// only override, container lookup by reference). Those aren't part of
-/// the supported app-facing API surface �?<see cref="DockLayoutOps"/>
+/// the supported app-facing API surface — <see cref="DockLayoutOps"/>
 /// is the curated subset apps should depend on.
 /// </para>
 /// </remarks>
@@ -31,9 +31,9 @@ public static class DockLayoutOps
     /// the chosen <paramref name="target"/>. For <see cref="DockTarget.Center"/>,
     /// this is the spec-046 role-aware insert: the pane lands in the
     /// first group whose <see cref="DockTabGroup.Role"/> prefers the
-    /// payload category (<see cref="Document"/> �?
+    /// payload category (<see cref="Document"/> ↔
     /// <see cref="DockGroupRole.DocumentArea"/>; <see cref="ToolWindow"/>
-    /// �?<see cref="DockGroupRole.ToolWindowStrip"/>), falling back to
+    /// ↔ <see cref="DockGroupRole.ToolWindowStrip"/>), falling back to
     /// the first group that accepts the category, falling back finally
     /// to the leftmost-descendant heuristic.
     /// </summary>
@@ -53,7 +53,7 @@ public static class DockLayoutOps
         => Native.DockLayoutMutator.InsertPaneAtTarget(root, pane, target);
 
     /// <summary>
-    /// Spec 046 §6.3 �?overload that surfaces a routing-fallback
+    /// Spec 046 §6.3 — overload that surfaces a routing-fallback
     /// diagnostic when no group's <see cref="DockTabGroup.Role"/>
     /// accepts the payload's category and the insert degraded to the
     /// pre-046 "leftmost descendant" heuristic. <paramref name="fallback"/>
@@ -103,7 +103,7 @@ public static class DockLayoutOps
 }
 
 /// <summary>
-/// Spec 046 §6.3 �?routing diagnostic returned by
+/// Spec 046 §6.3 — routing diagnostic returned by
 /// <see cref="DockLayoutOps.InsertPaneAtTarget(DockNode?, DockableContent, DockTarget, out DockRoutingFallback?)"/>
 /// when the role-aware insert couldn't find an accepting group and
 /// degraded to the pre-046 "leftmost descendant" placement.
@@ -112,6 +112,6 @@ public static class DockLayoutOps
 /// The <see cref="Description"/> is a human-readable explanation suitable
 /// for diagnostic logs or a status-bar surface. Apps can also detect the
 /// fallback condition simply by checking non-null on the out parameter
-/// �?the description is informational, not parse-targeted.
+/// — the description is informational, not parse-targeted.
 /// </remarks>
 public sealed record DockRoutingFallback(string Description);

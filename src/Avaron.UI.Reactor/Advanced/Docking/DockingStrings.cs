@@ -1,7 +1,7 @@
 namespace Avaron.UI.Reactor.Docking;
 
 // ════════════════════════════════════════════════════════════════════════
-//  Spec 045 §2.21 / §8.6 �?docking string surface.
+//  Spec 045 §2.21 / §8.6 — docking string surface.
 //
 //  Every user-facing string the docking subsystem renders flows through
 //  `DockingStrings.Get(key)`. It consults `DockingStrings.Resolver`, then
@@ -11,12 +11,12 @@ namespace Avaron.UI.Reactor.Docking;
 //  finally the English string from `DefaultEnglish` below.
 //
 //  Why also a delegate rather than direct `IntlAccessor` use?
-//   �?The drop-target overlay + side-strip controls are realized
+//   • The drop-target overlay + side-strip controls are realized
 //     WinUI `UIElement`s, not Reactor `Component`s. They don't have
 //     `UseIntl()` in scope.
-//   �?The same docking subsystem is consumed by tests + tooling
+//   • The same docking subsystem is consumed by tests + tooling
 //     contexts where no `LocaleProvider` is mounted.
-//   �?The native docking host ships no `.resw` of its own �?the
+//   • The native docking host ships no `.resw` of its own — the
 //     Phase-1 `src/Reactor.Docking.Xaml/Resources/Reactor.Docking.resw`
 //     file was retired with the wrapper assembly at the §2.29 review
 //     gate. Apps translate through their own `Reactor.resw` or the
@@ -65,7 +65,7 @@ public static class DockingStringKeys
     // Side pin (§2.5).
     public const string SidePinTooltipPrefix = "Docking.SidePin.Tooltip";
 
-    // Navigator (§2.10, deferred �?keys reserved).
+    // Navigator (§2.10, deferred — keys reserved).
     public const string NavigatorHeadingDocuments = "Docking.Navigator.Documents";
     public const string NavigatorHeadingToolWindows = "Docking.Navigator.ToolWindows";
     public const string NavigatorHeadingActive = "Docking.Navigator.Active";
@@ -108,7 +108,7 @@ public static class DockingStringKeys
 ///   then the English default, which <see cref="Get"/> supplies
 ///   itself.</description></item>
 ///   <item><description>The resolver is called from the UI thread
-///   during render / hit-test paths �?keep it allocation-light and
+///   during render / hit-test paths — keep it allocation-light and
 ///   side-effect-free.</description></item>
 ///   <item><description>Apps wiring a resolver supply a stable
 ///   delegate (not a fresh allocation per render); a typical pattern
@@ -138,7 +138,7 @@ public static class DockingStrings
     /// hot paths (drop-target overlay hit-test, side-strip tooltip,
     /// live-region announcer) where an unhandled exception would crash
     /// the host. Resolver authors that need failure observability
-    /// should log inside their resolver before throwing �?matches
+    /// should log inside their resolver before throwing — matches
     /// <c>ReactorTrace</c>'s subscriber-isolation posture.
     /// </remarks>
     public static string Get(string key)
@@ -147,7 +147,7 @@ public static class DockingStrings
         if (Resolver is { } r)
         {
             try { resolved = r.Invoke(key); }
-            catch { /* see remarks �?never propagate a buggy resolver into the host. */ }
+            catch { /* see remarks — never propagate a buggy resolver into the host. */ }
         }
         if (!string.IsNullOrEmpty(resolved)) return resolved;
         var english = DefaultEnglish(key);
@@ -171,7 +171,7 @@ public static class DockingStrings
         var template = Get(DockingStringKeys.SidePinTooltipPrefix);
         // The English default and the .resw entry both use the
         // placeholder `{paneTitle}`. We perform a simple substitution
-        // �?translators may rearrange the surrounding text but the
+        // — translators may rearrange the surrounding text but the
         // placeholder stays the same.
         return template.Replace("{paneTitle}", paneTitle ?? string.Empty, StringComparison.Ordinal);
     }
@@ -193,7 +193,7 @@ public static class DockingStrings
     }
 
     /// <summary>
-    /// English default for each known key. Source of truth �?apps
+    /// English default for each known key. Source of truth — apps
     /// localize by routing the same key strings through
     /// <see cref="Resolver"/>. No built-in `.resw` ships with the
     /// docking subsystem today.

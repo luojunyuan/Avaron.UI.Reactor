@@ -8,7 +8,7 @@ namespace Avaron.UI.Reactor.Docking;
 /// tear-out, otherwise null).
 /// </summary>
 /// <remarks>
-/// Spec 045 §4.3. Phase 1 is intentionally minimal �?Phase 2's
+/// Spec 045 §4.3. Phase 1 is intentionally minimal — Phase 2's
 /// <c>DockHostModel</c> introduces a richer mutation handle (§5.3.10).
 /// </remarks>
 public sealed record DockTabGroupContext(DockableContent? DraggedSource);

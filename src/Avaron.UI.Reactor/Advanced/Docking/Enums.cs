@@ -13,11 +13,11 @@ public enum TabPosition
 
 /// <summary>
 /// Visual chrome preset applied to a <see cref="DockTabGroup"/>'s tab strip.
-/// Maps onto WinUI <c>TabView</c> resource-dictionary overrides �?the
+/// Maps onto WinUI <c>TabView</c> resource-dictionary overrides — the
 /// underlying control and accessibility tree are unchanged across presets.
 /// </summary>
 /// <remarks>
-/// Spec 045 §4.6 �?partial close-out. Selecting a preset doesn't replace
+/// Spec 045 §4.6 — partial close-out. Selecting a preset doesn't replace
 /// the control's template; it scopes a handful of theme-resource overrides
 /// to that one <c>TabView</c>. New presets land additively; default is
 /// <see cref="Win11"/> so existing layouts re-render unchanged.
@@ -104,7 +104,7 @@ public enum DockGroupRole
     /// <summary>
     /// The document well. Preferred target for <see cref="Document"/>
     /// inserts via <c>Dock(Center)</c>; rejects <see cref="ToolWindow"/>
-    /// drops by default. Implicitly <c>ShowWhenEmpty</c> �?survives the
+    /// drops by default. Implicitly <c>ShowWhenEmpty</c> — survives the
     /// post-close cull pass so the well remains a visible drop target
     /// after the last document closes.
     /// </summary>
@@ -152,8 +152,8 @@ public enum DockSides
     All = Left | Top | Right | Bottom,
 }
 
-/// <summary>Extension helpers for <see cref="DockSide"/> �?<see cref="DockSides"/>.</summary>
-/// <remarks>Spec 046 §6.2 / §6.6. Single-side enum �?flag mask conversion
+/// <summary>Extension helpers for <see cref="DockSide"/> ↔ <see cref="DockSides"/>.</summary>
+/// <remarks>Spec 046 §6.2 / §6.6. Single-side enum → flag mask conversion
 /// used at the drop-target filter call site.</remarks>
 public static class DockSideExtensions
 {

@@ -19,7 +19,7 @@ namespace Avaron.UI.Reactor.Docking;
 /// </para>
 ///
 /// <para>
-/// Strategies receive a <see cref="DockHostModel"/> mutable handle â€?not
+/// Strategies receive a <see cref="DockHostModel"/> mutable handle â€” not
 /// the immutable <see cref="DockNode"/> tree. This is the same model
 /// instance the reconciler reads from (spec 045 Â§5.3.10).
 /// </para>
@@ -36,7 +36,7 @@ namespace Avaron.UI.Reactor.Docking;
 ///         }
 ///         return false;
 ///     }
-///     // â€?other members no-op â€?
+///     // â€¦ other members no-op â€¦
 /// }
 /// </code>
 /// </para>
@@ -50,7 +50,7 @@ public interface IDockLayoutStrategy
     /// </summary>
     bool BeforeInsertDocument(DockHostModel model, Document document) => false;
 
-    /// <summary>Post-insert hook for documents â€?runs after default routing.</summary>
+    /// <summary>Post-insert hook for documents â€” runs after default routing.</summary>
     void AfterInsertDocument(DockHostModel model, Document document) { }
 
     /// <summary>
@@ -60,6 +60,6 @@ public interface IDockLayoutStrategy
     /// </summary>
     bool BeforeInsertToolWindow(DockHostModel model, ToolWindow toolWindow) => false;
 
-    /// <summary>Post-insert hook for tool windows â€?runs after default routing.</summary>
+    /// <summary>Post-insert hook for tool windows â€” runs after default routing.</summary>
     void AfterInsertToolWindow(DockHostModel model, ToolWindow toolWindow) { }
 }

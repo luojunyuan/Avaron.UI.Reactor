@@ -9,7 +9,7 @@ namespace Avaron.UI.Reactor.Docking;
 /// <remarks>
 /// Each slice of dock state is a separate <see cref="Context{T}"/> so a
 /// consumer that hooks one slice (e.g. <c>UseActivePaneKey</c>) only
-/// re-renders when that specific slice changes â€?selector-style precision
+/// re-renders when that specific slice changes â€” selector-style precision
 /// per the spec, achieved by Reactor's existing context-change scope
 /// (which only invalidates components subscribed to the changed context).
 /// </remarks>
@@ -27,14 +27,14 @@ public static class DockContexts
     /// <summary>Per-pane current dock state (Docked/Floating/AutoHidden/...). Default <see cref="DockPaneState.Docked"/>.</summary>
     public static readonly Context<DockPaneState> PaneState = new(defaultValue: DockPaneState.Docked);
 
-    /// <summary>Wide-net layout snapshot â€?re-renders consumer on any structural change. Use sparingly.</summary>
+    /// <summary>Wide-net layout snapshot â€” re-renders consumer on any structural change. Use sparingly.</summary>
     public static readonly Context<DockLayoutSnapshot?> LayoutSnapshot = new(defaultValue: null);
 }
 
 /// <summary>
 /// Immutable snapshot of a dock host's structural state, surfaced via
 /// <see cref="DockHooks.UseDockLayout"/>. Wide-net subscription:
-/// consumers re-render on any structural change (use sparingly â€?meant
+/// consumers re-render on any structural change (use sparingly â€” meant
 /// for devtools, not for pane content).
 /// </summary>
 /// <remarks>Spec 045 Â§5.3.11.</remarks>

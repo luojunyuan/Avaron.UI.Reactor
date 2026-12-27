@@ -1,22 +1,22 @@
-﻿using System.Linq;
+using System.Linq;
 using System.Windows.Controls;
 
 namespace Avaron.UI.Reactor.Docking.Native;
 
 /// <summary>
-/// Spec 046 搂6.3 鈥?payload category used by the role-aware router to
+/// Spec 046 §6.3 — payload category used by the role-aware router to
 /// decide which <see cref="DockTabGroup.Role"/> values accept a given
 /// <see cref="DockableContent"/> insert.
 /// </summary>
 
 
-// Spec 046 搂6.3 鈥?DockRoutingFallback is the public type
+// Spec 046 §6.3 — DockRoutingFallback is the public type
 // (Avaron.UI.Reactor.Docking.DockRoutingFallback) so apps can consume
 // the routing-diagnostic surface via DockLayoutOps. The internal mutator
 // constructs and returns the same record type. See DockLayoutOps.cs.
 
 /// <summary>
-/// Spec 046 搂6.6 鈥?drag-drop drop-target filter. Decides whether a given
+/// Spec 046 §6.6 — drag-drop drop-target filter. Decides whether a given
 /// pane <em>payload</em> can land at a given target on a given group.
 /// </summary>
 internal static class DockDropFilter
@@ -25,10 +25,10 @@ internal static class DockDropFilter
     /// Returns <c>true</c> when the payload may land at the target relative
     /// to the candidate group. Two reject conditions, evaluated in order:
     /// (a) the group's <see cref="DockTabGroup.Role"/> rejects the payload's
-    /// category (spec 搂6.3 matrix); (b) the payload is a <see cref="ToolWindow"/>
+    /// category (spec §6.3 matrix); (b) the payload is a <see cref="ToolWindow"/>
     /// whose <see cref="ToolWindow.AllowedSides"/> mask excludes the
     /// <em>logical</em> side of the target (RTL: logical side is the
-    /// caller's responsibility per spec 045 搂8.8).
+    /// caller's responsibility per spec 045 §8.8).
     /// </summary>
     public static bool CanDropInto(DockTabGroup target, DockableContent payload, DockSide? targetSide)
     {
@@ -45,7 +45,7 @@ internal static class DockDropFilter
     /// Convenience overload: variant for the layout-root edge targets where
     /// no specific group exists (the drop attaches to the layout's edge,
     /// not a group). Only the <see cref="ToolWindow.AllowedSides"/> mask
-    /// matters here 鈥?there is no group role to consult.
+    /// matters here — there is no group role to consult.
     /// </summary>
     public static bool CanDockAtEdge(DockableContent payload, DockSide side)
     {
@@ -74,8 +74,8 @@ internal static class DockDropFilter
     };
 }
 
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
-//  Spec 045 搂2.4 鈥?immutable layout mutation for the drag pipeline.
+// ════════════════════════════════════════════════════════════════════════
+//  Spec 045 §2.4 — immutable layout mutation for the drag pipeline.
 //
 //  Given a current root node + a removed pane (the dragged source) + a
 //  target descriptor, returns a new root that places the pane at the
@@ -83,17 +83,17 @@ internal static class DockDropFilter
 //  no shared state, no model-side mutation. Higher-level callers
 //  (DockHostNativeComponent) feed the result back into their layout state.
 //
-//  Per spec 搂2.4 + 搂8.10: this path runs on the UI thread inside the
-//  drag-end handler. There is no concurrency story here 鈥?each call
+//  Per spec §2.4 + §8.10: this path runs on the UI thread inside the
+//  drag-end handler. There is no concurrency story here — each call
 //  consumes a snapshot and yields a snapshot.
-// 鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲
+// ════════════════════════════════════════════════════════════════════════
 
 internal static class DockLayoutMutator
 {
-    // 鈹€鈹€ Shape-only override helpers (spec 045 搂2.30) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+    // ── Shape-only override helpers (spec 045 §2.30) ────────────────────
     //
     // The host's internal `layoutOverride` stores just the SHAPE of the
-    // user's drag-modified tree 鈥?splits, tab groups, pane Keys 鈥?not
+    // user's drag-modified tree — splits, tab groups, pane Keys — not
     // the full `DockableContent` records (which carry Content, Title,
     // CanClose, etc.). Storing full records would freeze a snapshot of
     // app state at drag-time; subsequent app re-renders couldn't push
@@ -110,7 +110,7 @@ internal static class DockLayoutMutator
 
     /// <summary>
     /// Strip <see cref="DockableContent"/> records down to just their
-    /// <see cref="DockableContent.Key"/> 鈥?used by the host before
+    /// <see cref="DockableContent.Key"/> — used by the host before
     /// storing a user-mutated tree in <c>layoutOverride</c>. The
     /// resulting tree is "shape-only": preserves split orientations,
     /// tab-group structure, and pane identity, but carries no
@@ -118,8 +118,8 @@ internal static class DockLayoutMutator
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// A <see cref="DockableContent"/> leaf is encountered with a
-    /// <c>null</c> Key. Spec 045 搂4.2 requires every docked pane to
-    /// carry a non-null Key 鈥?without one, the resolve step in
+    /// <c>null</c> Key. Spec 045 §4.2 requires every docked pane to
+    /// carry a non-null Key — without one, the resolve step in
     /// <see cref="ResolveContents(DockNode?, DockNode?)"/> cannot
     /// substitute fresh app state and the override would silently
     /// freeze stale Content / Title.
@@ -133,7 +133,7 @@ internal static class DockLayoutMutator
                 if (leaf.Key is null)
                     throw new InvalidOperationException(
                         "DockableContent in a docked tree must carry a non-null Key. " +
-                        "Spec 045 搂4.2 鈥?shape-only overrides resolve by Key. " +
+                        "Spec 045 §4.2 — shape-only overrides resolve by Key. " +
                         $"Offending leaf has Title='{leaf.Title}'.");
                 // Keep the leaf's role so a shape leaf that never resolves
                 // (an orphan) still routes and renders as its category.
@@ -165,7 +165,7 @@ internal static class DockLayoutMutator
     /// and substitutes each leaf with the equivalent leaf from
     /// <paramref name="source"/> (matched by
     /// <see cref="DockableContent.Key"/>). Splits and tab groups carry
-    /// their orientations / selected-index from the shape 鈥?those are
+    /// their orientations / selected-index from the shape — those are
     /// host-owned state. Leaves whose key isn't found in
     /// <paramref name="source"/> remain as the shape's key-only record;
     /// callers can use this to detect orphans (e.g. panes the app
@@ -183,7 +183,7 @@ internal static class DockLayoutMutator
     /// <summary>
     /// Resolve a shape against a pre-built dictionary of known panes.
     /// Used by the host when it needs to merge multiple sources of
-    /// pane records 鈥?e.g. <c>manager.Layout</c> (app-supplied) +
+    /// pane records — e.g. <c>manager.Layout</c> (app-supplied) +
     /// model-mutator additions (panes added via
     /// <c>DockHostModel.Dock</c> that don't yet live in the app's
     /// tree). The host populates the dict and passes it in.
@@ -248,7 +248,7 @@ internal static class DockLayoutMutator
     /// <summary>
     /// Remove a pane identified by reference from a layout tree. Returns
     /// (newRoot, found). Collapses empty parent containers (a DockSplit
-    /// with zero children 鈫?null; a DockTabGroup with zero documents 鈫?
+    /// with zero children → null; a DockTabGroup with zero documents →
     /// null) so the layout doesn't accumulate dead branches.
     /// </summary>
     public static (DockNode? Root, bool Found) RemovePane(DockNode? root, DockableContent pane)
@@ -257,8 +257,8 @@ internal static class DockLayoutMutator
         if (root is null) return (null, false);
         var (intermediate, found) = RemoveInner(root, pane);
         if (!found) return (root, false);
-        // Spec 046 搂6.5 (refined per app feedback): the reserved-empty
-        // rule applies to the LAST remaining DocumentArea 鈥?extra
+        // Spec 046 §6.5 (refined per app feedback): the reserved-empty
+        // rule applies to the LAST remaining DocumentArea — extra
         // DocumentArea groups created by split-on-drag cull when they
         // run dry so the layout doesn't accumulate empty wells. Without
         // this pass, dragging a doc out of a split DocumentArea and
@@ -268,10 +268,10 @@ internal static class DockLayoutMutator
     }
 
     /// <summary>
-    /// Spec 046 搂6.5 (refined per app feedback): an empty DocumentArea
+    /// Spec 046 §6.5 (refined per app feedback): an empty DocumentArea
     /// survives ONLY when it's the only DocumentArea in the tree (the
     /// "reserved well" purpose). When at least one non-empty DocumentArea
-    /// exists anywhere in the tree, empty DocumentAreas cull 鈥?the
+    /// exists anywhere in the tree, empty DocumentAreas cull — the
     /// reserved-well role is fulfilled by the non-empty one, so the
     /// split arm that just became empty should collapse and let its
     /// surviving sibling fill the space (Scene J close-doc-in-split repro).
@@ -290,8 +290,8 @@ internal static class DockLayoutMutator
     {
         switch (node)
         {
-            // Spec 046 搂6.5: `ShowWhenEmpty = true` opts out of the prune
-            // pass 鈥?apps that explicitly want every well preserved set
+            // Spec 046 §6.5: `ShowWhenEmpty = true` opts out of the prune
+            // pass — apps that explicitly want every well preserved set
             // the flag and we honor it. The default rule applies only to
             // the implicit DocumentArea-implies-ShowWhenEmpty path.
             case DockTabGroup grp
@@ -333,7 +333,7 @@ internal static class DockLayoutMutator
     /// Walks the layout to find the immediate container (a
     /// <see cref="DockTabGroup"/>, or a bare <see cref="DockableContent"/>
     /// if the pane IS the root) holding <paramref name="pane"/>. Returns
-    /// null when the pane isn't reachable. Used by the 搂2.15 PreviousContainer
+    /// null when the pane isn't reachable. Used by the §2.15 PreviousContainer
     /// tracker to record where a pane lived before close / tear-out so a
     /// later show-from-history lands it back in the same group.
     /// </summary>
@@ -367,7 +367,7 @@ internal static class DockLayoutMutator
     }
 
     /// <summary>
-    /// Spec 045 搂2.4 鈥?pane-identity comparison used by every layout-
+    /// Spec 045 §2.4 — pane-identity comparison used by every layout-
     /// walking helper. <c>ReferenceEquals</c> is the fast path; when
     /// both panes carry a non-null <see cref="DockableContent.Key"/>,
     /// key equality is a fallback so a render-time rebuild that
@@ -376,7 +376,7 @@ internal static class DockLayoutMutator
     /// (`session.Source` captures a ref at drag start; the layout the
     /// confirm fires against may have rebuilt records). Apps that
     /// reuse a Key for two distinct panes have a contract violation
-    /// regardless 鈥?keys are spec-required to be unique within a
+    /// regardless — keys are spec-required to be unique within a
     /// host's tree.
     /// </summary>
     private static bool IsSamePane(DockableContent a, DockableContent b)
@@ -403,7 +403,7 @@ internal static class DockLayoutMutator
                     if (!IsSamePane(docs[i], pane)) continue;
                     if (docs.Count == 1)
                     {
-                        // Spec 046 搂6.5 鈥?DocumentArea groups survive empty
+                        // Spec 046 §6.5 — DocumentArea groups survive empty
                         // (reserved well). The cull is skipped here so the
                         // group remains a visible drop target after the
                         // last document closes. Other roles cull as before.
@@ -460,14 +460,14 @@ internal static class DockLayoutMutator
     /// Place <paramref name="pane"/> into <paramref name="root"/> according
     /// to the chosen drop target. The split-relative targets (Center,
     /// SplitLeft/Right/Top/Bottom) apply to the layout root since the
-    /// 搂2.3 overlay paints at the manager level; richer per-group split
-    /// targets land with 搂2.4 cross-group hit-test (separate pass).
+    /// §2.3 overlay paints at the manager level; richer per-group split
+    /// targets land with §2.4 cross-group hit-test (separate pass).
     /// </summary>
     public static DockNode InsertPaneAtTarget(DockNode? root, DockableContent pane, DockTarget target)
         => InsertPaneAtTarget(root, pane, target, out _);
 
     /// <summary>
-    /// Spec 046 搂6.3 鈥?overload that surfaces any role-aware routing
+    /// Spec 046 §6.3 — overload that surfaces any role-aware routing
     /// fallback the insert took. <paramref name="fallback"/> is non-null
     /// when a <see cref="DockTarget.Center"/> insert couldn't find a
     /// group whose <see cref="DockTabGroup.Role"/> accepts the payload
@@ -486,7 +486,7 @@ internal static class DockLayoutMutator
         // strip so the user can drag / close / identify it. Wrapping in
         // a single-document DockTabGroup matches upstream WinUI.Dock
         // behavior: every pane lives inside a tab group, even when it's
-        // the only document in that group. Spec 046 搂2.3 / 搂6.3:
+        // the only document in that group. Spec 046 §2.3 / §6.3:
         // the new sibling group's role is inferred from the pane's
         // category and the target's edge-vs-split distinction so the VS
         // "documents stay documents, tools stay tools" invariant holds.
@@ -497,10 +497,10 @@ internal static class DockLayoutMutator
             DockTarget.SplitRight  => new DockSplit(Orientation.Horizontal, new DockNode[] { root, WrapAsGroup(pane, RoleForSplitWrap(pane, root)) }),
             DockTarget.SplitTop    => new DockSplit(Orientation.Vertical,   new DockNode[] { WrapAsGroup(pane, RoleForSplitWrap(pane, root)), root }),
             DockTarget.SplitBottom => new DockSplit(Orientation.Vertical,   new DockNode[] { root, WrapAsGroup(pane, RoleForSplitWrap(pane, root)) }),
-            // Edge targets: same split semantic at the root for now. 搂2.4
+            // Edge targets: same split semantic at the root for now. §2.4
             // follow-up: edge targets become side-pin (LeftSide etc.)
             // entries when the spec's Dock* edge meaning is finalised.
-            // Spec 046 搂2.3: ToolWindow + Dock* 鈫?ToolWindowStrip (the
+            // Spec 046 §2.3: ToolWindow + Dock* → ToolWindowStrip (the
             // user dragged the tool to an edge, that IS an edge strip).
             DockTarget.DockLeft    => new DockSplit(Orientation.Horizontal, new DockNode[] { WrapAsGroup(pane, RoleForEdgeWrap(pane)), root }),
             DockTarget.DockRight   => new DockSplit(Orientation.Horizontal, new DockNode[] { root, WrapAsGroup(pane, RoleForEdgeWrap(pane)) }),
@@ -511,16 +511,16 @@ internal static class DockLayoutMutator
     }
 
     /// <summary>
-    /// Spec 046 搂6.3 鈥?payload category dispatch. <see cref="Document"/>
-    /// subclasses (including the typed <c>Document&lt;TState&gt;</c>) 鈫?<see cref="DockContentCategory.Document"/>;
-    /// <see cref="ToolWindow"/> 鈫?<see cref="DockContentCategory.ToolWindow"/>.
+    /// Spec 046 §6.3 — payload category dispatch. <see cref="Document"/>
+    /// subclasses (including the typed <c>Document&lt;TState&gt;</c>) → <see cref="DockContentCategory.Document"/>;
+    /// <see cref="ToolWindow"/> → <see cref="DockContentCategory.ToolWindow"/>.
     /// Every pane is one or the other: <see cref="DockableContent.Category"/>
     /// is abstract and internal, so no other assembly can add a pane kind.
     /// </summary>
     internal static DockContentCategory CategoryOf(DockableContent pane) => pane.Category;
 
     /// <summary>
-    /// Spec 046 搂6.3 鈥?acceptance matrix. Documents reject <see cref="DockGroupRole.ToolWindowStrip"/>;
+    /// Spec 046 §6.3 — acceptance matrix. Documents reject <see cref="DockGroupRole.ToolWindowStrip"/>;
     /// ToolWindows reject <see cref="DockGroupRole.DocumentArea"/>.
     /// <see cref="DockGroupRole.General"/> accepts every category.
     /// </summary>
@@ -535,7 +535,7 @@ internal static class DockLayoutMutator
     };
 
     /// <summary>
-    /// Spec 046 搂6.3 鈥?first-pass preference. <see cref="DockGroupRole.DocumentArea"/>
+    /// Spec 046 §6.3 — first-pass preference. <see cref="DockGroupRole.DocumentArea"/>
     /// is preferred for <see cref="DockContentCategory.Document"/>;
     /// <see cref="DockGroupRole.ToolWindowStrip"/> is preferred for
     /// <see cref="DockContentCategory.ToolWindow"/>.
@@ -548,13 +548,13 @@ internal static class DockLayoutMutator
     };
 
     /// <summary>
-    /// Spec 046 搂2.2 鈥?wrap-rule. When wrapping a single pane into a new
+    /// Spec 046 §2.2 — wrap-rule. When wrapping a single pane into a new
     /// <see cref="DockTabGroup"/> (empty root, or single-leaf root),
     /// infer the group's role from the pane's category: <see cref="Document"/>
-    /// 鈫?<see cref="DockGroupRole.DocumentArea"/>; everything else 鈫?
+    /// → <see cref="DockGroupRole.DocumentArea"/>; everything else →
     /// <see cref="DockGroupRole.General"/>. We deliberately do NOT auto-promote
     /// a lone <see cref="ToolWindow"/> to <see cref="DockGroupRole.ToolWindowStrip"/>
-    /// 鈥?strips imply edge attachment, which a free-standing wrap doesn't have.
+    /// — strips imply edge attachment, which a free-standing wrap doesn't have.
     /// </summary>
     internal static DockGroupRole InferWrapRole(DockableContent pane) =>
         CategoryOf(pane) == DockContentCategory.Document
@@ -562,7 +562,7 @@ internal static class DockLayoutMutator
             : DockGroupRole.General;
 
     /// <summary>
-    /// Spec 046 搂2.3 鈥?role for the new sibling group when a Split* target
+    /// Spec 046 §2.3 — role for the new sibling group when a Split* target
     /// wraps the pane next to <paramref name="root"/>. If the root is a
     /// single <see cref="DockTabGroup"/> whose role matches the pane's
     /// category preference, propagate that role to the new sibling (the
@@ -578,10 +578,10 @@ internal static class DockLayoutMutator
     }
 
     /// <summary>
-    /// Spec 046 搂2.3 鈥?role for the new sibling group when a Dock* edge
+    /// Spec 046 §2.3 — role for the new sibling group when a Dock* edge
     /// target attaches the pane to the layout's edge. <see cref="ToolWindow"/>
-    /// 鈫?<see cref="DockGroupRole.ToolWindowStrip"/> (the user is creating
-    /// an edge strip); <see cref="Document"/> 鈫?<see cref="DockGroupRole.DocumentArea"/>.
+    /// → <see cref="DockGroupRole.ToolWindowStrip"/> (the user is creating
+    /// an edge strip); <see cref="Document"/> → <see cref="DockGroupRole.DocumentArea"/>.
     /// </summary>
     private static DockGroupRole RoleForEdgeWrap(DockableContent pane) =>
         CategoryOf(pane) == DockContentCategory.ToolWindow
@@ -596,9 +596,9 @@ internal static class DockLayoutMutator
 
     private static DockNode AddAsTab(DockNode root, DockableContent pane, out DockRoutingFallback? fallback)
     {
-        // Spec 046 搂6.3 鈥?role-aware two-pass insert.
+        // Spec 046 §6.3 — role-aware two-pass insert.
         //   Pass 1: prefer a group whose Role matches the pane's category
-        //           (Document 鈫?DocumentArea, ToolWindow 鈫?ToolWindowStrip).
+        //           (Document ↔ DocumentArea, ToolWindow ↔ ToolWindowStrip).
         //   Pass 2: first group anywhere in the subtree whose Role accepts
         //           the pane's category.
         //   Fallback: today's leftmost-descendant behavior, with a
@@ -617,12 +617,12 @@ internal static class DockLayoutMutator
         // "leftmost descendant" behavior and surface a diagnostic.
         fallback = new DockRoutingFallback(
             $"Dock(Center) for category {category} found no accepting group; " +
-            "fell back to leftmost-descendant routing. Spec 046 搂6.3.");
+            "fell back to leftmost-descendant routing. Spec 046 §6.3.");
         return AddAsTabLeftmost(root, pane);
     }
 
     /// <summary>
-    /// Spec 046 搂6.3 鈥?recursive insert. When <paramref name="preferOnly"/>
+    /// Spec 046 §6.3 — recursive insert. When <paramref name="preferOnly"/>
     /// is true, only inserts into a group whose role is the category's
     /// first-pass preference. When false, inserts into the first group
     /// whose role accepts the category. Returns null when no candidate
@@ -657,7 +657,7 @@ internal static class DockLayoutMutator
             {
                 // Wrapping a bare leaf is only allowed on the second pass;
                 // the first pass needs an existing role-matched group, and
-                // an unwrapped leaf has no role yet. The wrap rule (搂2.2):
+                // an unwrapped leaf has no role yet. The wrap rule (§2.2):
                 // the new group's role derives from the leaf's category,
                 // NOT from the inserted pane's category, since the leaf is
                 // the existing context.
@@ -711,7 +711,7 @@ internal static class DockLayoutMutator
         => MovePaneToTarget(root, pane, target, out _);
 
     /// <summary>
-    /// Spec 046 搂6.3 鈥?overload that surfaces any role-aware routing
+    /// Spec 046 §6.3 — overload that surfaces any role-aware routing
     /// fallback the insert took. See
     /// <see cref="InsertPaneAtTarget(DockNode?, DockableContent, DockTarget, out DockRoutingFallback?)"/>.
     /// </summary>
@@ -727,13 +727,13 @@ internal static class DockLayoutMutator
         }
         // The removal keeps a now-empty DocumentArea when it was the only
         // one; once the insert adds a non-empty one, the empty well is
-        // redundant (spec 046 搂6.5), so prune again after the insert.
+        // redundant (spec 046 §6.5), so prune again after the insert.
         return PruneRedundantEmptyDocumentAreas(
             InsertPaneAtTarget(afterRemove, pane, target, out fallback));
     }
 
     /// <summary>
-    /// Spec 045 搂2.15. Re-insert <paramref name="pane"/> into the layout
+    /// Spec 045 §2.15. Re-insert <paramref name="pane"/> into the layout
     /// using <see cref="PreviousContainerTracker"/> history when available.
     /// When the remembered container is a <see cref="DockTabGroup"/> still
     /// present in the layout, the pane is folded back as a new tab in that
@@ -752,7 +752,7 @@ internal static class DockLayoutMutator
         var remembered = PreviousContainerTracker.GetPrevious(pane);
         if (remembered is DockTabGroup rememberedGroup && root is not null)
         {
-            // Walk the current tree looking for the SAME instance 鈥?record
+            // Walk the current tree looking for the SAME instance — record
             // references decay when the layout is rebuilt. If the
             // remembered group still lives in the tree, fold the pane in;
             // otherwise fall back.
@@ -763,18 +763,18 @@ internal static class DockLayoutMutator
     }
 
     /// <summary>
-    /// Spec 045 搂2.3 / 搂2.4 鈥?move <paramref name="pane"/> to a target
+    /// Spec 045 §2.3 / §2.4 — move <paramref name="pane"/> to a target
     /// position relative to a SPECIFIC tab group, not the whole layout.
     /// Drives the per-tab-group drop overlay: the user drags a tab onto
     /// the Output group's drop targets and the pane folds into Output
     /// (Center) or splits the Output group on the chosen side. Identifies
-    /// the target group by reference equality 鈥?the caller (the renderer)
+    /// the target group by reference equality — the caller (the renderer)
     /// captures the group during render and passes it through unchanged.
     /// When the pane is in a different branch from the target group,
     /// RemovePane preserves the target group's reference so ReferenceEquals
     /// continues to match. When the pane was in the target group (drop
     /// onto its own group), the post-remove group has a rebuilt
-    /// Documents list 鈥?we fall back to matching by content-key
+    /// Documents list — we fall back to matching by content-key
     /// intersection.
     /// </summary>
     public static DockNode? MovePaneToGroupTarget(
@@ -801,7 +801,7 @@ internal static class DockLayoutMutator
             return PruneRedundantEmptyDocumentAreas(InsertPaneAtTarget(afterRemove, pane, target));
         }
 
-        // Spec 046 搂2.3 鈥?when splitting a Document inside a DocumentArea
+        // Spec 046 §2.3 — when splitting a Document inside a DocumentArea
         // (or a ToolWindow inside a ToolWindowStrip), the new sibling
         // group inherits the target group's role. Other category/role
         // combinations fall back to the pane-derived inference.
@@ -827,10 +827,10 @@ internal static class DockLayoutMutator
     }
 
     /// <summary>
-    /// Spec 046 搂2.3 鈥?when a hit-test driven split lands next to a
+    /// Spec 046 §2.3 — when a hit-test driven split lands next to a
     /// specific target group, the new sibling's role inherits from the
     /// target group ONLY when that role is the pane category's preferred
-    /// landing (Document 鈫?DocumentArea; ToolWindow 鈫?ToolWindowStrip).
+    /// landing (Document ↔ DocumentArea; ToolWindow ↔ ToolWindowStrip).
     /// Otherwise we infer from the pane category alone via
     /// <see cref="InferWrapRole"/>.
     /// </summary>
@@ -842,7 +842,7 @@ internal static class DockLayoutMutator
     }
 
     /// <summary>
-    /// Spec 046 搂6.4 鈥?strict group-targeted insert with no root-level
+    /// Spec 046 §6.4 — strict group-targeted insert with no root-level
     /// fallback. Returns <c>null</c> when <paramref name="targetGroup"/>
     /// can't be resolved against <paramref name="root"/> (neither by
     /// reference nor by content keys), so the caller can surface a
@@ -851,7 +851,7 @@ internal static class DockLayoutMutator
     /// <remarks>
     /// Distinct from <see cref="InsertPaneIntoGroup"/> / <see cref="InsertPaneRelativeToGroup"/>,
     /// which fall back to a root-level <c>InsertPaneAtTarget</c> when the
-    /// target group is missing 鈥?appropriate for drag-drop (the user did
+    /// target group is missing — appropriate for drag-drop (the user did
     /// SOMETHING, we want to land it SOMEWHERE) but wrong for the
     /// programmatic <c>DockHostModel.Dock(content, group, target)</c>
     /// overload (which should no-op + log so the caller learns their
@@ -867,7 +867,7 @@ internal static class DockLayoutMutator
         var resolved = ResolveTargetGroup(root, targetGroup);
         if (resolved is null) return null;
 
-        // Spec 046 搂2.3 鈥?propagate target group's role to new sibling for
+        // Spec 046 §2.3 — propagate target group's role to new sibling for
         // category-preferred splits.
         var siblingRole = RoleForSplitWrapAgainstGroup(pane, resolved);
         DockNode replacement = target switch
@@ -886,11 +886,11 @@ internal static class DockLayoutMutator
     }
 
     /// <summary>
-    /// Spec 045 搂2.4 cross-window insert: fold <paramref name="pane"/>
+    /// Spec 045 §2.4 cross-window insert: fold <paramref name="pane"/>
     /// into <paramref name="targetGroup"/> as a new tab without any
     /// remove step. The pane is assumed to live OUTSIDE
     /// <paramref name="root"/> (e.g. it's in a floating window's
-    /// TabView) 鈥?the caller is responsible for cleaning up the
+    /// TabView) — the caller is responsible for cleaning up the
     /// source. Returns the new root or the original when the target
     /// group can't be resolved (matches MovePaneToGroupTarget's
     /// fallback). When <paramref name="root"/> is null, returns a
@@ -911,10 +911,10 @@ internal static class DockLayoutMutator
     }
 
     /// <summary>
-    /// Spec 045 搂2.4 cross-window insert: place <paramref name="pane"/>
+    /// Spec 045 §2.4 cross-window insert: place <paramref name="pane"/>
     /// adjacent to <paramref name="targetGroup"/> via a new
     /// <see cref="DockSplit"/>. <paramref name="target"/> must be one
-    /// of the Split* values (Center has a dedicated entry 鈥?
+    /// of the Split* values (Center has a dedicated entry —
     /// <see cref="InsertPaneIntoGroup"/>). Dock-edge targets fall back
     /// to the root-level placement via <see cref="InsertPaneAtTarget(DockNode?, DockableContent, DockTarget)"/>.
     /// </summary>
@@ -928,8 +928,8 @@ internal static class DockLayoutMutator
         var resolved = ResolveTargetGroup(root, targetGroup);
         if (resolved is null) return InsertPaneAtTarget(root, pane, target);
 
-        // Spec 046 搂2.3 鈥?propagate target group's role to the new sibling
-        // when category-preferred (Document 鈫?DocumentArea, etc.).
+        // Spec 046 §2.3 — propagate target group's role to the new sibling
+        // when category-preferred (Document ↔ DocumentArea, etc.).
         var siblingRole = RoleForSplitWrapAgainstGroup(pane, resolved);
         DockNode replacement = target switch
         {

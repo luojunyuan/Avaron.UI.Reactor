@@ -5,8 +5,8 @@ namespace Avaron.UI.Reactor.Docking;
 // DockManager event-callback fluent extensions. Spec 039 §0.1 + §14 #1;
 // spec 045 §2 (docking events); relocated from the core ElementExtensions
 // partial by spec 062 §7 Track B (B1) when docking moved into
-// Reactor.Advanced. These live in the Avaron.UI.Reactor.Docking namespace �?
-// docking's own public surface �?so a consumer that already imports the
+// Reactor.Advanced. These live in the Avaron.UI.Reactor.Docking namespace —
+// docking's own public surface — so a consumer that already imports the
 // docking namespace (mandatory to name DockManager) keeps resolving every
 // fluent with no source change; only the owning assembly moved, not the API.
 //

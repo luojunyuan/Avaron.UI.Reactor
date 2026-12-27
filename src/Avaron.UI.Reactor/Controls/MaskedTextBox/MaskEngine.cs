@@ -92,7 +92,7 @@ public sealed class MaskEngine
                 }
                 else
                 {
-                    // Required slot, invalid char â€?skip the char and try to fill with placeholder
+                    // Required slot, invalid char â€” skip the char and try to fill with placeholder
                     result[i] = placeholder;
                     inputIndex++; // skip invalid char
                     continue;
