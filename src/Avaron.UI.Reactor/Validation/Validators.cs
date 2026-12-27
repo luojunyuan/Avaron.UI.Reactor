@@ -8,12 +8,16 @@ namespace Avaron.UI.Reactor;
 /// <summary>Factory methods for common validation rules.</summary>
 public static class Validate
 {
-    public static IValidator Required(string? message = null) =>
-        new DelegateValidator((value, field) =>
+    public static IValidator Required(string? message = null) => new RequiredValidator(message);
+
+    internal sealed class RequiredValidator(string? message) : IValidator
+    {
+        public ValidationMessage? Validate(object? value, string field)
         {
             var invalid = value is null || value is string s && string.IsNullOrWhiteSpace(s);
             return invalid ? Failure(field, message ?? ReactorStrings.Format(ReactorStringKeys.ValidationRequired), "REQUIRED") : null;
-        });
+        }
+    }
 
     public static IValidator MinLength(int n, string? message = null)
     {

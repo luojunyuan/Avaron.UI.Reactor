@@ -8,11 +8,12 @@ public abstract record AppBarItemBase
 {
     /// <summary>Source location stamped by generated factories when available.</summary>
     public Diagnostics.SourceLocation? CallSite { get; init; }
-    public bool IsEnabled { get; init; } = true;
+    public virtual bool IsEnabled { get; init; } = true;
     internal abstract Element Build();
 }
 public sealed record AppBarButtonData(string Label, Action? OnClick = null, string? Icon = null) : AppBarItemBase
 {
+    public override bool IsEnabled { get => base.IsEnabled; init => base.IsEnabled = value; }
     public IconData? IconElement { get; init; }
     public KeyboardAcceleratorData[]? KeyboardAccelerators { get; init; }
     public string? AccessKey { get; init; }
@@ -39,6 +40,7 @@ public sealed record AppBarToggleButtonData(string Label, bool IsChecked = false
     Action<bool>? OnIsCheckedChanged = null, string? Icon = null) : AppBarItemBase
 {
     public IconData? IconElement { get; init; }
+    public override bool IsEnabled { get => base.IsEnabled; init => base.IsEnabled = value; }
     internal override Element Build() =>
         (IconElement ?? (Icon is null ? null : Factories.SymbolIcon(Icon))) is not { } image
             ? Factories.ToggleButton(Label, IsChecked, OnIsCheckedChanged).IsEnabled(IsEnabled)

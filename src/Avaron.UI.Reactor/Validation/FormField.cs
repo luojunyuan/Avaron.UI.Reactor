@@ -72,6 +72,43 @@ public static class FormFieldDsl
             ShowWhen = showWhen,
         };
     }
+
+    /// <summary>
+    /// Creates a form field directly from a reflected descriptor. The descriptor's
+    /// editor wins; otherwise the optional registry resolves a typed editor and a
+    /// plain text label is used as the final fallback.
+    /// </summary>
+    public static FormFieldElement FormField(
+        Data.FieldDescriptor field,
+        object value,
+        Action<object> onChange,
+        TypeRegistry? registry = null)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        ArgumentNullException.ThrowIfNull(onChange);
+
+        Element content;
+        if (field.Editor is not null)
+        {
+            content = field.Editor(value, onChange);
+        }
+        else if (registry is not null)
+        {
+            var metadata = registry.Resolve(field.FieldType);
+            content = metadata.Editor?.Invoke(value, onChange) ??
+                Factories.TextBlock(value?.ToString() ?? "(null)");
+        }
+        else
+        {
+            content = Factories.TextBlock(value?.ToString() ?? "(null)");
+        }
+
+        var required = field.Validators?.Any(static validator => validator is Validate.RequiredValidator) == true;
+        return new FormFieldElement(content, field.DisplayName ?? field.Name, required, field.Description)
+        {
+            FieldName = field.Name,
+        };
+    }
 }
 
 public static class FormFieldHelpers
@@ -80,18 +117,18 @@ public static class FormFieldHelpers
         label is null ? string.Empty : required ? $"{label} *" : label;
 
     public static (string? Text, bool IsError) GetDescriptionOrError(
-        ValidationContext? context,
+        ValidationContext? ctx,
         string? fieldName,
         string? description,
         ShowWhen showWhen,
         bool submitAttempted = false)
     {
-        if (context is null || fieldName is null ||
-            !ErrorStyling.ShouldShowErrors(context, fieldName, showWhen, submitAttempted))
+        if (ctx is null || fieldName is null ||
+            !ErrorStyling.ShouldShowErrors(ctx, fieldName, showWhen, submitAttempted))
             return (description, false);
-        var messages = context.GetMessages(fieldName);
+        var messages = ctx.GetMessages(fieldName);
         if (messages.Count == 0) return (description, false);
-        return (string.Join(" ? ", messages.Select(static m => m.Text)), true);
+        return (string.Join(" • ", messages.Select(static m => m.Text)), true);
     }
 
     public static string? GetAutomationName(string? label) =>
@@ -216,15 +253,15 @@ public static class ErrorBubbling
     }
 
     public static bool ShouldDisplay(IReadOnlyList<ValidationMessage> messages,
-        ShowWhen showWhen, ValidationContext? context = null, bool submitAttempted = false)
+        ShowWhen showWhen, ValidationContext? ctx = null, bool submitAttempted = false)
     {
         if (messages.Count == 0) return false;
         return showWhen switch
         {
             ShowWhen.Always => true,
-            ShowWhen.WhenTouched => context is not null && messages.Any(m => context.IsTouched(m.Field)),
-            ShowWhen.WhenDirty => context is not null && messages.Any(m => context.IsDirty(m.Field)),
-            ShowWhen.AfterFirstSubmit => submitAttempted || context?.SubmitAttempted == true,
+            ShowWhen.WhenTouched => ctx is not null && messages.Any(m => ctx.IsTouched(m.Field)),
+            ShowWhen.WhenDirty => ctx is not null && messages.Any(m => ctx.IsDirty(m.Field)),
+            ShowWhen.AfterFirstSubmit => submitAttempted,
             ShowWhen.Never => false,
             _ => true,
         };

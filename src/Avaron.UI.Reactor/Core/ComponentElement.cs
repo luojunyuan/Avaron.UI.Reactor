@@ -3,11 +3,11 @@ namespace Avaron.UI.Reactor;
 /// <summary>An element boundary for a class component.</summary>
 public record ComponentElement(Type ComponentType, object? Props = null) : Element
 {
-    internal Func<Component>? Factory { get; init; }
+    internal Func<Component>? ComponentFactory { get; init; }
 
     internal Component CreateInstance() =>
-        Factory is not null
-            ? Factory()
+        ComponentFactory is not null
+            ? ComponentFactory()
             : (Component?)Activator.CreateInstance(ComponentType)
                 ?? throw new InvalidOperationException(
                     $"Component type '{ComponentType.FullName}' could not be constructed.");

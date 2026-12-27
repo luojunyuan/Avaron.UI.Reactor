@@ -95,6 +95,9 @@ public class CanvasControl : FrameworkElement
     {
         SetElementDrawHandler(null);
         SetElementResourcesHandler(null);
+        _resourcesStarted = false;
+        _resourcesReady = Task.CompletedTask;
+        Interlocked.Exchange(ref _resourceContinuationScheduled, 0);
     }
     protected bool PrepareDraw()
     {
@@ -161,6 +164,7 @@ public sealed class CanvasAnimatedControl : CanvasControl
     private void OnUnloaded(object sender, RoutedEventArgs e) => DetachRendering();
     internal void SetElementAnimatedHandlers(Action<CanvasAnimatedUpdateEventArgs>? update, Action<CanvasAnimatedDrawEventArgs>? draw)
     {
+        AttachRendering();
         if (_elementUpdateHandler is not null) Update -= _elementUpdateHandler;
         if (_elementAnimatedDrawHandler is not null) AnimatedDraw -= _elementAnimatedDrawHandler;
         _elementUpdateHandler = update is null ? null : (_, args) => update(args);
@@ -193,6 +197,8 @@ public sealed class CanvasAnimatedControl : CanvasControl
 
 public sealed class CanvasVirtualControl : CanvasControl
 {
+    private EventHandler<IReadOnlyList<Rect>>? _elementRegionInvalidatedHandler;
+    private readonly List<Rect> _pendingRegions = [];
     public event EventHandler<IReadOnlyList<Rect>>? RegionsInvalidated;
     public Size ContentSize { get; set; } = new(800, 600);
     public Action<CanvasDrawingSession, Rect>? RegionDraw { get; set; }
@@ -200,13 +206,42 @@ public sealed class CanvasVirtualControl : CanvasControl
     {
         base.ClearElementHandlers();
         RegionDraw = null;
+        SetElementRegionInvalidatedHandler(null);
+        _pendingRegions.Clear();
     }
-    public void Invalidate(Rect region) { RegionsInvalidated?.Invoke(this, [region]); InvalidateVisual(); }
+    internal void SetElementRegionInvalidatedHandler(Action<IReadOnlyList<Rect>>? callback)
+    {
+        if (_elementRegionInvalidatedHandler is not null)
+            RegionsInvalidated -= _elementRegionInvalidatedHandler;
+        _elementRegionInvalidatedHandler = callback is null ? null : (_, regions) => callback(regions);
+        if (_elementRegionInvalidatedHandler is not null)
+            RegionsInvalidated += _elementRegionInvalidatedHandler;
+    }
+    internal void QueueInvalidatedRegions(IReadOnlyList<Rect> regions) => _pendingRegions.AddRange(regions);
+    public void Invalidate(Rect region)
+    {
+        var regions = new[] { region };
+        if (_elementRegionInvalidatedHandler is null)
+            QueueInvalidatedRegions(regions);
+        RegionsInvalidated?.Invoke(this, regions);
+        InvalidateVisual();
+    }
     protected override void OnRender(DrawingContext drawingContext)
     {
         if (!PrepareDraw()) return;
         drawingContext.DrawRectangle(new SolidColorBrush(ClearColor), null, new Rect(RenderSize));
-        RegionDraw?.Invoke(new CanvasDrawingSession(drawingContext), new Rect(RenderSize));
+        var pending = _pendingRegions.Count == 0 ? null : _pendingRegions.ToArray();
+        _pendingRegions.Clear();
+        if (RegionDraw is not { } draw) return;
+        var session = new CanvasDrawingSession(drawingContext);
+        if (pending is null)
+        {
+            draw(session, new Rect(RenderSize));
+            return;
+        }
+
+        foreach (var region in pending)
+            draw(session, region);
     }
 }
 

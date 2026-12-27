@@ -59,6 +59,7 @@ public sealed partial class Reconciler
 
     internal void CommitEffects()
     {
+        FlushConnectedAnimations();
         foreach (var context in _contextsRenderedThisPass)
             context.CommitEffects();
         _contextsRenderedThisPass.Clear();
@@ -73,6 +74,7 @@ public sealed partial class Reconciler
             _root = null;
             Release(root);
         }
+        ClearMoves();
     }
 
     private MountedNode ReconcileNode(MountedNode? previous, Element element, RenderContext? parentContext)
@@ -175,6 +177,7 @@ public sealed partial class Reconciler
             if (isNew)
                 handler.AfterChildrenMount(mountContext, element, node.Control);
             element.FinishPatch(node.Control, isNew);
+            if (isNew) QueueMove(node.Control, element);
             RecordDiff(node.Control, element, isNew ? null : previousElement);
             return node;
         }
@@ -194,6 +197,7 @@ public sealed partial class Reconciler
             ReconcileNavigation(node, navigation, isNew ? null : (NavigationHostElement)previousElement, parentContext);
         else ReconcileChildren(node, parentContext);
         element.FinishPatch(node.Control, isNew);
+        if (isNew) QueueMove(node.Control, element);
         RecordDiff(node.Control, element, isNew ? null : previousElement);
         return node;
     }
@@ -1532,8 +1536,17 @@ public sealed partial class Reconciler
     private void Release(MountedNode node)
     {
         node.Navigation?.Detach();
+        if (node.NavigationCache is not null)
+        {
+            var cached = new List<MountedNode>();
+            node.NavigationCache.Clear(cached);
+            node.NavigationCache = null;
+            foreach (var page in cached)
+                Release(page);
+        }
         if (node.Control is { } control)
         {
+            PrepareMove(control, node.Element);
             ReactorDiagnostics.Release(control);
             node.Element.DetachNative(control);
             node.ProtocolHandler?.Unmount(new Core.V1Protocol.UnmountContext(this), node.Element, control);
@@ -1762,6 +1775,7 @@ public sealed partial class Reconciler
         public RenderContext? ComponentContext { get; set; }
         public RenderContext? BoundaryContext { get; set; }
         public NavigationBinding? Navigation { get; set; }
+        public NavigationPageCache? NavigationCache { get; set; }
         public bool Dirty { get; set; }
     }
 
