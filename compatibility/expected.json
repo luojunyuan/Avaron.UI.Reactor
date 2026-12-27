@@ -2,6 +2,7 @@
   "advanced.docking": ["alpha,beta", "草稿", "line=4", "beta", "False", "False"],
   "advanced.scaling": ["6", "3", "12", "8", "4", "-1", "-4"],
   "advanced.markdown": ["h2", "rule", "cs=42", "limit:markdown"],
+  "input.formatting": ["12*-**", "False", "123-45", "12345", "True", "4", "2", "TEST", "4", "TEST"],
   "navigation.stack": [
     "home/1/False/False", "details/3/True/False", "editor/2/True/True",
     "about/3/True/False", "start/1/False/False", "details/3/True/False", "details"

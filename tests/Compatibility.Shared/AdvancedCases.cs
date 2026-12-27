@@ -5,6 +5,22 @@ namespace Compatibility;
 // Both hosts compile these calls against their own Advanced implementation.
 internal static class AdvancedCases
 {
+    internal static string[] Formatting()
+    {
+        var mask = new MaskEngine("000-00");
+        var partial = mask.Apply("12", placeholder: '*');
+        var full = mask.Apply("12345");
+        var pipeline = new FormatterPipeline(InputFormatter.TrimWhitespace, InputFormatter.UpperCase,
+            InputFormatter.MaxLength(4));
+        var edited = pipeline.Format("  tests   ", cursorPos: 7);
+        return [
+            partial, mask.IsComplete(partial, '*').ToString(), full, mask.GetRawValue(full),
+            mask.IsComplete(full).ToString(), mask.NextInputPosition(3).ToString(CultureInfo.InvariantCulture),
+            mask.PreviousInputPosition(3).ToString(CultureInfo.InvariantCulture),
+            edited.Output, edited.CursorPos.ToString(CultureInfo.InvariantCulture), pipeline.Parse(edited.Output)
+        ];
+    }
+
     internal static string[] RenderMarkdown()
     {
         var events = new List<string>();

@@ -17,6 +17,7 @@ WPF 已有组件宿主、不可变元素、按 key 协调、基本 Hooks、异�
 | ControlChecks、CollectionChecks | WPF 输入、菜单、集合、页签、树、导航、滚动、布局等控件的挂载和事件 |
 | DockChecks、ChartChecks、MarkdownChecks | 文档标签、布局保存、图表交互、异步画布资源、Markdown 块与行内样式、表格和渲染回调 |
 | ModifierChecks | 文本行数、方向边距、扩展面板、交互样式和输入控件的 WPF 映射 |
+| FormattingChecks | 掩码与格式化器的编辑、重绘、解析、失焦和卸载。双端还比较掩码、格式化顺序及光标位置 |
 
 ## 平台差异与剩余工作
 

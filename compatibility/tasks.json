@@ -1,5 +1,22 @@
 [
   {
+    "id": "INPUT-FORMATTING-001",
+    "goal": "验证掩码占位符、数字补全、光标跨分隔符、格式化器顺序和截断后的插入点。",
+    "source": "src/Reactor/Controls/MaskedTextBox/MaskEngine.cs",
+    "scope": ["Controls/MaskedTextBox/", "Controls/Formatting/"],
+    "contracts": [
+      "Public types | class MaskEngine | Apply(string input, char placeholder = '_') → string",
+      "Public types | class MaskEngine | GetRawValue(string formatted, char placeholder = '_') → string",
+      "Public types | class MaskEngine | IsComplete(string formatted, char placeholder = '_') → bool",
+      "Public types | class MaskEngine | NextInputPosition(int position) → int",
+      "Public types | class MaskEngine | PreviousInputPosition(int position) → int",
+      "Public types | class FormatterPipeline | Format(string input, int cursorPos) → FormatResult",
+      "Public types | class FormatterPipeline | Parse(string formatted) → string"
+    ],
+    "observations": ["input.formatting"],
+    "limits": "同源检查只比较掩码和格式化算法。WPF 编辑、失焦和卸载单独检查，输入法仍待实测。"
+  },
+  {
     "id": "MARKDOWN-001",
     "goal": "对照 Markdown 标题、分隔线和代码块回调的顺序、内容、语言，以及 UTF-8 输入长度边界。",
     "source": "src/Reactor.Advanced/Markdown/MarkdownBuilder.cs",

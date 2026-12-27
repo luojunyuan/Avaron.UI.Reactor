@@ -76,6 +76,7 @@ internal static class Scenarios
             ["advanced.docking"] = AdvancedCases.Docking(),
             ["advanced.scaling"] = AdvancedCases.Scaling(),
             ["advanced.markdown"] = AdvancedCases.RenderMarkdown(),
+            ["input.formatting"] = AdvancedCases.Formatting(),
             ["navigation.stack"] = [.. routes, SharedNavigation.LastPage],
             ["dsl.named"] = [
                 TextBlock(content: "body").Content, Heading(content: "title").Content,
