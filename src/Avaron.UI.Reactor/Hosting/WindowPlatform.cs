@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -104,8 +104,9 @@ public sealed partial class ReactorWindow
         SetDwmAttribute(handle, 20, Spec.TitleBarTheme == WindowTitleBarTheme.Dark ? 1 : 0);
         SetDwmAttribute(handle, 38, Spec.Backdrop?.Kind switch
         {
-            BackdropKind.None => 1,
+            BackdropKind.None or BackdropKind.Transparent => 1,
             BackdropKind.Mica => 2,
+            BackdropKind.MicaAlt => 4,
             BackdropKind.Acrylic or BackdropKind.DesktopAcrylic => 3,
             _ => 0
         });

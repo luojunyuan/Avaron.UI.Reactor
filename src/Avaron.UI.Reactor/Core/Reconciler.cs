@@ -378,6 +378,7 @@ public sealed partial class Reconciler
             GridElement => new Grid(),
             BorderElement => new Border(),
             ScrollViewerElement => new ScrollView(),
+            ScrollViewElement => new ScrollView(),
             NativeControlElement native => CreateNativeControl(native),
             WpfNativeInstanceElement native => native.Instance,
             _ => throw new NotSupportedException($"Element type '{element.GetType().FullName}' has no WPF renderer.")
@@ -403,6 +404,9 @@ public sealed partial class Reconciler
     {
         switch (element)
         {
+            case ScrollViewElement scrollViewElement when control is ScrollView scrollView:
+                scrollView.ApplyElement(scrollViewElement);
+                break;
             case WpfElement descriptor:
                 descriptor.Patch(control, previousElement);
                 break;
@@ -533,9 +537,19 @@ public sealed partial class Reconciler
                 break;
 
             case ScrollViewerElement scrollViewerElement when control is ScrollViewer scrollViewer:
-                if (scrollViewer is ScrollView scroll) scroll.ZoomEnabled = false;
-                SetIfDifferent(scrollViewer, scrollViewer.VerticalScrollBarVisibility, scrollViewerElement.VerticalScrollBarVisibility, static (target, value) => target.VerticalScrollBarVisibility = value);
-                SetIfDifferent(scrollViewer, scrollViewer.HorizontalScrollBarVisibility, scrollViewerElement.HorizontalScrollBarVisibility, static (target, value) => target.HorizontalScrollBarVisibility = value);
+                if (scrollViewer is ScrollView scroll)
+                {
+                    scroll.ApplyElement(scrollViewerElement);
+                }
+                else
+                {
+                    SetIfDifferent(scrollViewer, scrollViewer.VerticalScrollBarVisibility,
+                        scrollViewerElement.VerticalScrollBarVisibility,
+                        static (target, value) => target.VerticalScrollBarVisibility = value);
+                    SetIfDifferent(scrollViewer, scrollViewer.HorizontalScrollBarVisibility,
+                        scrollViewerElement.HorizontalScrollBarVisibility,
+                        static (target, value) => target.HorizontalScrollBarVisibility = value);
+                }
                 break;
 
             case NativeControlElement nativeElement:
@@ -1465,6 +1479,22 @@ public sealed partial class Reconciler
                     if (!state.IsPatching && state.Current is SliderElement element)
                     {
                         element.OnValueChanged?.Invoke(args.NewValue);
+                    }
+                };
+                break;
+
+            case ScrollViewer scrollViewer:
+                scrollViewer.ScrollChanged += (_, args) =>
+                {
+                    if (state.IsPatching || !ReferenceEquals(scrollViewer, args.OriginalSource)) return;
+                    switch (state.Current)
+                    {
+                        case ScrollViewerElement element:
+                            element.OnViewChanged?.Invoke(new ScrollViewerViewChangedEventArgs(args));
+                            break;
+                        case ScrollViewElement element:
+                            element.OnViewChanged?.Invoke();
+                            break;
                     }
                 };
                 break;

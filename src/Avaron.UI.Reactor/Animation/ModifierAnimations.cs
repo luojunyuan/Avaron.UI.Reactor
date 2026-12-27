@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using System.Windows.Controls;
 
@@ -101,29 +102,39 @@ public sealed class KeyframeBuilder
 
 public sealed class ScrollAnimationBuilder
 {
-    private readonly List<string> _expressions = [];
+    private readonly List<ScrollExpression> _expressions = [];
 
     public ScrollAnimationBuilder Parallax(float factor)
     {
-        _expressions.Add($"parallax:{factor:R}");
+        _expressions.Add(new ScrollExpression(
+            "Offset.Y",
+            FormattableString.Invariant($"scroll.Translation.Y * {factor}f")));
         return this;
     }
 
     public ScrollAnimationBuilder FadeIn(float startOffset, float endOffset)
     {
-        _expressions.Add($"fadeIn:{startOffset:R}:{endOffset:R}");
+        var expression = FormattableString.Invariant(
+            $"Clamp((scroll.Translation.Y * -1 - {startOffset}f) / ({endOffset}f - {startOffset}f), 0, 1)");
+        _expressions.Add(new ScrollExpression("Opacity", expression));
         return this;
     }
 
     public ScrollAnimationBuilder FadeOut(float startOffset, float endOffset)
     {
-        _expressions.Add($"fadeOut:{startOffset:R}:{endOffset:R}");
+        var expression = FormattableString.Invariant(
+            $"Clamp(1.0 - (scroll.Translation.Y * -1 - {startOffset}f) / ({endOffset}f - {startOffset}f), 0, 1)");
+        _expressions.Add(new ScrollExpression("Opacity", expression));
         return this;
     }
 
     public ScrollAnimationBuilder ScaleRange(float scrollStart, float scrollEnd, float from, float to)
     {
-        _expressions.Add($"scale:{scrollStart:R}:{scrollEnd:R}:{from:R}:{to:R}");
+        var progress = FormattableString.Invariant(
+            $"Clamp((scroll.Translation.Y * -1 - {scrollStart}f) / ({scrollEnd}f - {scrollStart}f), 0, 1)");
+        var x = FormattableString.Invariant($"Lerp({from}f, {to}f, {progress})");
+        var expression = $"Vector3({x}, {x}, 1)";
+        _expressions.Add(new ScrollExpression("Scale", expression));
         return this;
     }
 
@@ -131,15 +142,33 @@ public sealed class ScrollAnimationBuilder
     {
         ArgumentException.ThrowIfNullOrEmpty(property);
         ArgumentNullException.ThrowIfNull(expression);
-        _expressions.Add($"{property}={expression}");
+        _expressions.Add(new ScrollExpression(property, expression));
         return this;
     }
 
-    internal IReadOnlyList<string> Build() => [.. _expressions];
+    public ScrollExpression[] Build() => _expressions.ToArray();
 }
 
-public sealed record ScrollAnimationConfig(
-    ScrollViewer ScrollViewer,
-    IReadOnlyList<string> Expressions);
+/// <summary>A single scroll-linked expression animation binding.</summary>
+public record ScrollExpression(string Property, string Expression);
+
+/// <summary>Configuration for scroll-linked expression animations.</summary>
+public record ScrollAnimationConfig(ScrollViewer ScrollViewer, ScrollExpression[] Expressions)
+{
+    public virtual bool Equals(ScrollAnimationConfig? other) =>
+        ReferenceEquals(this, other) ||
+        (other is not null && EqualityContract == other.EqualityContract &&
+         ReferenceEquals(ScrollViewer, other.ScrollViewer) &&
+         Expressions.SequenceEqual(other.Expressions));
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(EqualityContract);
+        hash.Add(ScrollViewer is null ? 0 : RuntimeHelpers.GetHashCode(ScrollViewer));
+        foreach (var expression in Expressions) hash.Add(expression);
+        return hash.ToHashCode();
+    }
+}
 
 public sealed record StaggerConfig(TimeSpan Delay, Curve? Curve = null);
