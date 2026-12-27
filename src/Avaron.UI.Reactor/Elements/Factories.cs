@@ -28,12 +28,12 @@ public static partial class Factories
 
     /// <summary>Embeds a propless class component without adding a WPF wrapper.</summary>
     public static ComponentElement Component<T>() where T : Component, new() =>
-        new(typeof(T)) { Factory = static () => new T() };
+        new(typeof(T)) { ComponentFactory = static () => new T() };
 
     /// <summary>Embeds a typed-props class component without adding a WPF wrapper.</summary>
     public static ComponentElement<TProps> Component<T, TProps>(TProps props)
         where T : Component<TProps>, new() =>
-        new(typeof(T), props) { Factory = static () => new T() };
+        new(typeof(T), props) { ComponentFactory = static () => new T() };
 
     /// <summary>
     /// Creates a WPF text box.  An omitted <paramref name="value"/> leaves the

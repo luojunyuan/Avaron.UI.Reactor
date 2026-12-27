@@ -1532,6 +1532,14 @@ public sealed partial class Reconciler
     private void Release(MountedNode node)
     {
         node.Navigation?.Detach();
+        if (node.NavigationCache is not null)
+        {
+            var cached = new List<MountedNode>();
+            node.NavigationCache.Clear(cached);
+            node.NavigationCache = null;
+            foreach (var page in cached)
+                Release(page);
+        }
         if (node.Control is { } control)
         {
             ReactorDiagnostics.Release(control);
@@ -1762,6 +1770,7 @@ public sealed partial class Reconciler
         public RenderContext? ComponentContext { get; set; }
         public RenderContext? BoundaryContext { get; set; }
         public NavigationBinding? Navigation { get; set; }
+        public NavigationPageCache? NavigationCache { get; set; }
         public bool Dirty { get; set; }
     }
 

@@ -55,19 +55,37 @@ public sealed class InteractionStatesBuilder
     internal InteractionStatesConfig Build() => new(_pointerOver, _pressed, _focused);
 }
 
-public sealed record KeyframeDef(
-    float Progress,
-    float? Opacity = null,
-    Vector3? Scale = null,
-    Vector3? Translation = null,
-    float? Rotation = null,
-    Easing? Easing = null);
-
-public sealed record KeyframeAnimationDef
+public sealed record KeyframeDef(float Progress)
 {
+    public float? Opacity { get; init; }
+    public Vector3? Scale { get; init; }
+    public Vector3? Translation { get; init; }
+    public float? Rotation { get; init; }
+    public Easing? Easing { get; init; }
+}
+
+public record KeyframeAnimationDef
+{
+    public TimeSpan Duration { get; init; } = TimeSpan.FromMilliseconds(300);
+    public bool Loop { get; init; }
     public KeyframeDef[] Keyframes { get; init; } = [];
-    public int DurationMs { get; init; } = 300;
-    public bool IsLooping { get; init; }
+
+    public virtual bool Equals(KeyframeAnimationDef? other) =>
+        ReferenceEquals(this, other) ||
+        (other is not null && EqualityContract == other.EqualityContract &&
+         Duration == other.Duration && Loop == other.Loop &&
+         Keyframes.SequenceEqual(other.Keyframes));
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(EqualityContract);
+        hash.Add(Duration);
+        hash.Add(Loop);
+        foreach (var keyframe in Keyframes)
+            hash.Add(keyframe);
+        return hash.ToHashCode();
+    }
 }
 
 public sealed record KeyframeEntry(string Name, object? Trigger, KeyframeAnimationDef Definition);
@@ -75,19 +93,30 @@ public sealed record KeyframeEntry(string Name, object? Trigger, KeyframeAnimati
 public sealed class KeyframeBuilder
 {
     private readonly List<KeyframeDef> _keyframes = [];
-    private int _durationMs = 300;
+    private TimeSpan _duration = TimeSpan.FromMilliseconds(300);
     private bool _loop;
 
     public KeyframeBuilder At(float progress, float? opacity = null, Vector3? scale = null,
         Vector3? translation = null, float? rotation = null, Easing? easing = null)
     {
-        _keyframes.Add(new(progress, opacity, scale, translation, rotation, easing));
+        if (progress < 0f || progress > 1f)
+            throw new ArgumentOutOfRangeException(nameof(progress), progress,
+                "Progress must be between 0.0 and 1.0.");
+
+        _keyframes.Add(new KeyframeDef(progress)
+        {
+            Opacity = opacity,
+            Scale = scale,
+            Translation = translation,
+            Rotation = rotation,
+            Easing = easing
+        });
         return this;
     }
 
     public KeyframeBuilder Duration(int ms)
     {
-        _durationMs = Math.Max(0, ms);
+        _duration = TimeSpan.FromMilliseconds(ms);
         return this;
     }
 
@@ -97,7 +126,7 @@ public sealed class KeyframeBuilder
         return this;
     }
 
-    public KeyframeAnimationDef Build() => new() { Keyframes = [.. _keyframes], DurationMs = _durationMs, IsLooping = _loop };
+    public KeyframeAnimationDef Build() => new() { Keyframes = [.. _keyframes], Duration = _duration, Loop = _loop };
 }
 
 public sealed class ScrollAnimationBuilder
