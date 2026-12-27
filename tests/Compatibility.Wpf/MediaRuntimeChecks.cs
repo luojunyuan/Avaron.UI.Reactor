@@ -72,22 +72,46 @@ internal static class MediaRuntimeChecks
         Require(password.PasswordChar == '*',
             "PasswordBox PasswordChar did not map to WPF.");
 
-        var mediaFailed = 0;
+        // A name with spaces is a valid relative URI. Do not wait for a decoder
+        // or a file-system error to decide whether URI parsing succeeded.
+        using (var engine = new Reconciler())
+        {
+            var source = new Uri("relative clip.mp4", UriKind.Relative);
+            var relativePlayer = (MediaElement)engine.Mount(MediaPlayerElement(source.OriginalString), static () => { })!;
+            Require(relativePlayer.Source == source, "A relative media URI was rejected.");
+        }
+
+        var decodeFailure = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var missing = new Uri(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"{Guid.NewGuid():N}.mp4"));
+        await Mount<MediaElement>(host, MediaPlayerElement(missing.AbsoluteUri) with
+        {
+            AutoPlay = true,
+            OnMediaFailed = message => decodeFailure.TrySetResult(message)
+        });
+        var reason = await decodeFailure.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Require(!string.IsNullOrWhiteSpace(reason), "Media load failure had no description.");
+
+        var mediaFailed = new List<string>();
+        var ended = 0;
         var mediaElement = await Mount<MediaElement>(host,
-            MediaPlayerElement("not a valid media uri") with
+            MediaPlayerElement("http://[") with
             {
                 AutoPlay = true,
-                OnMediaFailed = _ => mediaFailed++,
+                OnMediaFailed = message => mediaFailed.Add(message),
+                OnMediaEnded = () => ended++,
             });
         Require(mediaElement.LoadedBehavior == MediaState.Manual &&
                 mediaElement.UnloadedBehavior == MediaState.Close,
             "MediaPlayerElement did not configure manual WPF playback behavior.");
-        Require(mediaFailed > 0 || mediaElement.Source is null,
-            "Invalid media source was not rejected without throwing.");
+        Require(mediaFailed.Count == 1 && mediaElement.Source is null,
+            "A malformed media URI must fail once and clear the source. Source=" + mediaElement.Source + " errors=" + string.Join(", ", mediaFailed));
+        mediaElement.RaiseEvent(new RoutedEventArgs(MediaElement.MediaEndedEvent));
+        Require(ended == 1, "Native playback callbacks were not delivered.");
         var mountedMedia = mediaElement;
         host.Mount(new SingleElement(TextBlock("replacement")));
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        Require(mountedMedia.Source is null,
+        mountedMedia.RaiseEvent(new RoutedEventArgs(MediaElement.MediaEndedEvent));
+        Require(ended == 1 && mountedMedia.Source is null,
             "Media source was not cleared when the element unmounted.");
     }
 

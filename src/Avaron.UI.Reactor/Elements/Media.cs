@@ -172,7 +172,13 @@ public sealed record MediaPlayerElementElement(string? Source = null) : WpfEleme
             TryPlay(player);
     }
     private void Ended(object sender, RoutedEventArgs e) => OnMediaEnded?.Invoke();
-    private void Failed(object? sender, ExceptionRoutedEventArgs e) => OnMediaFailed?.Invoke(e.ErrorException.Message);
+    private void Failed(object? sender, ExceptionRoutedEventArgs e)
+    {
+        // WPF can raise a player-initialization failure even when no source is set.
+        // A malformed URI has its own diagnostic and must not report twice.
+        if (sender is MediaElement { Source: not null })
+            OnMediaFailed?.Invoke(e.ErrorException.Message);
+    }
     private void Detach(MediaElement player)
     {
         player.MediaOpened -= Opened;
@@ -205,7 +211,7 @@ public sealed record MediaPlayerElementElement(string? Source = null) : WpfEleme
             }
         }
 
-        if (AutoPlay && Source is not null && (old?.AutoPlay != true || old.Source != Source))
+        if (AutoPlay && player.Source is not null && (old?.AutoPlay != true || old.Source != Source))
             TryPlay(player);
         else if (old?.AutoPlay == true && !AutoPlay)
             TryPause(player);
