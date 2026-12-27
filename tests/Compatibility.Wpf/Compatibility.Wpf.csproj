@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Avaron.UI.Reactor/Avaron.UI.Reactor.csproj" />
+    <Using Include="Avaron.UI.Reactor" Alias="SearchApi" />
     <Using Include="Avaron.UI.Reactor.Input.DragData" Alias="DragData" />
     <Using Include="Avaron.UI.Reactor.Input.DragOperations" Alias="DragOperations" />
     <Using Include="Avaron.UI.Reactor.Input.DragOperationNegotiation" Alias="DragOperationNegotiation" />
