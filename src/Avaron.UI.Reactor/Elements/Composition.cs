@@ -83,8 +83,7 @@ public static partial class Factories
     {
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(rows);
-        return new(KeepElements(children), Array.ConvertAll(columns, x => (GridLength)x),
-            Array.ConvertAll(rows, x => (GridLength)x)) { Definition = new(columns, rows) };
+        return new GridElement(new GridDefinition(columns, rows), KeepElements(children));
     }
 
     public static GridElement UniformGrid(Orientation orientation, params Element[] items) =>

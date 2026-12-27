@@ -281,7 +281,23 @@ public sealed record GridElement(
     IReadOnlyList<GridLength> Columns,
     IReadOnlyList<GridLength> Rows) : Element
 {
+    public GridElement(GridDefinition Definition, Element[] Children)
+        : this(Children, Array.ConvertAll(Definition.Columns, static track => (GridLength)track),
+            Array.ConvertAll(Definition.Rows, static track => (GridLength)track)) => this.Definition = Definition;
+
     public GridDefinition? Definition { get; init; }
+    public double ColumnSpacing { get; init; }
+    public double RowSpacing { get; init; }
+
+    public void Deconstruct(out GridDefinition Definition, out Element[] Children)
+    {
+        Definition = this.Definition ?? new GridDefinition(
+            Columns.Select(ToTrack).ToArray(), Rows.Select(ToTrack).ToArray());
+        Children = Items as Element[] ?? Items.ToArray();
+
+        static GridSize ToTrack(GridLength length) => length.IsAuto ? GridSize.Auto
+            : length.IsStar ? GridSize.Star(length.Value) : GridSize.Px(length.Value);
+    }
     public override IReadOnlyList<Element> Children => Items;
 }
 
