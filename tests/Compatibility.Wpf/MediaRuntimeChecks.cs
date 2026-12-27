@@ -1,0 +1,103 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using static Avaron.UI.Reactor.Factories;
+
+namespace Compatibility;
+
+/// <summary>Runtime checks for media, shape, expander and password adapters.</summary>
+internal static class MediaRuntimeChecks
+{
+    private sealed class SingleElement(Element value) : Component
+    {
+        public override Element Render() => value;
+    }
+
+    internal static async Task RunAsync(ReactorHost host)
+    {
+        var imageFailed = 0;
+        var image = await Mount<Image>(host,
+            Image("http://[")
+                .ImageFailed(_ => imageFailed++)
+                .NineGrid(new Thickness(1, 2, 3, 4)) with
+            {
+                Width = 42,
+                Height = 24,
+                Stretch = "Fill",
+            });
+        Require(image.Width == 42 && image.Height == 24 && image.Stretch == Stretch.Fill,
+            "Image dimensions or Stretch did not map to WPF.");
+        Require((Thickness)image.GetValue(WpfModifierProperties.NineGridProperty) == new Thickness(1, 2, 3, 4),
+            "Image NineGrid was not retained on the mounted WPF image.");
+        Require(imageFailed > 0 && image.Source is null,
+            "Image source failure did not clear the WPF image source.");
+
+        var mountedImage = image;
+        host.Mount(new SingleElement(TextBlock("replacement")));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Require(mountedImage.Source is null,
+            "Image source was not released when the element unmounted.");
+
+        var rectangle = await Mount<Rectangle>(host,
+            new RectangleElement(Brushes.Red, 3, 4, Brushes.Blue, 2)
+                .Set(shape => shape.Opacity = .5));
+        Require(rectangle.Fill == Brushes.Red && rectangle.Stroke == Brushes.Blue &&
+                rectangle.StrokeThickness == 2 && rectangle.RadiusX == 3 && rectangle.RadiusY == 4 &&
+                Math.Abs(rectangle.Opacity - .5) < .001,
+            "Rectangle constructor values or Set callback did not reach WPF.");
+
+        var ellipse = await Mount<Ellipse>(host,
+            new EllipseElement(Brushes.Green, Brushes.Black, 4));
+        Require(ellipse.Fill == Brushes.Green && ellipse.Stroke == Brushes.Black &&
+                ellipse.StrokeThickness == 4,
+            "Ellipse constructor values did not reach WPF.");
+
+        var header = await Mount<Expander>(host,
+            Expander("fallback", TextBlock("content"))
+                .HeaderContent(TextBlock("custom header")));
+        Require(header.Header is TextBlock { Text: "custom header" } &&
+                header.Content is TextBlock { Text: "content" },
+            "Expander HeaderContent did not reconcile its mounted header and content.");
+
+        var password = await Mount<PasswordBox>(host,
+            PasswordBox("secret")
+                .PasswordRevealMode(PasswordRevealMode.Hidden)
+                .PasswordChar("*"));
+        Require(password.PasswordChar == '*',
+            "PasswordBox PasswordChar did not map to WPF.");
+
+        var mediaFailed = 0;
+        var mediaElement = await Mount<MediaElement>(host,
+            MediaPlayerElement("not a valid media uri") with
+            {
+                AutoPlay = true,
+                OnMediaFailed = _ => mediaFailed++,
+            });
+        Require(mediaElement.LoadedBehavior == MediaState.Manual &&
+                mediaElement.UnloadedBehavior == MediaState.Close,
+            "MediaPlayerElement did not configure manual WPF playback behavior.");
+        Require(mediaFailed > 0 || mediaElement.Source is null,
+            "Invalid media source was not rejected without throwing.");
+        var mountedMedia = mediaElement;
+        host.Mount(new SingleElement(TextBlock("replacement")));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Require(mountedMedia.Source is null,
+            "Media source was not cleared when the element unmounted.");
+    }
+
+    private static async Task<T> Mount<T>(ReactorHost host, Element element) where T : class
+    {
+        host.Mount(new SingleElement(element));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        return host.Content as T ?? throw new Exception(
+            $"Expected mounted {typeof(T).Name}, got {host.Content?.GetType().Name ?? "null"}.");
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+            throw new Exception(message);
+    }
+}
