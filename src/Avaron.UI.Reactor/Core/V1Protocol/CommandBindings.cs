@@ -9,6 +9,24 @@ namespace Avaron.UI.Reactor.Core;
 
 public static class CommandBindings
 {
+    public static void Invoke(Command command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (command.Execute is not null)
+            command.Execute();
+        else if (command.ExecuteAsync is not null)
+            _ = command.ExecuteAsync();
+    }
+
+    public static Delegate? EffectiveCallback(Delegate? userCallback, Command? command)
+    {
+        if (userCallback is not null)
+            return userCallback;
+        if (command is null)
+            return null;
+        return command.Execute is not null ? command.Execute : command.ExecuteAsync;
+    }
+
     public static ControlDescriptor<TElement, TControl> BindCommand<TElement, TControl>(
         this ControlDescriptor<TElement, TControl> descriptor, Func<TElement, Command?> getCommand,
         bool applyDescription = true)

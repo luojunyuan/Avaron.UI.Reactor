@@ -5,8 +5,17 @@ using System.Windows.Media;
 namespace Avaron.UI.Reactor;
 
 /// <summary>A WPF WrapPanel equivalent of WinUI's VariableSizedWrapGrid.</summary>
-public sealed record WrapGridElement(Element[] Items) : WpfElement
+public sealed record WrapGridElement : WpfElement
 {
+    public Element[] Items { get; init; }
+
+    public WrapGridElement(Element[] Children)
+    {
+        Items = Children ?? throw new ArgumentNullException(nameof(Children));
+    }
+
+    public void Deconstruct(out Element[] Children) => Children = Items;
+
     public int MaximumRowsOrColumns { get; init; } = -1;
     public Orientation Orientation { get; init; } = Orientation.Horizontal;
     public double ItemWidth { get; init; } = double.NaN;
@@ -95,8 +104,17 @@ internal sealed class WrapGridPanel : WrapPanel
 }
 
 /// <summary>Canvas layout descriptor. Child coordinates are applied by the reconciler.</summary>
-public sealed record CanvasElement(Element[] Items) : WpfElement
+public sealed record CanvasElement : WpfElement
 {
+    public Element[] Items { get; init; }
+
+    public CanvasElement(Element[] Children)
+    {
+        Items = Children ?? throw new ArgumentNullException(nameof(Children));
+    }
+
+    public void Deconstruct(out Element[] Children) => Children = Items;
+
     public double? Width { get; init; }
     public double? Height { get; init; }
     public Brush? Background { get; init; }

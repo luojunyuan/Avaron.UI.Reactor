@@ -420,6 +420,8 @@ public sealed record PasswordBoxElement(
 {
     public int MaxLength { get; init; }
     public string? Header { get; init; }
+    public PasswordRevealMode PasswordRevealMode { get; init; } = PasswordRevealMode.Peek;
+    public string? PasswordChar { get; init; }
     public bool IsEnabled { get; init; } = true;
 
     private protected override void AttachEvents(System.Windows.Controls.PasswordBox control, WpfControlState state)
@@ -443,6 +445,9 @@ public sealed record PasswordBoxElement(
         {
             Set(control.MaxLength, MaxLength, value => control.MaxLength = value);
         }
+
+        var passwordChar = PasswordChar is { Length: 1 } value ? value[0] : '\u25CF';
+        Set(control.PasswordChar, passwordChar, value => control.PasswordChar = value);
 
         if (Password.HasValue)
         {
@@ -711,9 +716,18 @@ public sealed record ExpanderElement(
 {
     public ExpandDirection ExpandDirection { get; init; } = ExpandDirection.Down;
     public bool IsEnabled { get; init; } = true;
-    public Element? HeaderElement { get; init; }
+    /// <summary>Custom Element content assigned to the native Expander header.</summary>
+    public Element? HeaderContent { get; init; }
 
-    public override IReadOnlyList<Element> Children => HeaderElement is { } header ? [header, Content] : [Content];
+    // Kept as a source-compatible alias for the original WPF adapter name.
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public Element? HeaderElement
+    {
+        get => HeaderContent;
+        init => HeaderContent = value;
+    }
+
+    public override IReadOnlyList<Element> Children => HeaderContent is { } header ? [header, Content] : [Content];
 
     private protected override void AttachEvents(Expander control, WpfControlState state)
     {
@@ -732,7 +746,7 @@ public sealed record ExpanderElement(
 
     private protected override void PatchControl(Expander control, Element? previous, WpfControlState state)
     {
-        if (HeaderElement is null)
+        if (HeaderContent is null)
             Set(control.Header as string, Header, value => control.Header = value);
         Set(control.ExpandDirection, ExpandDirection, value => control.ExpandDirection = value);
         Set(control.IsEnabled, IsEnabled, value => control.IsEnabled = value);
@@ -745,9 +759,9 @@ public sealed record ExpanderElement(
     void IChildPresenter.Present(FrameworkElement control, IReadOnlyList<FrameworkElement> children)
     {
         var expander = (Expander)control;
-        if (HeaderElement is { } && children.Count > 0)
+        if (HeaderContent is { } && children.Count > 0)
             expander.Header = children[0];
-        var contentIndex = HeaderElement is null ? 0 : 1;
+        var contentIndex = HeaderContent is null ? 0 : 1;
         if (children.Count > contentIndex)
             expander.Content = children[contentIndex];
     }

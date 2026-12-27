@@ -24,8 +24,19 @@ public sealed record EmptyElement : WpfElement
     internal override void Patch(FrameworkElement control, Element? previous) => control.Visibility = Visibility.Collapsed;
 }
 
-public sealed record GroupElement(Element[] Items) : WpfElement
+public sealed record GroupElement : WpfElement
 {
+    /// <summary>Children are retained as an array so record construction and
+    /// deconstruction stay compatible with the upstream Group(Children) shape.</summary>
+    public Element[] Items { get; init; }
+
+    public GroupElement(Element[] Children)
+    {
+        Items = Children ?? throw new ArgumentNullException(nameof(Children));
+    }
+
+    public void Deconstruct(out Element[] Children) => Children = Items;
+
     public override IReadOnlyList<Element> Children => Items;
     internal override FrameworkElement Create() => new StackPanel();
     internal override void Patch(FrameworkElement control, Element? previous) { /* Children are reconciled as a panel at the root. */ }

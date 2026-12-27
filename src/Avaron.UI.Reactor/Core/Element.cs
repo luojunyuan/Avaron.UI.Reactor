@@ -273,10 +273,19 @@ public record StackPanelElement(
     public override IReadOnlyList<Element> Children => Items;
 }
 
-public sealed record StackElement(Orientation Orientation, IReadOnlyList<Element> Items, double Spacing = 8)
-    : StackPanelElement(Orientation, Items, Spacing)
+public sealed record StackElement : StackPanelElement
 {
-    public StackElement(Orientation Orientation, Element[] Children) : this(Orientation, Children, 8) { }
+    public StackElement(Orientation Orientation, Element[] Children)
+        : this(Orientation, Children, 8) { }
+
+    public StackElement(Orientation Orientation, Element[] Children, double Spacing = 8)
+        : base(Orientation, Children ?? throw new ArgumentNullException(nameof(Children)), Spacing) { }
+
+    public StackElement(Orientation Orientation, IReadOnlyList<Element> Items, double Spacing = 8)
+        : base(Orientation, Items ?? throw new ArgumentNullException(nameof(Items)), Spacing) { }
+
+    public void Deconstruct(out Orientation Orientation, out Element[] Children) =>
+        (Orientation, Children) = (this.Orientation, Items as Element[] ?? Items.ToArray());
 
     public HorizontalAlignment? HorizontalAlignment
     {
@@ -290,8 +299,6 @@ public sealed record StackElement(Orientation Orientation, IReadOnlyList<Element
         init => Modifiers = Modifiers with { VerticalAlignment = value };
     }
 
-    public void Deconstruct(out Orientation Orientation, out Element[] Children) =>
-        (Orientation, Children) = (this.Orientation, Items as Element[] ?? Items.ToArray());
 }
 
 public sealed record GridElement(
@@ -299,6 +306,12 @@ public sealed record GridElement(
     IReadOnlyList<GridLength> Columns,
     IReadOnlyList<GridLength> Rows) : Element
 {
+    public GridElement(
+        Element[] Children,
+        IReadOnlyList<GridLength> Columns,
+        IReadOnlyList<GridLength> Rows)
+        : this((IReadOnlyList<Element>)(Children ?? throw new ArgumentNullException(nameof(Children))), Columns, Rows) { }
+
     public GridElement(GridDefinition Definition, Element[] Children)
         : this(Children, Array.ConvertAll(Definition.Columns, static track => (GridLength)track),
             Array.ConvertAll(Definition.Rows, static track => (GridLength)track)) => this.Definition = Definition;

@@ -5,13 +5,18 @@ using Path = System.Windows.Shapes.Path;
 
 namespace Avaron.UI.Reactor;
 
-public sealed record RectangleElement : WpfElement
+public sealed record RectangleElement(
+    Brush? Fill = null,
+    double? RadiusX = null,
+    double? RadiusY = null,
+    Brush? Stroke = null,
+    double? StrokeThickness = null) : WpfElement
 {
-    public Brush? Fill { get; init; }
-    public Brush? Stroke { get; init; }
-    public double? StrokeThickness { get; init; }
-    public double? RadiusX { get; init; }
-    public double? RadiusY { get; init; }
+    // Kept as an immutable setter list for parity with the upstream record.
+    // WPF callers use ConfigureNative through the Set extension below.
+    internal Action<Rectangle>[] Setters { get; init; } = [];
+
+    public RectangleElement() : this(null, null, null, null, null) { }
 
     internal override FrameworkElement Create() => new Rectangle();
     internal override void Patch(FrameworkElement control, Element? previous)
@@ -25,11 +30,16 @@ public sealed record RectangleElement : WpfElement
     }
 }
 
-public sealed record EllipseElement : WpfElement
+public sealed record EllipseElement(
+    Brush? Fill = null,
+    Brush? Stroke = null,
+    double? StrokeThickness = null) : WpfElement
 {
-    public Brush? Fill { get; init; }
-    public Brush? Stroke { get; init; }
-    public double? StrokeThickness { get; init; }
+    // Kept as an immutable setter list for parity with the upstream record.
+    // WPF callers use ConfigureNative through the Set extension below.
+    internal Action<Ellipse>[] Setters { get; init; } = [];
+
+    public EllipseElement() : this(null, null, null) { }
 
     internal override FrameworkElement Create() => new Ellipse();
     internal override void Patch(FrameworkElement control, Element? previous)

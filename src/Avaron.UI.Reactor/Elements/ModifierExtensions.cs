@@ -26,16 +26,16 @@ public static partial class ElementExtensions
         element with { ContentTransitions = transitions ?? throw new ArgumentNullException(nameof(transitions)) };
 
     public static ExpanderElement HeaderContent(this ExpanderElement element, Element header) =>
-        element with { HeaderElement = header ?? throw new ArgumentNullException(nameof(header)) };
+        element with { HeaderContent = header ?? throw new ArgumentNullException(nameof(header)) };
 
     public static ImageElement NineGrid(this ImageElement element, Thickness nineGrid) =>
-        element.Local(WpfModifierProperties.NineGridProperty, nineGrid);
+        element with { NineGrid = nineGrid };
 
     public static NumberBoxElement NumberFormatter(this NumberBoxElement element, INumberFormatter2 formatter) =>
         element.Local(WpfModifierProperties.NumberFormatterProperty, formatter);
 
     public static PasswordBoxElement PasswordRevealMode(this PasswordBoxElement element, PasswordRevealMode mode) =>
-        element.Local(WpfModifierProperties.PasswordRevealModeProperty, mode);
+        element with { PasswordRevealMode = mode };
 
     public static TextBlockElement CharacterSpacing(this TextBlockElement element, int spacing) =>
         (element with { CharacterSpacing = spacing }).Local(WpfModifierProperties.CharacterSpacingProperty, spacing);

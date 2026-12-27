@@ -30,6 +30,12 @@ public sealed record XamlPageElement(Type PageType, object? Parameter = null) : 
 public sealed record ImageElement(string Source) : WpfElement
 {
     public new string Source { get; init; } = Source;
+    public double? Width { get; init; }
+    public double? Height { get; init; }
+    public string? Stretch { get; init; }
+    /// <summary>Optional nine-grid metadata. WPF has no Image nine-slice property;
+    /// the value is retained on the native image for adapters that provide one.</summary>
+    public Thickness? NineGrid { get; init; }
     public Action? OnImageOpened { get; init; }
     public Action<string>? OnImageFailed { get; init; }
     private sealed class Picture : Image
@@ -59,6 +65,14 @@ public sealed record ImageElement(string Source) : WpfElement
     {
         var picture = (Picture)control;
         picture.Current = this;
+        picture.Width = Width ?? double.NaN;
+        picture.Height = Height ?? double.NaN;
+        picture.Stretch = ParseStretch(Stretch);
+        if (NineGrid is { } nineGrid)
+            picture.SetValue(WpfModifierProperties.NineGridProperty, nineGrid);
+        else
+            picture.ClearValue(WpfModifierProperties.NineGridProperty);
+
         if (previous is ImageElement old && old.Source == Source) return;
         picture.Detach();
         picture.Current = this;
@@ -83,18 +97,35 @@ public sealed record ImageElement(string Source) : WpfElement
         }
         OnImageOpened?.Invoke();
     }
-    internal override void Release(FrameworkElement control) => ((Picture)control).Detach();
+    internal override void Release(FrameworkElement control)
+    {
+        var picture = (Picture)control;
+        picture.Detach();
+        picture.Source = null;
+    }
+
+    private static System.Windows.Media.Stretch ParseStretch(string? value) =>
+        Enum.TryParse<System.Windows.Media.Stretch>(value, true, out var stretch)
+            ? stretch
+            : System.Windows.Media.Stretch.Uniform;
 }
 
 public sealed record MediaPlayerElementElement(string? Source = null) : WpfElement
 {
     public new string? Source { get; init; } = Source;
+    public bool AreTransportControlsEnabled { get; init; } = true;
+    public bool AutoPlay { get; init; }
     public Action? OnMediaOpened { get; init; }
     public Action? OnMediaEnded { get; init; }
     public Action<string>? OnMediaFailed { get; init; }
     internal override FrameworkElement Create() =>
         new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close };
-    private void Opened(object sender, RoutedEventArgs e) => OnMediaOpened?.Invoke();
+    private void Opened(object sender, RoutedEventArgs e)
+    {
+        OnMediaOpened?.Invoke();
+        if (AutoPlay && sender is MediaElement player)
+            TryPlay(player);
+    }
     private void Ended(object sender, RoutedEventArgs e) => OnMediaEnded?.Invoke();
     private void Failed(object? sender, ExceptionRoutedEventArgs e) => OnMediaFailed?.Invoke(e.ErrorException.Message);
     private void Detach(MediaElement player)
@@ -106,18 +137,58 @@ public sealed record MediaPlayerElementElement(string? Source = null) : WpfEleme
     internal override void Patch(FrameworkElement control, Element? previous)
     {
         var player = (MediaElement)control;
-        (previous as MediaPlayerElementElement)?.Detach(player);
+        var old = previous as MediaPlayerElementElement;
+        old?.Detach(player);
         player.MediaOpened += Opened;
         player.MediaEnded += Ended;
         player.MediaFailed += Failed;
-        if (previous is not MediaPlayerElementElement old || old.Source != Source)
-            player.Source = Source is null ? null : new Uri(Source, UriKind.RelativeOrAbsolute);
+        if (old is null || old.Source != Source)
+        {
+            if (Source is null)
+            {
+                player.Source = null;
+            }
+            else if (Uri.TryCreate(Source, UriKind.RelativeOrAbsolute, out var uri))
+            {
+                player.Source = uri;
+            }
+            else
+            {
+                OnMediaFailed?.Invoke($"Invalid media URI '{Source}'.");
+                player.Source = null;
+            }
+        }
+
+        if (AutoPlay && Source is not null)
+            TryPlay(player);
+        else if (old?.AutoPlay == true && !AutoPlay)
+            TryPause(player);
     }
     internal override void Release(FrameworkElement control)
     {
         var player = (MediaElement)control;
         Detach(player);
+        TryStop(player);
         player.Close();
+        player.Source = null;
+    }
+
+    private static void TryPlay(MediaElement player)
+    {
+        try { player.Play(); }
+        catch (InvalidOperationException) { }
+    }
+
+    private static void TryPause(MediaElement player)
+    {
+        try { player.Pause(); }
+        catch (InvalidOperationException) { }
+    }
+
+    private static void TryStop(MediaElement player)
+    {
+        try { player.Stop(); }
+        catch (InvalidOperationException) { }
     }
 }
 
@@ -171,11 +242,11 @@ public static partial class Factories
 public static partial class ElementExtensions
 {
     public static ImageElement Set(this ImageElement el, Action<Image> configure) => el.ConfigureNative(c => configure((Image)c));
-    public static ImageElement ImageOpened(this ImageElement el, Action handler) => el with { OnImageOpened = handler };
-    public static ImageElement ImageFailed(this ImageElement el, Action<string> handler) => el with { OnImageFailed = handler };
+    public static ImageElement ImageOpened(this ImageElement el, Action? handler) => el with { OnImageOpened = handler };
+    public static ImageElement ImageFailed(this ImageElement el, Action<string>? handler) => el with { OnImageFailed = handler };
     public static MediaPlayerElementElement Set(this MediaPlayerElementElement el, Action<MediaElement> configure) =>
         el.ConfigureNative(c => configure((MediaElement)c));
-    public static MediaPlayerElementElement MediaOpened(this MediaPlayerElementElement el, Action handler) => el with { OnMediaOpened = handler };
-    public static MediaPlayerElementElement MediaEnded(this MediaPlayerElementElement el, Action handler) => el with { OnMediaEnded = handler };
-    public static MediaPlayerElementElement MediaFailed(this MediaPlayerElementElement el, Action<string> handler) => el with { OnMediaFailed = handler };
+    public static MediaPlayerElementElement MediaOpened(this MediaPlayerElementElement el, Action? handler) => el with { OnMediaOpened = handler };
+    public static MediaPlayerElementElement MediaEnded(this MediaPlayerElementElement el, Action? handler) => el with { OnMediaEnded = handler };
+    public static MediaPlayerElementElement MediaFailed(this MediaPlayerElementElement el, Action<string>? handler) => el with { OnMediaFailed = handler };
 }

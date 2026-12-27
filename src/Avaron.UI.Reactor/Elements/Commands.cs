@@ -6,16 +6,30 @@ namespace Avaron.UI.Reactor;
 
 public abstract record AppBarItemBase
 {
+    /// <summary>Source location stamped by generated factories when available.</summary>
+    public Diagnostics.SourceLocation? CallSite { get; init; }
     public bool IsEnabled { get; init; } = true;
     internal abstract Element Build();
 }
 public sealed record AppBarButtonData(string Label, Action? OnClick = null, string? Icon = null) : AppBarItemBase
 {
     public IconData? IconElement { get; init; }
+    public KeyboardAcceleratorData[]? KeyboardAccelerators { get; init; }
+    public string? AccessKey { get; init; }
+    public string? Description { get; init; }
     internal override Element Build() =>
-        ((IconElement ?? (Icon is null ? null : Factories.SymbolIcon(Icon))) is { } image
+        ApplyMetadata((IconElement ?? (Icon is null ? null : Factories.SymbolIcon(Icon))) is { } image
             ? Factories.Button(Factories.HStack(4, Factories.Icon(image), Factories.TextBlock(Label)), OnClick)
             : Factories.Button(Label, OnClick)).IsEnabled(IsEnabled);
+
+    private Element ApplyMetadata(Element element)
+    {
+        if (Description is { } description)
+            element = element.ToolTip(description).HelpText(description);
+        if (AccessKey is { } accessKey)
+            element = element.AccessKey(accessKey);
+        return element;
+    }
 }
 public sealed record AppBarSeparatorData : AppBarItemBase
 {
@@ -24,17 +38,30 @@ public sealed record AppBarSeparatorData : AppBarItemBase
 public sealed record AppBarToggleButtonData(string Label, bool IsChecked = false,
     Action<bool>? OnIsCheckedChanged = null, string? Icon = null) : AppBarItemBase
 {
+    public IconData? IconElement { get; init; }
     internal override Element Build() =>
-        (Icon is null ? Factories.ToggleButton(Label, IsChecked, OnIsCheckedChanged)
-            : Factories.ToggleButton(Factories.HStack(4, Factories.Icon(Icon), Factories.TextBlock(Label)),
-                IsChecked, OnIsCheckedChanged)).IsEnabled(IsEnabled);
+        (IconElement ?? (Icon is null ? null : Factories.SymbolIcon(Icon))) is not { } image
+            ? Factories.ToggleButton(Label, IsChecked, OnIsCheckedChanged).IsEnabled(IsEnabled)
+            : Factories.ToggleButton(Factories.HStack(4, Factories.Icon(image), Factories.TextBlock(Label)),
+                IsChecked, OnIsCheckedChanged).IsEnabled(IsEnabled);
+}
+
+public enum CommandBarDefaultLabelPosition
+{
+    Bottom,
+    Right,
 }
 
 public sealed record CommandBarElement(AppBarItemBase[]? PrimaryCommands = null, AppBarItemBase[]? SecondaryCommands = null) : WpfElement
 {
+    public CommandBarDefaultLabelPosition DefaultLabelPosition { get; init; } = CommandBarDefaultLabelPosition.Bottom;
+    public Element? Content { get; init; }
+    public bool IsOpen { get; init; }
+
     public override IReadOnlyList<Element> Children => [
         .. (PrimaryCommands ?? []).Select(x => x.Build().Local(ToolBar.OverflowModeProperty, OverflowMode.AsNeeded)),
-        .. (SecondaryCommands ?? []).Select(x => x.Build().Local(ToolBar.OverflowModeProperty, OverflowMode.Always))
+        .. (SecondaryCommands ?? []).Select(x => x.Build().Local(ToolBar.OverflowModeProperty, OverflowMode.Always)),
+        .. (Content is { } content ? new[] { content } : Array.Empty<Element>())
     ];
     internal override FrameworkElement Create() => new ToolBar();
     internal override void Patch(FrameworkElement control, Element? previous) => ToolBarTray.SetIsLocked(control, true);
@@ -104,7 +131,14 @@ public static partial class Factories
     });
     public static CommandHostElement CommandHost(Command[] commands, Element child) => new(commands, child);
     public static AppBarButtonData AppBarButton(Command command) =>
-        new(command.Label, () => InvokeCommand(command)) { IsEnabled = command.IsEnabled, IconElement = command.Icon };
+        new(command.Label, () => InvokeCommand(command))
+        {
+            IsEnabled = command.IsEnabled,
+            IconElement = command.Icon,
+            AccessKey = command.AccessKey,
+            Description = command.Description,
+            KeyboardAccelerators = command.Accelerator is { } accelerator ? [accelerator] : null,
+        };
     public static AppBarButtonData AppBarButton(string label, Action? onClick = null, string? icon = null) =>
         new(label, onClick, icon);
     public static AppBarToggleButtonData AppBarToggleButton(string label, bool isChecked = false,
@@ -120,6 +154,21 @@ public static partial class Factories
 
 public static partial class ElementExtensions
 {
+    public static AppBarButtonData Command(this AppBarButtonData element, Command command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return element with
+        {
+            Label = command.Label,
+            OnClick = () => Factories.InvokeCommand(command),
+            IsEnabled = command.IsEnabled,
+            IconElement = command.Icon,
+            AccessKey = command.AccessKey,
+            Description = command.Description,
+            KeyboardAccelerators = command.Accelerator is { } accelerator ? [accelerator] : null,
+        };
+    }
+
     public static ButtonElement Command(this ButtonElement el, Command command)
     {
         ArgumentNullException.ThrowIfNull(command);
