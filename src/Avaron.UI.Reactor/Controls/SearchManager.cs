@@ -20,6 +20,8 @@ public sealed class SearchManager<T> : IDisposable
 
     public SearchState State { get; private set; } = SearchState.Idle;
     public IReadOnlyList<T> Results { get; private set; } = Array.Empty<T>();
+    // preview.19 retains the last error across subsequent queries and Cancel.
+    // Consumers should display this message only in SearchState.Error.
     public string? ErrorText { get; private set; }
 
     /// <summary>Raised after a state or result change.</summary>
@@ -56,7 +58,7 @@ public sealed class SearchManager<T> : IDisposable
             reset = query.Length == 0;
             if (!reset)
             {
-                ErrorText = null;
+
                 _cts = new CancellationTokenSource();
                 token = _cts.Token;
                 _debounceTimer = new Timer(
@@ -73,7 +75,7 @@ public sealed class SearchManager<T> : IDisposable
             {
                 State = SearchState.Idle;
                 Results = Array.Empty<T>();
-                ErrorText = null;
+
             }
         }
 
@@ -86,7 +88,7 @@ public sealed class SearchManager<T> : IDisposable
     /// <summary>Cancels current work and returns to the idle state.</summary>
     public void Cancel()
     {
-        bool changed;
+
         lock (_lock)
         {
             if (_disposed)
@@ -96,15 +98,10 @@ public sealed class SearchManager<T> : IDisposable
 
             CancelCurrent_NoLock();
             ++_generation;
-            changed = State != SearchState.Idle || Results.Count != 0 || ErrorText is not null;
+
             State = SearchState.Idle;
             Results = Array.Empty<T>();
-            ErrorText = null;
-        }
 
-        if (changed)
-        {
-            RaiseStateChanged();
         }
     }
 
@@ -153,7 +150,7 @@ public sealed class SearchManager<T> : IDisposable
             }
 
             State = SearchState.Loading;
-            ErrorText = null;
+
         }
         RaiseStateChanged();
 
@@ -183,13 +180,13 @@ public sealed class SearchManager<T> : IDisposable
             if (failure is not null)
             {
                 State = SearchState.Error;
-                Results = Array.Empty<T>();
+                // Leave the last successful results available while reporting a failure.
                 ErrorText = failure.Message;
             }
             else
             {
                 Results = results ?? Array.Empty<T>();
-                ErrorText = null;
+
                 State = Results.Count == 0 ? SearchState.Empty : SearchState.Results;
             }
         }
