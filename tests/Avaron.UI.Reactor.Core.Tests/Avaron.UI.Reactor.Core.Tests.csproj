@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../src/Avaron.UI.Reactor/Core/HookOrderException.cs" Link="Core/HookOrderException.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Core/Component.cs" Link="Core/Component.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Core/AsyncValue.cs" Link="Core/AsyncValue.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Core/MutationValue.cs" Link="Core/MutationValue.cs" />

@@ -11,7 +11,7 @@ public sealed partial class RenderContext
         ValidationContextHookExtensions.UseChildValidationContext(this);
 
     /// <summary>Returns the stable focus manager for this render context.</summary>
-    public FocusManager UseFocus() => UseFocusExtensions.UseFocus(this);
+    public Hooks.FocusManager UseFocus() => UseFocusExtensions.UseFocus(this);
 
     /// <summary>Returns the live region announcer for this render context.</summary>
     public AnnounceHandle UseAnnounce() => UseAnnounceExtensions.UseAnnounce(this);
@@ -28,7 +28,7 @@ public abstract partial class Component
         ValidationContextHookExtensions.UseChildValidationContext(HookContext);
 
     /// <summary>Returns the stable focus manager for this component.</summary>
-    public FocusManager UseFocus() => HookContext.UseFocus();
+    public Hooks.FocusManager UseFocus() => HookContext.UseFocus();
 
     /// <summary>Returns the live region announcer for this component.</summary>
     public AnnounceHandle UseAnnounce() => HookContext.UseAnnounce();

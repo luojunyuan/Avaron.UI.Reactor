@@ -231,14 +231,14 @@ public sealed class SemanticPanelAutomationPeer : FrameworkElementAutomationPeer
         return base.GetPattern(patternInterface);
     }
 
-    double IRangeValueProvider.Minimum => Panel.RangeMinimum;
-    double IRangeValueProvider.Maximum => Panel.RangeMaximum;
-    double IRangeValueProvider.Value => Panel.RangeValue;
-    double IRangeValueProvider.SmallChange => 1;
-    double IRangeValueProvider.LargeChange => (Panel.RangeMaximum - Panel.RangeMinimum) / 10d;
-    bool IRangeValueProvider.IsReadOnly => Panel.IsReadOnly;
+    public double Minimum => Panel.RangeMinimum;
+    public double Maximum => Panel.RangeMaximum;
+    public double Value => Panel.RangeValue;
+    public double SmallChange => 1;
+    public double LargeChange => (Panel.RangeMaximum - Panel.RangeMinimum) / 10d;
+    public bool IsReadOnly => Panel.IsReadOnly;
 
-    void IRangeValueProvider.SetValue(double value)
+    public void SetValue(double value)
     {
         if (!Panel.IsReadOnly)
             Panel.RangeValue = value;

@@ -11,6 +11,7 @@ public enum ZoomMode { Disabled, Enabled }
 public enum ScrollingScrollMode { Enabled, Disabled, Auto }
 public enum ScrollingZoomMode { Disabled, Enabled }
 public enum ScrollingContentOrientation { Vertical, Horizontal, None, Both }
+public enum ScrollingScrollBarVisibility { Auto, Hidden, Visible }
 public sealed class ScrollViewerViewChangedEventArgs(ScrollChangedEventArgs native) : EventArgs
 {
     public bool IsIntermediate => false;
@@ -22,18 +23,90 @@ public class ScrollView : ScrollViewer
     private readonly ScaleTransform _transform = new();
     private double _minZoom = .1, _maxZoom = 10;
     public double ZoomFactor => _transform.ScaleX;
+    public double MinZoomFactor => _minZoom;
+    public double MaxZoomFactor => _maxZoom;
     public bool ZoomEnabled { get; internal set; }
     public double HorizontalAnchorRatio { get; internal set; }
     public double VerticalAnchorRatio { get; internal set; }
+    public ScrollingContentOrientation ContentOrientation { get; internal set; } = ScrollingContentOrientation.Vertical;
 
     internal void SetLimits(double min, double max)
     {
-        if (!double.IsFinite(min) || min <= 0 || max < min || !double.IsFinite(max))
-            throw new ArgumentOutOfRangeException(nameof(min), "Zoom factors must be positive and ordered.");
+        if (!double.IsFinite(min) || min <= 0)
+            throw new ArgumentOutOfRangeException(nameof(min), "Zoom factors must be positive and finite.");
+        if (!double.IsFinite(max) || max < min)
+            throw new ArgumentOutOfRangeException(nameof(max), "The maximum zoom factor must be finite and at least the minimum.");
         _minZoom = min;
         _maxZoom = max;
         if (ZoomEnabled) ZoomTo(ZoomFactor);
     }
+
+    internal void ApplyElement(ScrollViewElement element)
+    {
+        ContentOrientation = element.ContentOrientation;
+        HorizontalAnchorRatio = ValidateAnchor(element.HorizontalAnchorRatio, nameof(element.HorizontalAnchorRatio));
+        VerticalAnchorRatio = ValidateAnchor(element.VerticalAnchorRatio, nameof(element.VerticalAnchorRatio));
+        ZoomEnabled = element.ZoomMode == ScrollingZoomMode.Enabled;
+        SetLimits(element.MinZoomFactor, element.MaxZoomFactor);
+
+        var horizontalMode = element.HorizontalScrollMode;
+        var verticalMode = element.VerticalScrollMode;
+        switch (element.ContentOrientation)
+        {
+            case ScrollingContentOrientation.Vertical when horizontalMode == ScrollingScrollMode.Auto:
+                horizontalMode = ScrollingScrollMode.Disabled;
+                break;
+            case ScrollingContentOrientation.Horizontal when verticalMode == ScrollingScrollMode.Auto:
+                verticalMode = ScrollingScrollMode.Disabled;
+                break;
+            case ScrollingContentOrientation.None:
+                horizontalMode = ScrollingScrollMode.Disabled;
+                verticalMode = ScrollingScrollMode.Disabled;
+                break;
+        }
+
+        HorizontalScrollBarVisibility = ToScrollBarVisibility(element.HorizontalScrollBarVisibility, horizontalMode);
+        VerticalScrollBarVisibility = ToScrollBarVisibility(element.VerticalScrollBarVisibility, verticalMode);
+    }
+
+    internal void ApplyElement(ScrollViewerElement element)
+    {
+        HorizontalAnchorRatio = 0;
+        VerticalAnchorRatio = 0;
+        ZoomEnabled = element.ZoomMode == Avaron.UI.Reactor.ZoomMode.Enabled;
+
+        var horizontalMode = element.HorizontalScrollMode;
+        var verticalMode = element.VerticalScrollMode;
+        if (element.Orientation == Orientation.Vertical && horizontalMode == ScrollMode.Auto)
+            horizontalMode = ScrollMode.Disabled;
+        else if (element.Orientation == Orientation.Horizontal && verticalMode == ScrollMode.Auto)
+            verticalMode = ScrollMode.Disabled;
+
+        HorizontalScrollBarVisibility = ToScrollBarVisibility(element.HorizontalScrollBarVisibility, horizontalMode);
+        VerticalScrollBarVisibility = ToScrollBarVisibility(element.VerticalScrollBarVisibility, verticalMode);
+    }
+
+    private static double ValidateAnchor(double value, string name)
+    {
+        if (!double.IsFinite(value) || value is < 0 or > 1)
+            throw new ArgumentOutOfRangeException(name, "Anchor ratios must be finite values between zero and one.");
+        return value;
+    }
+
+    private static ScrollBarVisibility ToScrollBarVisibility(
+        ScrollingScrollBarVisibility visibility, ScrollingScrollMode mode)
+    {
+        if (mode == ScrollingScrollMode.Disabled) return ScrollBarVisibility.Disabled;
+        return visibility switch
+        {
+            ScrollingScrollBarVisibility.Hidden => ScrollBarVisibility.Hidden,
+            ScrollingScrollBarVisibility.Visible => ScrollBarVisibility.Visible,
+            _ => ScrollBarVisibility.Auto,
+        };
+    }
+
+    private static ScrollBarVisibility ToScrollBarVisibility(ScrollBarVisibility visibility, ScrollMode mode) =>
+        mode == ScrollMode.Disabled ? ScrollBarVisibility.Disabled : visibility;
     public void ZoomTo(double factor)
     {
         if (!double.IsFinite(factor)) throw new ArgumentOutOfRangeException(nameof(factor));
@@ -72,41 +145,31 @@ public static partial class ElementExtensions
 {
     public static ScrollViewElement Set(this ScrollViewElement el, Action<ScrollView> configure) =>
         el.ConfigureNative(c => configure((ScrollView)c));
-    public static ScrollViewerElement ViewChanged(this ScrollViewerElement el, Action<ScrollViewerViewChangedEventArgs> handler) =>
-        el.Listen(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((sender, e) =>
-        {
-            if (ReferenceEquals(sender, e.OriginalSource)) handler(new(e));
-        }));
-    public static ScrollViewElement ViewChanged(this ScrollViewElement el, Action handler) =>
-        el.Listen(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((sender, e) =>
-        {
-            if (ReferenceEquals(sender, e.OriginalSource)) handler();
-        }));
-    private static ScrollBarVisibility Mode(bool disabled) => disabled ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+    public static ScrollViewerElement ViewChanged(this ScrollViewerElement el, Action<ScrollViewerViewChangedEventArgs>? handler) =>
+        el with { OnViewChanged = handler };
+    public static ScrollViewElement ViewChanged(this ScrollViewElement el, Action? handler) =>
+        el with { OnViewChanged = handler };
     public static ScrollViewerElement HorizontalScrollMode(this ScrollViewerElement el, ScrollMode mode) =>
-        el with { HorizontalScrollBarVisibility = Mode(mode == ScrollMode.Disabled) };
+        el with { HorizontalScrollMode = mode };
     public static ScrollViewerElement VerticalScrollMode(this ScrollViewerElement el, ScrollMode mode) =>
-        el with { VerticalScrollBarVisibility = Mode(mode == ScrollMode.Disabled) };
+        el with { VerticalScrollMode = mode };
     public static ScrollViewElement HorizontalScrollMode(this ScrollViewElement el, ScrollingScrollMode mode) =>
-        el.Local(ScrollViewer.HorizontalScrollBarVisibilityProperty, Mode(mode == ScrollingScrollMode.Disabled));
+        el with { HorizontalScrollMode = mode };
     public static ScrollViewElement VerticalScrollMode(this ScrollViewElement el, ScrollingScrollMode mode) =>
-        el.Local(ScrollViewer.VerticalScrollBarVisibilityProperty, Mode(mode == ScrollingScrollMode.Disabled));
+        el with { VerticalScrollMode = mode };
     public static ScrollViewElement ContentOrientation(this ScrollViewElement el, ScrollingContentOrientation orientation) =>
-        el.HorizontalScrollMode(orientation is ScrollingContentOrientation.Both or ScrollingContentOrientation.Horizontal
-            ? ScrollingScrollMode.Enabled : ScrollingScrollMode.Disabled)
-          .VerticalScrollMode(orientation is ScrollingContentOrientation.Both or ScrollingContentOrientation.Vertical
-            ? ScrollingScrollMode.Enabled : ScrollingScrollMode.Disabled);
+        el with { ContentOrientation = orientation };
     public static ScrollViewerElement ZoomMode(this ScrollViewerElement el, ZoomMode mode) =>
-        el.ConfigureNative(c => ((ScrollView)c).ZoomEnabled = mode == Avaron.UI.Reactor.ZoomMode.Enabled);
+        el with { ZoomMode = mode };
     public static ScrollViewElement ZoomMode(this ScrollViewElement el, ScrollingZoomMode mode) =>
-        el.Set(c => c.ZoomEnabled = mode == ScrollingZoomMode.Enabled);
+        el with { ZoomMode = mode };
     public static ScrollViewElement ZoomRange(this ScrollViewElement el, double min, double max) =>
-        el.Set(c => c.SetLimits(min, max));
+        el with { MinZoomFactor = min, MaxZoomFactor = max };
     public static ScrollViewElement AnchorRatio(this ScrollViewElement el, double horizontal, double vertical)
     {
         if (!(horizontal is >= 0 and <= 1 && vertical is >= 0 and <= 1))
             throw new ArgumentOutOfRangeException(nameof(horizontal));
-        return el.Set(c => (c.HorizontalAnchorRatio, c.VerticalAnchorRatio) = (horizontal, vertical));
+        return el with { HorizontalAnchorRatio = horizontal, VerticalAnchorRatio = vertical };
     }
 
     public static PopupElement Offset(this PopupElement el, double horizontal, double vertical) =>

@@ -108,6 +108,7 @@ internal sealed record Motion
             if (duration == null || duration <= TimeSpan.Zero) return;
             var tween = new DoubleAnimation(from, to, duration.Value) { FillBehavior = FillBehavior.Stop };
             if (curve != null) tween.EasingFunction = new CurveEasing(curve);
+            AnimationScope.Track(tween);
             target.BeginAnimation(dp, tween);
         }
     }
@@ -119,10 +120,13 @@ public abstract partial record Element
     {
         get
         {
+            var animation = AnimationScope.HasScope
+                ? AnimationScope.Current is { } curve ? new AnimationConfig(curve) : null
+                : AnimationConfig;
             var transition = ElementTransition;
             if (transition is null && ThemeTransitions?.Children?.FirstOrDefault() is { } first)
                 transition = new(first);
-            if (transition is null && AnimationConfig is null && ImplicitTransitions is null &&
+            if (transition is null && animation is null && ImplicitTransitions is null &&
                 Modifiers is { Scale: null, Rotation: null, CenterPoint: null, Translation: null }) return null;
             return new()
             {
@@ -130,7 +134,7 @@ public abstract partial record Element
                 Center = Modifiers.CenterPoint ?? default,
                 Rotation = Modifiers.Rotation ?? 0,
                 Translation = Modifiers.Translation ?? default,
-                Animation = AnimationConfig,
+                Animation = animation,
                 Transition = transition,
                 OpacityTime = ImplicitTransitions?.Opacity?.Duration,
                 RotationTime = ImplicitTransitions?.Rotation?.Duration,

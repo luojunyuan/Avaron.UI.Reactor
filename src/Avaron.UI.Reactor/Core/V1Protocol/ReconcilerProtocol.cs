@@ -21,6 +21,8 @@ public sealed partial class Reconciler
         where TBase : Element where TControl : FrameworkElement =>
         _baseHandlers.Add(typeof(TBase), new HandlerEntry<TBase, TControl>(handler));
 
+    internal bool IsElementTypeRegistered(Type type) => ResolveProtocolHandler(type) is not null;
+
     private IHandlerEntry? ResolveProtocolHandler(Type type)
     {
         if (_handlers.TryGetValue(type, out var entry))

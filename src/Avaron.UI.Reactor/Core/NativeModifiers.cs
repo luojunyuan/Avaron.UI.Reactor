@@ -116,6 +116,13 @@ public abstract partial record Element
             control.ClearValue(UIElement.RenderTransformProperty);
         }
         if (previous is null) return;
+        if (previous.FocusMetadata is { } previousFocus &&
+            !Equals(previousFocus, FocusMetadata))
+        {
+            previousFocus.Manager.ClearControl(previousFocus.FieldName, control);
+        }
+        if (FocusMetadata is { } currentFocus)
+            currentFocus.Manager.SetControl(currentFocus.FieldName, control);
         foreach (var (key, remove) in previous.OnRemoved)
             if (!OnRemoved.ContainsKey(key)) remove(control);
         foreach (var (ev, handler) in previous.Handlers)
@@ -229,7 +236,17 @@ public sealed class ElementRef<T> where T : FrameworkElement
 {
     internal ElementRef Inner { get; } = new();
     public T? Current => Inner.Current as T;
+    public override string ToString() => $"ElementRef<{typeof(T).Name}>";
     public static implicit operator ElementRef(ElementRef<T> typed) => typed.Inner;
+}
+
+public static class UseElementRefExtensions
+{
+    public static ElementRef<T> UseElementRef<T>(this RenderContext ctx) where T : FrameworkElement =>
+        ctx.UseElementRef<T>();
+
+    public static ElementRef<T> UseElementRef<T>(this Component component) where T : FrameworkElement =>
+        component.HookContext.UseElementRef<T>();
 }
 
 public static class TypedElementRef

@@ -72,7 +72,11 @@ public static class WpfModifierProperties
     public static readonly DependencyProperty StaggerProperty = Register<StaggerConfig?>();
     public static readonly DependencyProperty ConnectedAnimationProperty = Register<string?>();
     public static readonly DependencyProperty LayoutAnimationProperty = Register<LayoutAnimationConfig?>();
-    public static readonly DependencyProperty ScrollAnimationProperty = Register<ScrollAnimationConfig?>();
+    public static readonly DependencyProperty ScrollAnimationProperty = Register<ScrollAnimationConfig?>(static (d, args) =>
+    {
+        if (d is FrameworkElement target)
+            ScrollAnimationRuntime.Apply(target, args.OldValue as ScrollAnimationConfig, args.NewValue as ScrollAnimationConfig);
+    });
 
     private static DependencyProperty Register<T>(PropertyChangedCallback? changed = null,
         [CallerMemberName] string name = "") =>
@@ -352,6 +356,8 @@ internal static class ModifierRuntime
             state.Opacity = control.Opacity;
             state.Transform = control.RenderTransform;
         }
+
+        ScrollAnimationRuntime.Refresh(control, element);
     }
 
     private static void ApplyCharacterSpacing(TextBlock textBlock, string text, int spacing)
@@ -451,6 +457,7 @@ internal static class ModifierRuntime
 
     internal static void Clear(FrameworkElement control)
     {
+        ScrollAnimationRuntime.Clear(control);
         ClearCenterAt(control);
         if (control is PasswordBox passwordBox)
             ClearPasswordReveal(passwordBox);

@@ -32,7 +32,9 @@ public sealed class ApplicationPersistedScope : IPersistedStateScope
     private readonly LruPersistedStore _store;
     private bool _disposed;
 
-    public ApplicationPersistedScope(int capacity = DefaultCapacity)
+    public ApplicationPersistedScope() : this(DefaultCapacity) { }
+
+    public ApplicationPersistedScope(int capacity)
     {
         _store = new LruPersistedStore(capacity);
     }
@@ -98,12 +100,14 @@ public sealed class ApplicationPersistedScope : IPersistedStateScope
 /// <summary>Host-scoped persisted-state cache for callers that need isolation.</summary>
 public sealed class WindowPersistedScope : IPersistedStateScope
 {
-    public const int DefaultCapacity = 4096;
+    public const int DefaultCapacity = 1024;
 
     private readonly LruPersistedStore _store;
     private bool _disposed;
 
-    public WindowPersistedScope(int capacity = DefaultCapacity)
+    public WindowPersistedScope() : this(DefaultCapacity) { }
+
+    public WindowPersistedScope(int capacity)
     {
         _store = new LruPersistedStore(capacity);
     }

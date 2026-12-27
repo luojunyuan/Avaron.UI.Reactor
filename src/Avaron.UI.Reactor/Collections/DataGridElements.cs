@@ -76,6 +76,7 @@ internal sealed record WpfDataGridElement<
     {
         internal readonly ObservableCollection<T> Rows = [];
         internal readonly List<SortDescriptor> Sorts = [];
+        internal readonly Dictionary<RowKey, EditSnapshot> Edits = [];
         internal IReadOnlyList<FieldDescriptor> Columns = [];
         internal IDataSource<T>? Source;
         internal long Generation;
@@ -85,6 +86,15 @@ internal sealed record WpfDataGridElement<
         internal Action<IReadOnlySet<RowKey>>? SelectionChanged;
         internal SelectionChangedEventHandler? Selection;
         internal DataGridSortingEventHandler? Sorting;
+        internal EventHandler<DataGridBeginningEditEventArgs>? BeginningEdit;
+        internal EventHandler<DataGridCellEditEndingEventArgs>? CellEditEnding;
+        internal Func<RowKey, T, Task>? RowChanged;
+    }
+
+    private sealed class EditSnapshot(IReadOnlyDictionary<FieldDescriptor, object?> values)
+    {
+        internal IReadOnlyDictionary<FieldDescriptor, object?> OriginalValues { get; } = values;
+        internal Dictionary<FieldDescriptor, object?> Values { get; } = new(values);
     }
 
     private static readonly ConditionalWeakTable<DataGrid, Runtime> Runtimes = new();
@@ -105,10 +115,15 @@ internal sealed record WpfDataGridElement<
         var runtime = Runtimes.GetValue(grid, static _ => new Runtime());
         runtime.SelectionMode = Props.SelectionMode;
         runtime.SelectionChanged = Props.OnSelectionChanged;
+        runtime.RowChanged = Props.OnRowChanged;
         runtime.Selection = (_, _) => RaiseSelection(grid);
         runtime.Sorting = (_, e) => Sort(grid, e);
+        runtime.BeginningEdit = (_, e) => BeginEdit(runtime, e.Row.Item);
+        runtime.CellEditEnding = (_, e) => EndEdit(grid, runtime, e);
         grid.SelectionChanged += runtime.Selection;
         grid.Sorting += runtime.Sorting;
+        grid.BeginningEdit += runtime.BeginningEdit;
+        grid.CellEditEnding += runtime.CellEditEnding;
         return grid;
     }
 
@@ -118,6 +133,7 @@ internal sealed record WpfDataGridElement<
         var runtime = Runtimes.GetValue(grid, static _ => new Runtime());
         runtime.SelectionMode = Props.SelectionMode;
         runtime.SelectionChanged = Props.OnSelectionChanged;
+        runtime.RowChanged = Props.OnRowChanged;
         grid.CanUserReorderColumns = Props.AllowColumnReorder;
         grid.CanUserResizeColumns = Props.AllowColumnResize;
         grid.HeadersVisibility = Props.ShowHeaders ? DataGridHeadersVisibility.Column : DataGridHeadersVisibility.None;
@@ -151,7 +167,11 @@ internal sealed record WpfDataGridElement<
             return;
         if (runtime.Selection is not null) grid.SelectionChanged -= runtime.Selection;
         if (runtime.Sorting is not null) grid.Sorting -= runtime.Sorting;
+        if (runtime.BeginningEdit is not null) grid.BeginningEdit -= runtime.BeginningEdit;
+        if (runtime.CellEditEnding is not null) grid.CellEditEnding -= runtime.CellEditEnding;
         runtime.Generation++;
+        runtime.Edits.Clear();
+        grid.Columns.Clear();
         grid.ItemsSource = null;
         Runtimes.Remove(grid);
     }
@@ -171,6 +191,12 @@ internal sealed record WpfDataGridElement<
         grid.Columns.Clear();
         foreach (var descriptor in columns)
         {
+            if (descriptor.CellRenderer is not null || descriptor.Editor is not null)
+            {
+                grid.Columns.Add(BuildElementColumn(grid, descriptor, editable));
+                continue;
+            }
+
             var binding = new Binding(descriptor.Name)
             {
                 Mode = editable && !descriptor.IsReadOnly ? BindingMode.TwoWay : BindingMode.OneWay,
@@ -193,6 +219,132 @@ internal sealed record WpfDataGridElement<
             if (descriptor.MinWidth is > 0 and var min) column.MinWidth = min;
             if (descriptor.MaxWidth is > 0 and var max) column.MaxWidth = max;
             grid.Columns.Add(column);
+        }
+    }
+
+    private static DataGridColumn BuildElementColumn(
+        DataGrid grid, FieldDescriptor descriptor, bool editable)
+    {
+        var column = new DataGridTemplateColumn
+        {
+            Header = descriptor.DisplayName ?? descriptor.Name,
+            SortMemberPath = descriptor.Name,
+            IsReadOnly = !editable || descriptor.IsReadOnly || descriptor.Editor is null,
+            CanUserSort = descriptor.Sortable,
+            CellTemplate = CreateCellTemplate(descriptor),
+        };
+        if (editable && !descriptor.IsReadOnly && descriptor.Editor is not null)
+        {
+            column.CellEditingTemplate = CreateEditingTemplate(grid, descriptor);
+        }
+
+        if (descriptor.Width is > 0 and var width)
+            column.Width = new DataGridLength(width, DataGridLengthUnitType.Pixel);
+        if (descriptor.MinWidth is > 0 and var min) column.MinWidth = min;
+        if (descriptor.MaxWidth is > 0 and var max) column.MaxWidth = max;
+        return column;
+    }
+
+    private static DataTemplate CreateCellTemplate(FieldDescriptor descriptor)
+    {
+        var factory = new FrameworkElementFactory(typeof(ReactorCellHost));
+        var renderer = descriptor.CellRenderer ?? new Func<object, Element>(value =>
+            Factories.TextBlock(descriptor.FormatValue?.Invoke(value) ?? value?.ToString() ?? string.Empty));
+        factory.SetValue(ReactorCellHost.RendererProperty,
+            new Func<object, Element>(row => row is T
+                ? renderer(descriptor.GetValue(row)!)
+                : Factories.Empty()));
+        return new DataTemplate { VisualTree = factory };
+    }
+
+    private static DataTemplate CreateEditingTemplate(DataGrid grid, FieldDescriptor descriptor)
+    {
+        var factory = new FrameworkElementFactory(typeof(ReactorCellHost));
+        factory.SetValue(ReactorCellHost.EditorProperty,
+            new Func<object, Action<object>, Element>((row, changed) => row is T
+                ? descriptor.Editor!(descriptor.GetValue(row)!, changed)
+                : Factories.Empty()));
+        factory.SetValue(ReactorCellHost.ApplyProperty,
+            new Action<object, object?>((row, value) => ApplyEditorValue(grid, descriptor, row, value)));
+        return new DataTemplate { VisualTree = factory };
+    }
+
+    private static void ApplyEditorValue(
+        DataGrid grid, FieldDescriptor descriptor, object row, object? value)
+    {
+        if (!Runtimes.TryGetValue(grid, out var runtime) || runtime.Source is null ||
+            descriptor.SetValue is null)
+            return;
+
+        if (row is not T typedRow) return;
+        var key = runtime.Source.GetRowKey(typedRow);
+        if (runtime.Edits.TryGetValue(key, out var snapshot))
+        {
+            snapshot.Values[descriptor] = value;
+            return;
+        }
+
+        // If WPF did not raise BeginningEdit (for example when a template is
+        // focused programmatically), keep the native binding useful by
+        // applying the value immediately.
+        var updated = descriptor.SetValue(typedRow!, value);
+        if (updated is T replacement && !ReferenceEquals(replacement, typedRow))
+        {
+            var index = runtime.Rows.IndexOf(typedRow);
+            if (index >= 0) runtime.Rows[index] = replacement;
+        }
+    }
+
+    private static void BeginEdit(Runtime runtime, object? item)
+    {
+        if (item is not T row || runtime.Source is null) return;
+        var key = runtime.Source.GetRowKey(row);
+        if (runtime.Edits.ContainsKey(key)) return;
+        var values = runtime.Columns.ToDictionary(
+            static column => column,
+            column => column.GetValue(row));
+        runtime.Edits[key] = new EditSnapshot(values);
+    }
+
+    private static void EndEdit(
+        DataGrid grid, Runtime runtime, DataGridCellEditEndingEventArgs args)
+    {
+        if (args.Row.Item is not T row || runtime.Source is null) return;
+        var key = runtime.Source.GetRowKey(row);
+        if (!runtime.Edits.Remove(key, out var snapshot)) return;
+        if (args.EditAction == DataGridEditAction.Cancel)
+        {
+            var restoredRow = row;
+            foreach (var column in runtime.Columns)
+            {
+                if (column.SetValue is not null && snapshot.OriginalValues.TryGetValue(column, out var value))
+                {
+                    var updated = column.SetValue(restoredRow!, value);
+                    if (updated is T replacement) restoredRow = replacement;
+                }
+            }
+            var restoreIndex = runtime.Rows.IndexOf(row);
+            if (restoreIndex >= 0 && !ReferenceEquals(restoredRow, row))
+                runtime.Rows[restoreIndex] = restoredRow;
+            return;
+        }
+
+        var committedRow = row;
+        foreach (var column in runtime.Columns)
+        {
+            if (column.SetValue is not null && snapshot.Values.TryGetValue(column, out var value))
+            {
+                var updated = column.SetValue(committedRow!, value);
+                if (updated is T replacement) committedRow = replacement;
+            }
+        }
+
+        var rowIndex = runtime.Rows.IndexOf(row);
+        if (rowIndex >= 0 && !ReferenceEquals(committedRow, row)) runtime.Rows[rowIndex] = committedRow;
+        if (runtime.RowChanged is { } changed)
+        {
+            var changedKey = runtime.Source.GetRowKey(committedRow);
+            _ = changed(changedKey, committedRow);
         }
     }
 
@@ -286,6 +438,138 @@ internal sealed record WpfDataGridElement<
     }
 }
 
+/// <summary>
+/// Hosts a Reactor renderer/editor inside a native WPF DataGrid template. A
+/// separate ReactorHost is created per realized cell and disposed when WPF
+/// virtualizes the cell away, so event subscriptions do not survive recycling.
+/// </summary>
+internal sealed class ReactorCellHost : ContentControl
+{
+    internal static readonly DependencyProperty RendererProperty =
+        DependencyProperty.Register(nameof(Renderer), typeof(object), typeof(ReactorCellHost),
+            new FrameworkPropertyMetadata(null, OnTemplatePropertyChanged));
+
+    internal static readonly DependencyProperty EditorProperty =
+        DependencyProperty.Register(nameof(Editor), typeof(object), typeof(ReactorCellHost),
+            new FrameworkPropertyMetadata(null, OnTemplatePropertyChanged));
+
+    internal static readonly DependencyProperty ApplyProperty =
+        DependencyProperty.Register(nameof(Apply), typeof(object), typeof(ReactorCellHost),
+            new FrameworkPropertyMetadata(null, OnTemplatePropertyChanged));
+
+    private ReactorHost? _host;
+    private bool _loaded;
+    private bool _rendering;
+    private bool _hasEditorValue;
+    private object? _editorValue;
+
+    internal object? Renderer
+    {
+        get => GetValue(RendererProperty);
+        set => SetValue(RendererProperty, value);
+    }
+
+    internal object? Editor
+    {
+        get => GetValue(EditorProperty);
+        set => SetValue(EditorProperty, value);
+    }
+
+    internal object? Apply
+    {
+        get => GetValue(ApplyProperty);
+        set => SetValue(ApplyProperty, value);
+    }
+
+    public ReactorCellHost()
+    {
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        VerticalContentAlignment = VerticalAlignment.Stretch;
+        DataContextChanged += (_, _) =>
+        {
+            _hasEditorValue = false;
+            _editorValue = null;
+            RenderCurrent();
+        };
+        Loaded += (_, _) =>
+        {
+            _loaded = true;
+            RenderCurrent();
+        };
+        Unloaded += (_, _) =>
+        {
+            _loaded = false;
+            DisposeHost();
+        };
+    }
+
+    private static void OnTemplatePropertyChanged(DependencyObject sender,
+        DependencyPropertyChangedEventArgs args)
+    {
+        if (sender is ReactorCellHost host && host._loaded)
+            host.RenderCurrent();
+    }
+
+    private void RenderCurrent()
+    {
+        if (!_loaded || _rendering || DataContext is null) return;
+        var renderer = Renderer as Func<object, Element>;
+        var editor = Editor as Func<object, Action<object>, Element>;
+        if (renderer is null && editor is null)
+        {
+            DisposeHost();
+            Content = null;
+            return;
+        }
+
+        _rendering = true;
+        try
+        {
+            _host ??= new ReactorHost
+            {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+            };
+            if (!ReferenceEquals(Content, _host)) Content = _host;
+
+            var row = DataContext;
+            Element element;
+            if (renderer is not null)
+            {
+                element = renderer(GetCellValue(row));
+            }
+            else
+            {
+                var apply = Apply as Action<object, object?>;
+                var currentValue = _hasEditorValue ? _editorValue : GetCellValue(row);
+                element = editor!(currentValue!, value =>
+                {
+                    _hasEditorValue = true;
+                    _editorValue = value;
+                    apply?.Invoke(row, value);
+                    RenderCurrent();
+                });
+            }
+
+            _host.Mount(_ => element);
+        }
+        finally
+        {
+            _rendering = false;
+        }
+    }
+
+    private static object GetCellValue(object row) => row;
+
+    private void DisposeHost()
+    {
+        if (_host is null) return;
+        _host.Dispose();
+        _host = null;
+        Content = null;
+    }
+}
+
 public static class DataGridColumns
 {
     public static IReadOnlyList<FieldDescriptor> AutoColumns<
@@ -316,6 +600,7 @@ public static class DataGridColumns
                 if (registry is not null)
                     descriptor = descriptor with
                     {
+                        Editor = registry.ResolveEditor(property.PropertyType, EditorTier.Compact) ?? descriptor.Editor,
                         CellRenderer = registry.GetCellRenderer(property.PropertyType) ?? descriptor.CellRenderer,
                         FormatValue = registry.GetFormatter(property.PropertyType) ?? descriptor.FormatValue,
                     };

@@ -52,6 +52,13 @@ internal static class Program
                 await DragChecks.RunAsync(host);
                 await TextRenderingChecks.RunAsync(host);
                 await EditorChecks.RunAsync(host);
+                await ServiceChecks.RunAsync(host);
+                await ScrollChecks.RunAsync(host);
+                await FocusValidationChecks.RunAsync(host);
+                await ChartRuntimeChecks.RunAsync(host);
+                await SuggestChecks.RunAsync(host);
+                await EmbeddedHostChecks.RunAsync();
+                await TemplateChecks.RunAsync(host);
                 await VerifyPresentation(host);
                 File.WriteAllText(args.Single(), json);
                 result = 0;

@@ -10,15 +10,13 @@ public sealed class ReactorHostControl : ReactorHost
 
     public ReactorHostControl() : this(null) { }
 
-    public ReactorHostControl(Component? component = null, ILogger? logger = null)
+    public ReactorHostControl(Component? component = null, ILogger? logger = null) : base(logger)
     {
-        Logger = logger;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         if (component is not null) Mount(component);
     }
 
-    internal ILogger? Logger { get; }
     public Func<Component>? ComponentFactory { get; set; }
 
     public Type? ComponentType
@@ -33,7 +31,7 @@ public sealed class ReactorHostControl : ReactorHost
     }
 
     public object? Props { get; set; }
-    public Reconciler Reconciler => NativeReconciler;
+    public new Reconciler Reconciler => base.Reconciler;
     public new RenderStats Stats => base.Stats;
 
     private void OnLoaded(object sender, System.Windows.RoutedEventArgs args)

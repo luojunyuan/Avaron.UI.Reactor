@@ -102,11 +102,92 @@ internal static class EditorChecks
         if (host.Content is not TextBlock { Text: "" })
             throw new Exception("CellRenderers.Text did not clear a null value.");
 
+        await CheckNativeDataGrid(host);
+
         host.Mount(_ => TextBlock("editor-checks-complete"));
         await Settle();
     }
 
     private sealed record Row(int Count);
+
+    private sealed record EditRow(int Id, string Name);
+
+    private static async Task CheckNativeDataGrid(ReactorHost host)
+    {
+        var original = new EditRow(1, "before");
+        var source = new Avaron.UI.Reactor.Data.Providers.ListDataSource<EditRow>(
+            [original], row => row.Id);
+        EditRow? committed = null;
+        var descriptor = new FieldDescriptor
+        {
+            Name = nameof(EditRow.Name),
+            DisplayName = "Name",
+            FieldType = typeof(string),
+            GetValue = value => ((EditRow)value).Name,
+            SetValue = (owner, value) => ((EditRow)owner) with { Name = value?.ToString() ?? string.Empty },
+            Editor = Editors.Text(),
+            CellRenderer = CellRenderers.Text(),
+        };
+
+        host.Mount(_ => Avaron.UI.Reactor.Factories.DataGrid(
+            source, [descriptor], editable: true,
+            onRowChanged: (_, row) =>
+            {
+                committed = row;
+                return Task.CompletedTask;
+            }));
+        await Settle();
+        if (host.Content is not System.Windows.Controls.DataGrid grid || grid.Columns.Count != 1)
+            throw new Exception("DataGrid did not mount the custom editor column.");
+        if (Find<TextBlock>(grid).All(text => text.Text != "before"))
+            throw new Exception("DataGrid did not mount the custom CellRenderer visual.");
+
+        grid.SelectedIndex = 0;
+        grid.CurrentCell = new DataGridCellInfo(grid.Items[0], grid.Columns[0]);
+        if (!grid.BeginEdit())
+            throw new Exception("DataGrid did not enter the custom editor template.");
+        await Settle();
+        var editor = Find<TextBox>(grid).SingleOrDefault()
+            ?? throw new Exception("DataGrid did not mount the custom Editor visual.");
+        editor.Text = "committed";
+        await Settle();
+        grid.CommitEdit(DataGridEditingUnit.Cell, true);
+        grid.CommitEdit(DataGridEditingUnit.Row, true);
+        await Settle();
+        if (grid.Items[0] is not EditRow { Name: "committed" } || committed?.Name != "committed")
+            throw new Exception($"DataGrid custom editor did not commit its value (item={grid.Items[0]}, callback={committed}).");
+
+        grid.CurrentCell = new DataGridCellInfo(grid.Items[0], grid.Columns[0]);
+        if (!grid.BeginEdit())
+            throw new Exception("DataGrid did not re-enter the custom editor template.");
+        await Settle();
+        editor = Find<TextBox>(grid).SingleOrDefault()
+            ?? throw new Exception("DataGrid did not remount the custom Editor visual.");
+        editor.Text = "cancelled";
+        await Settle();
+        grid.CancelEdit(DataGridEditingUnit.Cell);
+        grid.CancelEdit(DataGridEditingUnit.Row);
+        await Settle();
+        if (grid.Items[0] is not EditRow { Name: "committed" })
+            throw new Exception("DataGrid cancel did not restore the committed value.");
+
+        host.Mount(_ => TextBlock("grid-unmounted"));
+        await Settle();
+        if (host.Content is not TextBlock { Text: "grid-unmounted" })
+            throw new Exception("DataGrid did not clear its custom editor tree on unmount.");
+    }
+
+    private static IEnumerable<T> Find<T>(DependencyObject node) where T : DependencyObject
+    {
+        if (node is T match)
+        {
+            yield return match;
+            yield break;
+        }
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            foreach (var child in Find<T>(VisualTreeHelper.GetChild(node, i)))
+                yield return child;
+    }
 
     private static async Task Settle() => await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
 }

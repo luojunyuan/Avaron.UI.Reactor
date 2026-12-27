@@ -187,7 +187,15 @@ public static class ValidateExtensions
     }
 
     private static T Attach<T>(T element, ValidationAttached attached) where T : Element =>
-        element with { ValidationMetadata = attached };
+        RemoveValidationCleanup(element) with { ValidationMetadata = attached };
+
+    private static T RemoveValidationCleanup<T>(T element) where T : Element
+    {
+        var removed = element.OnRemoved;
+        foreach (var key in removed.Keys.Where(static key => key is ValidationCleanupMarker))
+            removed = removed.Remove(key);
+        return element with { OnRemoved = removed };
+    }
 
     private static void SupersedeEarlier(ValidationAttached? existing, string nextField)
     {
@@ -205,10 +213,15 @@ public static class ValidateExtensions
         if (context is null || attached.Validators.Length == 0) return;
         ValidationReconciler.ValidateAttached(context, attached, value);
         var stamp = context.GetProducerStamp(attached.FieldName, ValidationContext.SyncProducer);
+        var marker = new ValidationCleanupMarker();
         element = element with
         {
             Unmounted = element.Unmounted + (_ =>
+                context.RetireProducer(attached.FieldName, ValidationContext.SyncProducer, stamp)),
+            OnRemoved = element.OnRemoved.SetItem(marker, _ =>
                 context.RetireProducer(attached.FieldName, ValidationContext.SyncProducer, stamp))
         };
     }
+
+    private sealed class ValidationCleanupMarker { }
 }

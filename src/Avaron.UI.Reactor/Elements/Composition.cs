@@ -6,7 +6,16 @@ namespace Avaron.UI.Reactor;
 
 public interface IReactorKeyed { string Key { get; } }
 
-public sealed record GridDefinition(GridSize[] Columns, GridSize[] Rows);
+public sealed record GridDefinition(GridSize[] Columns, GridSize[] Rows)
+{
+    public GridDefinition(string[] columns, string[] rows) : this(Parse(columns), Parse(rows)) { }
+
+    private static GridSize[] Parse(string[] sizes)
+    {
+        ArgumentNullException.ThrowIfNull(sizes);
+        return Array.ConvertAll(sizes, GridSize.Parse);
+    }
+}
 
 public sealed record EmptyElement : WpfElement
 {
@@ -44,12 +53,22 @@ public sealed record ProgressElement(double? Value = null) : WpfElement
     }
 }
 
-public sealed record ScrollViewElement(Element Child) : WpfElement
+public sealed record ScrollViewElement(Element Child) : Element
 {
+    public ScrollingContentOrientation ContentOrientation { get; init; } = ScrollingContentOrientation.Vertical;
+    public ScrollingScrollBarVisibility HorizontalScrollBarVisibility { get; init; } = ScrollingScrollBarVisibility.Auto;
+    public ScrollingScrollBarVisibility VerticalScrollBarVisibility { get; init; } = ScrollingScrollBarVisibility.Auto;
+    public ScrollingScrollMode HorizontalScrollMode { get; init; } = ScrollingScrollMode.Auto;
+    public ScrollingScrollMode VerticalScrollMode { get; init; } = ScrollingScrollMode.Auto;
+    public ScrollingZoomMode ZoomMode { get; init; } = ScrollingZoomMode.Disabled;
+    public double MinZoomFactor { get; init; } = 0.1;
+    public double MaxZoomFactor { get; init; } = 10.0;
+    public double HorizontalAnchorRatio { get; init; }
+    public double VerticalAnchorRatio { get; init; }
+
+    public Action? OnViewChanged { get; init; }
+
     public override IReadOnlyList<Element> Children => [Child];
-    internal override FrameworkElement Create() => new ScrollView();
-    internal override void Patch(FrameworkElement control, Element? previous) =>
-        ((ScrollViewer)control).VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
 }
 
 public static partial class Factories
@@ -73,8 +92,7 @@ public static partial class Factories
     {
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(rows);
-        return new(KeepElements(children), Array.ConvertAll(columns, x => (GridLength)x),
-            Array.ConvertAll(rows, x => (GridLength)x)) { Definition = new(columns, rows) };
+        return new GridElement(new GridDefinition(columns, rows), KeepElements(children));
     }
 
     public static GridElement UniformGrid(Orientation orientation, params Element[] items) =>

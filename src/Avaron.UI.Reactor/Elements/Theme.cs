@@ -8,6 +8,10 @@ namespace Avaron.UI.Reactor;
 
 public static class Theme
 {
+    /// <summary>Schedules one fresh render per live host after replacing WPF resources.</summary>
+    public static void NotifyResourcesChanged() =>
+        Core.Diagnostics.ReactorDiagnostics.NotifyResourcesChanged();
+
     public static ThemeRef Accent            => new("AccentFillColorDefaultBrush");
     public static ThemeRef AccentSecondary   => new("AccentFillColorSecondaryBrush");
     public static ThemeRef AccentTertiary    => new("AccentFillColorTertiaryBrush");

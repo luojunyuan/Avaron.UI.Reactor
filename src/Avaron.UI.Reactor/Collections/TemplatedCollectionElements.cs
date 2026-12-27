@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using Avaron.UI.Reactor.Core;
 
 namespace Avaron.UI.Reactor;
 
@@ -40,6 +41,27 @@ public abstract record TemplatedListElementBase : WpfElement
     public abstract Element BuildItemView(int index);
     public abstract string GetKeyAt(int index);
     public abstract int GetSelectedIndex();
+    public abstract ListViewSelectionMode GetSelectionMode();
+    public abstract string? GetHeader();
+    public abstract bool GetIsItemClickEnabled();
+    public abstract void InvokeItemClick(int index);
+    public abstract void InvokeSelectionChanged(int index);
+
+    /// <summary>Applies a native WPF configuration callback attached by Set.</summary>
+    public virtual void ApplyControlSetters(object control)
+    {
+        if (control is FrameworkElement element)
+            Configure?.Invoke(element);
+    }
+
+    /// <summary>Creates the typed row factory used by a virtualizing host.</summary>
+    public virtual IElementFactory CreateFactory(
+        Reconciler reconciler, Action requestRerender, ElementPool? pool) =>
+        throw new NotSupportedException($"{GetType().Name} does not expose a typed row factory.");
+
+    public virtual bool TryUpdateFactory(IElementFactory existingFactory) => false;
+
+    public virtual void RefreshRealizedItems(IElementFactory factory, ItemsRepeater repeater) { }
 }
 
 public abstract record TemplatedListViewElementBase : TemplatedListElementBase
@@ -72,9 +94,35 @@ public sealed record TemplatedListViewElement<T>(
 
     public override int ItemCount => Items.Count;
     public override int GetSelectedIndex() => SelectedIndex;
+    public override ListViewSelectionMode GetSelectionMode() => SelectionMode;
+    public override string? GetHeader() => Header;
+    public override bool GetIsItemClickEnabled() => OnItemClick is not null;
+    public override void InvokeItemClick(int index) =>
+        OnItemClick?.Invoke((uint)index < (uint)Items.Count ? Items[index] : default!);
+    public override void InvokeSelectionChanged(int index) => OnSelectedIndexChanged?.Invoke(index);
+    public override void ApplyControlSetters(object control) => base.ApplyControlSetters(control);
     public override string GetKeyAt(int index) => KeySelector(Items[index]);
     public override Element BuildItemView(int index) => ViewBuilder(Items[index], index);
     public override IReadOnlyList<Element> Children => TemplatedChildren.Build(Items, KeySelector, ViewBuilder);
+
+    public override IElementFactory CreateFactory(Reconciler reconciler, Action requestRerender, ElementPool? pool) =>
+        new ElementFactory<T>(Items, ViewBuilder, reconciler, requestRerender, pool);
+
+    public override bool TryUpdateFactory(IElementFactory existingFactory)
+    {
+        if (existingFactory is ElementFactory<T> factory)
+        {
+            factory.UpdateInPlace(Items, ViewBuilder);
+            return true;
+        }
+        return false;
+    }
+
+    public override void RefreshRealizedItems(IElementFactory factory, ItemsRepeater repeater)
+    {
+        if (factory is ElementFactory<T> typed)
+            typed.RefreshRealizedItems(repeater);
+    }
 
     internal override FrameworkElement Create()
     {
@@ -125,9 +173,35 @@ public sealed record TemplatedGridViewElement<T>(
 
     public override int ItemCount => Items.Count;
     public override int GetSelectedIndex() => SelectedIndex;
+    public override ListViewSelectionMode GetSelectionMode() => SelectionMode;
+    public override string? GetHeader() => Header;
+    public override bool GetIsItemClickEnabled() => OnItemClick is not null;
+    public override void InvokeItemClick(int index) =>
+        OnItemClick?.Invoke((uint)index < (uint)Items.Count ? Items[index] : default!);
+    public override void InvokeSelectionChanged(int index) => OnSelectedIndexChanged?.Invoke(index);
+    public override void ApplyControlSetters(object control) => base.ApplyControlSetters(control);
     public override string GetKeyAt(int index) => KeySelector(Items[index]);
     public override Element BuildItemView(int index) => ViewBuilder(Items[index], index);
     public override IReadOnlyList<Element> Children => TemplatedChildren.Build(Items, KeySelector, ViewBuilder);
+
+    public override IElementFactory CreateFactory(Reconciler reconciler, Action requestRerender, ElementPool? pool) =>
+        new ElementFactory<T>(Items, ViewBuilder, reconciler, requestRerender, pool);
+
+    public override bool TryUpdateFactory(IElementFactory existingFactory)
+    {
+        if (existingFactory is ElementFactory<T> factory)
+        {
+            factory.UpdateInPlace(Items, ViewBuilder);
+            return true;
+        }
+        return false;
+    }
+
+    public override void RefreshRealizedItems(IElementFactory factory, ItemsRepeater repeater)
+    {
+        if (factory is ElementFactory<T> typed)
+            typed.RefreshRealizedItems(repeater);
+    }
 
     internal override FrameworkElement Create()
     {
@@ -176,9 +250,34 @@ public sealed record TemplatedFlipViewElement<T>(
 
     public override int ItemCount => Items.Count;
     public override int GetSelectedIndex() => SelectedIndex.GetValueOrDefault(0);
+    public override ListViewSelectionMode GetSelectionMode() => ListViewSelectionMode.Single;
+    public override string? GetHeader() => null;
+    public override bool GetIsItemClickEnabled() => false;
+    public override void InvokeItemClick(int index) { }
+    public override void InvokeSelectionChanged(int index) => OnSelectedIndexChanged?.Invoke(index);
+    public override void ApplyControlSetters(object control) => base.ApplyControlSetters(control);
     public override string GetKeyAt(int index) => KeySelector(Items[index]);
     public override Element BuildItemView(int index) => ViewBuilder(Items[index], index);
     public override IReadOnlyList<Element> Children => TemplatedChildren.Build(Items, KeySelector, ViewBuilder);
+
+    public override IElementFactory CreateFactory(Reconciler reconciler, Action requestRerender, ElementPool? pool) =>
+        new ElementFactory<T>(Items, ViewBuilder, reconciler, requestRerender, pool);
+
+    public override bool TryUpdateFactory(IElementFactory existingFactory)
+    {
+        if (existingFactory is ElementFactory<T> factory)
+        {
+            factory.UpdateInPlace(Items, ViewBuilder);
+            return true;
+        }
+        return false;
+    }
+
+    public override void RefreshRealizedItems(IElementFactory factory, ItemsRepeater repeater)
+    {
+        if (factory is ElementFactory<T> typed)
+            typed.RefreshRealizedItems(repeater);
+    }
 
     internal override FrameworkElement Create()
     {
@@ -212,6 +311,12 @@ public abstract record LazyStackElementBase : WpfElement
     public abstract Orientation Orientation { get; }
     public virtual double Spacing { get; init; } = 8;
     public virtual double EstimatedItemSize { get; init; } = 40;
+    public abstract object GetItemsSource();
+    public virtual IElementFactory CreateFactory(
+        Reconciler reconciler, Action requestRerender, ElementPool? pool) =>
+        throw new NotSupportedException($"{GetType().Name} does not expose a typed row factory.");
+    public virtual bool TryUpdateFactory(IElementFactory existingFactory) => false;
+    public virtual void RefreshRealizedItems(IElementFactory factory, ItemsRepeater repeater) { }
 
     protected abstract IReadOnlyList<Element> BuildChildren();
     public override IReadOnlyList<Element> Children => BuildChildren();
@@ -251,6 +356,23 @@ public sealed record LazyVStackElement<T>(
     public override int ItemCount => Items.Count;
     public override string GetKeyAt(int index) => KeySelector(Items[index]);
     public override Element BuildItemView(int index) => ViewBuilder(Items[index], index);
+    public override object GetItemsSource() => Enumerable.Range(0, Items.Count).ToArray();
+    public override IElementFactory CreateFactory(Reconciler reconciler, Action requestRerender, ElementPool? pool) =>
+        new ElementFactory<T>(Items, ViewBuilder, reconciler, requestRerender, pool);
+    public override bool TryUpdateFactory(IElementFactory existingFactory)
+    {
+        if (existingFactory is ElementFactory<T> factory)
+        {
+            factory.UpdateInPlace(Items, ViewBuilder);
+            return true;
+        }
+        return false;
+    }
+    public override void RefreshRealizedItems(IElementFactory factory, ItemsRepeater repeater)
+    {
+        if (factory is ElementFactory<T> typed)
+            typed.RefreshRealizedItems(repeater);
+    }
     protected override IReadOnlyList<Element> BuildChildren() =>
         TemplatedChildren.Build(Items, KeySelector, ViewBuilder);
 }
@@ -266,6 +388,23 @@ public sealed record LazyHStackElement<T>(
     public override int ItemCount => Items.Count;
     public override string GetKeyAt(int index) => KeySelector(Items[index]);
     public override Element BuildItemView(int index) => ViewBuilder(Items[index], index);
+    public override object GetItemsSource() => Enumerable.Range(0, Items.Count).ToArray();
+    public override IElementFactory CreateFactory(Reconciler reconciler, Action requestRerender, ElementPool? pool) =>
+        new ElementFactory<T>(Items, ViewBuilder, reconciler, requestRerender, pool);
+    public override bool TryUpdateFactory(IElementFactory existingFactory)
+    {
+        if (existingFactory is ElementFactory<T> factory)
+        {
+            factory.UpdateInPlace(Items, ViewBuilder);
+            return true;
+        }
+        return false;
+    }
+    public override void RefreshRealizedItems(IElementFactory factory, ItemsRepeater repeater)
+    {
+        if (factory is ElementFactory<T> typed)
+            typed.RefreshRealizedItems(repeater);
+    }
     protected override IReadOnlyList<Element> BuildChildren() =>
         TemplatedChildren.Build(Items, KeySelector, ViewBuilder);
 }
@@ -276,10 +415,16 @@ public abstract record ItemsRepeaterElementBase : WpfElement
     public abstract int ItemCount { get; }
     public abstract Element BuildItemView(int index);
     public abstract string GetKeyAt(int index);
+    public object? Layout { get; init; }
+    public virtual IElementFactory CreateFactory(
+        Reconciler reconciler, Action requestRerender, ElementPool? pool) =>
+        throw new NotSupportedException($"{GetType().Name} does not expose a typed row factory.");
+    public virtual bool TryUpdateFactory(IElementFactory existingFactory) => false;
+    public virtual void RefreshRealizedItems(IElementFactory factory, ItemsRepeater repeater) { }
     protected abstract IReadOnlyList<Element> BuildChildren();
     public override IReadOnlyList<Element> Children => BuildChildren();
 
-    internal override FrameworkElement Create() => new ItemsControl();
+    internal override FrameworkElement Create() => new ItemsRepeater();
     internal override void Patch(FrameworkElement control, Element? previous)
     {
         if (control is ItemsControl items)
@@ -292,10 +437,25 @@ public sealed record ItemsRepeaterElement<T>(
     Func<T, string> KeySelector,
     Func<T, int, Element> ViewBuilder) : ItemsRepeaterElementBase
 {
-    public object? Layout { get; init; }
     public override int ItemCount => Items.Count;
     public override string GetKeyAt(int index) => KeySelector(Items[index]);
     public override Element BuildItemView(int index) => ViewBuilder(Items[index], index);
+    public override IElementFactory CreateFactory(Reconciler reconciler, Action requestRerender, ElementPool? pool) =>
+        new ElementFactory<T>(Items, ViewBuilder, reconciler, requestRerender, pool);
+    public override bool TryUpdateFactory(IElementFactory existingFactory)
+    {
+        if (existingFactory is ElementFactory<T> factory)
+        {
+            factory.UpdateInPlace(Items, ViewBuilder);
+            return true;
+        }
+        return false;
+    }
+    public override void RefreshRealizedItems(IElementFactory factory, ItemsRepeater repeater)
+    {
+        if (factory is ElementFactory<T> typed)
+            typed.RefreshRealizedItems(repeater);
+    }
     protected override IReadOnlyList<Element> BuildChildren() =>
         TemplatedChildren.Build(Items, KeySelector, ViewBuilder);
 }
@@ -316,6 +476,13 @@ public abstract record ItemsViewElementBase : WpfElement
     public abstract int ItemCount { get; }
     public abstract string GetKeyAt(int index);
     public abstract Element BuildItemViewAt(int index);
+    public virtual IElementFactory CreateFactory(
+        Reconciler reconciler, Action requestRerender, ElementPool? pool) =>
+        throw new NotSupportedException($"{GetType().Name} does not expose a typed row factory.");
+    public virtual bool TryUpdateFactory(IElementFactory existingFactory) => false;
+    public virtual void RefreshRealizedItems(IElementFactory factory, ItemsRepeater repeater) { }
+    public virtual void InvokeItemInvoked(int index) { }
+    public virtual void InvokeSelectionChanged(IReadOnlyList<int> indices) { }
     protected abstract IReadOnlyList<Element> BuildChildren();
     public override IReadOnlyList<Element> Children => BuildChildren();
 
@@ -332,9 +499,50 @@ public sealed record ItemsViewElement<T>(
     public Action<IReadOnlyList<T>>? OnSelectionChanged { get; init; }
     public override int ItemCount => Items.Count;
     public override string GetKeyAt(int index) => KeySelector(Items[index]);
-    public override Element BuildItemViewAt(int index) => ViewBuilder(Items[index], index);
+    private Element GuardedViewBuilder(T item, int index)
+    {
+        var built = ViewBuilder(item, index) ??
+            throw new InvalidOperationException($"The collection view builder returned null at index {index}.");
+        if (built is not ItemContainerElement)
+            throw new InvalidOperationException(
+                $"ItemsView viewBuilder at index {index} returned {built.GetType().Name}; " +
+                "ItemsView requires an ItemContainer root; wrap with ItemContainer(...).");
+        return built;
+    }
+
+    public override Element BuildItemViewAt(int index) => GuardedViewBuilder(Items[index], index);
+    public override IElementFactory CreateFactory(Reconciler reconciler, Action requestRerender, ElementPool? pool) =>
+        new ElementFactory<T>(Items, GuardedViewBuilder, reconciler, requestRerender, pool);
+    public override bool TryUpdateFactory(IElementFactory existingFactory)
+    {
+        if (existingFactory is ElementFactory<T> factory)
+        {
+            factory.UpdateInPlace(Items, GuardedViewBuilder);
+            return true;
+        }
+        return false;
+    }
+    public override void RefreshRealizedItems(IElementFactory factory, ItemsRepeater repeater)
+    {
+        if (factory is ElementFactory<T> typed)
+            typed.RefreshRealizedItems(repeater);
+    }
+    public override void InvokeItemInvoked(int index)
+    {
+        if ((uint)index < (uint)Items.Count)
+            OnItemInvoked?.Invoke(Items[index]);
+    }
+    public override void InvokeSelectionChanged(IReadOnlyList<int> indices)
+    {
+        if (OnSelectionChanged is null) return;
+        var selected = new List<T>(indices.Count);
+        foreach (var index in indices)
+            if ((uint)index < (uint)Items.Count)
+                selected.Add(Items[index]);
+        OnSelectionChanged(selected);
+    }
     protected override IReadOnlyList<Element> BuildChildren() =>
-        TemplatedChildren.Build(Items, KeySelector, ViewBuilder);
+        TemplatedChildren.Build(Items, KeySelector, GuardedViewBuilder);
 
     internal override FrameworkElement Create()
     {

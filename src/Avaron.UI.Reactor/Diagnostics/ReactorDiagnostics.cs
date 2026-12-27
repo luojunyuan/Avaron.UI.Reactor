@@ -40,7 +40,7 @@ public sealed class ReactorHostInfo
         ReactorWindow = host.OwningWindow;
         Window = host.DiagnosticWindow;
         HostElement = host;
-        RootControl = host.Content as UIElement;
+        RootControl = host.PublishedRoot;
         RootComponentName = host.RenderFunctionName is null ? host.RootComponent?.GetType().Name : null;
         RootRenderFunctionName = host.RenderFunctionName;
         MountSite = host.MountSite;
@@ -96,6 +96,18 @@ public static class ReactorDiagnostics
                 .OfType<ReactorHost>().Where(static host => host.Dispatcher.CheckAccess())
                 .Select(static host => new ReactorHostInfo(host)).ToArray();
         }
+    }
+
+    internal static void NotifyResourcesChanged()
+    {
+        ReactorHost[] snapshot;
+        lock (Gate)
+        {
+            Hosts.RemoveAll(static reference => !reference.TryGetTarget(out _));
+            snapshot = Hosts.Select(static reference => reference.TryGetTarget(out var host) ? host : null)
+                .OfType<ReactorHost>().ToArray();
+        }
+        foreach (var host in snapshot) host.RefreshThemeResources();
     }
 
     internal static void RegisterHost(ReactorHost host)

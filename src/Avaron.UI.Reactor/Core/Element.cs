@@ -281,7 +281,23 @@ public sealed record GridElement(
     IReadOnlyList<GridLength> Columns,
     IReadOnlyList<GridLength> Rows) : Element
 {
+    public GridElement(GridDefinition Definition, Element[] Children)
+        : this(Children, Array.ConvertAll(Definition.Columns, static track => (GridLength)track),
+            Array.ConvertAll(Definition.Rows, static track => (GridLength)track)) => this.Definition = Definition;
+
     public GridDefinition? Definition { get; init; }
+    public double ColumnSpacing { get; init; }
+    public double RowSpacing { get; init; }
+
+    public void Deconstruct(out GridDefinition Definition, out Element[] Children)
+    {
+        Definition = this.Definition ?? new GridDefinition(
+            Columns.Select(ToTrack).ToArray(), Rows.Select(ToTrack).ToArray());
+        Children = Items as Element[] ?? Items.ToArray();
+
+        static GridSize ToTrack(GridLength length) => length.IsAuto ? GridSize.Auto
+            : length.IsStar ? GridSize.Star(length.Value) : GridSize.Px(length.Value);
+    }
     public override IReadOnlyList<Element> Children => Items;
 }
 
@@ -297,10 +313,36 @@ public sealed record BorderElement(
 }
 
 public sealed record ScrollViewerElement(
-    Element Child,
-    ScrollBarVisibility VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-    ScrollBarVisibility HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled) : Element
+    Element Child) : Element
 {
+    /// <summary>Preferred axis for the scrolling content.</summary>
+    public Orientation Orientation { get; init; } = Orientation.Vertical;
+
+    public ScrollBarVisibility HorizontalScrollBarVisibility { get; init; } = ScrollBarVisibility.Auto;
+    public ScrollBarVisibility VerticalScrollBarVisibility { get; init; } = ScrollBarVisibility.Auto;
+
+    /// <summary>Controls whether horizontal panning is available.</summary>
+    public ScrollMode HorizontalScrollMode { get; init; } = ScrollMode.Auto;
+
+    /// <summary>Controls whether vertical panning is available.</summary>
+    public ScrollMode VerticalScrollMode { get; init; } = ScrollMode.Auto;
+
+    /// <summary>Enables the WPF zoom gesture adapter when set to <see cref="ZoomMode.Enabled"/>.</summary>
+    public ZoomMode ZoomMode { get; init; } = ZoomMode.Disabled;
+
+    /// <summary>Raised when the WPF scroll offsets or viewport change.</summary>
+    public Action<ScrollViewerViewChangedEventArgs>? OnViewChanged { get; init; }
+
+    // Kept for source compatibility with the pre-preview.19 WPF constructor;
+    // the upstream public shape exposes these as init properties instead.
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public ScrollViewerElement(Element child, ScrollBarVisibility verticalScrollBarVisibility,
+        ScrollBarVisibility horizontalScrollBarVisibility) : this(child)
+    {
+        VerticalScrollBarVisibility = verticalScrollBarVisibility;
+        HorizontalScrollBarVisibility = horizontalScrollBarVisibility;
+    }
+
     public override IReadOnlyList<Element> Children => [Child];
 }
 

@@ -17,26 +17,30 @@ public static class ErrorStyling
         _ => ErrorBrushKey,
     };
 
-    public static bool ShouldShowErrors(ValidationContext context, string fieldName,
+    public static bool ShouldShowErrors(ValidationContext ctx, string fieldName,
         ShowWhen showWhen, bool submitAttempted = false)
     {
-        ArgumentNullException.ThrowIfNull(context);
-        if (!context.HasMessages(fieldName)) return false;
+        ArgumentNullException.ThrowIfNull(ctx);
+        if (!ctx.HasMessages(fieldName)) return false;
         return showWhen switch
         {
             ShowWhen.Always => true,
-            ShowWhen.WhenTouched => context.IsTouched(fieldName),
-            ShowWhen.WhenDirty => context.IsDirty(fieldName),
-            ShowWhen.AfterFirstSubmit => submitAttempted || context.SubmitAttempted,
+            ShowWhen.WhenTouched => ctx.IsTouched(fieldName),
+            ShowWhen.WhenDirty => ctx.IsDirty(fieldName),
+            ShowWhen.AfterFirstSubmit => submitAttempted || ctx.SubmitAttempted,
             ShowWhen.Never => false,
             _ => true,
         };
     }
 }
 
-internal sealed record ErrorStylingMetadata(
+/// <summary>Attached custom transforms used by <see cref="ErrorStylingExtensions"/>.</summary>
+public sealed record ErrorStylingAttached(
     Func<Element, Element>? OnErrorTransform = null,
-    Func<Element, Element>? OnWarningTransform = null);
+    Func<Element, Element>? OnWarningTransform = null)
+{
+    public static readonly ErrorStylingAttached Default = new();
+}
 
 public static class ErrorStylingExtensions
 {
@@ -44,7 +48,7 @@ public static class ErrorStylingExtensions
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(configure);
-        var metadata = element.ErrorStylingMetadata ?? new();
+        var metadata = element.ErrorStylingMetadata ?? ErrorStylingAttached.Default;
         return element with
         {
             ErrorStylingMetadata = metadata with { OnErrorTransform = value => configure((T)value) }
@@ -55,7 +59,7 @@ public static class ErrorStylingExtensions
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(configure);
-        var metadata = element.ErrorStylingMetadata ?? new();
+        var metadata = element.ErrorStylingMetadata ?? ErrorStylingAttached.Default;
         return element with
         {
             ErrorStylingMetadata = metadata with { OnWarningTransform = value => configure((T)value) }

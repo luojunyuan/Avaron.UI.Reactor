@@ -1,4 +1,5 @@
 using System.Windows.Automation;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Avaron.UI.Reactor.Animation;
@@ -37,9 +38,12 @@ public enum BackdropKind
 {
     None,
     Mica,
-    Acrylic,
+    MicaAlt,
     DesktopAcrylic,
-    HostBackdrop,
+    AcrylicThin,
+    Transparent,
+    Acrylic = AcrylicThin,
+    HostBackdrop = MicaAlt,
 }
 
 public enum ElementSoundMode
@@ -113,6 +117,48 @@ public sealed record LayoutAnimationConfig
 /// <summary>WPF approximation of WinUI's ItemsRepeater surface.</summary>
 public class ItemsRepeater : ListBox
 {
+    /// <summary>
+    /// WPF has no WinUI <c>Layout</c> object.  The port retains the caller's
+    /// layout descriptor so a host can inspect and apply it when configuring
+    /// an items panel; no platform type is fabricated here.
+    /// </summary>
+    public object? Layout { get; set; }
+
+    /// <summary>The typed row factory currently installed on this repeater.</summary>
+    public IElementFactory? ElementFactory { get; internal set; }
+
+    /// <summary>Installs a factory without replacing existing realized rows.</summary>
+    public void SetElementFactory(IElementFactory? factory) => ElementFactory = factory;
+
+    /// <summary>Realizes one row through the installed WPF factory.</summary>
+    public UIElement? Realize(object? data)
+    {
+        if (ElementFactory is null) return null;
+        var element = ElementFactory.GetElement(new ElementFactoryGetArgs { Data = data, Parent = this });
+        if (!Items.Contains(element)) Items.Add(element);
+        return element;
+    }
+
+    /// <summary>Returns a realized row to the installed factory's recycle queue.</summary>
+    public void Recycle(UIElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ElementFactory?.RecycleElement(new ElementFactoryRecycleArgs { Element = element, Parent = this });
+        if (Items.Contains(element)) Items.Remove(element);
+    }
+
+    /// <summary>Reconciles all rows currently realized by the installed factory.</summary>
+    public void RefreshRealizedItems()
+    {
+        if (ElementFactory is ElementFactory<object> factory)
+            factory.RefreshRealizedItems(this);
+        else if (ElementFactory is not null)
+        {
+            var method = ElementFactory.GetType().GetMethod(nameof(ElementFactory<object>.RefreshRealizedItems),
+                [typeof(ItemsRepeater)]);
+            method?.Invoke(ElementFactory, [this]);
+        }
+    }
 }
 
 /// <summary>Attached semantic data retained when WPF has no matching property.</summary>

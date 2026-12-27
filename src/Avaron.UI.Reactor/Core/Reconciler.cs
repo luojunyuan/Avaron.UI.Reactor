@@ -20,8 +20,10 @@ public sealed partial class Reconciler
     private readonly Action<Action> dispatch;
     private Action scheduleComponentRender;
 
-    internal Reconciler(Action<Action> dispatch, Action scheduleComponentRender)
+    internal Reconciler(Action<Action> dispatch, Action scheduleComponentRender,
+        Microsoft.Extensions.Logging.ILogger? logger = null)
     {
+        _logger = logger;
         this.dispatch = dispatch;
         this.scheduleComponentRender = scheduleComponentRender;
     }
@@ -378,6 +380,7 @@ public sealed partial class Reconciler
             GridElement => new Grid(),
             BorderElement => new Border(),
             ScrollViewerElement => new ScrollView(),
+            ScrollViewElement => new ScrollView(),
             NativeControlElement native => CreateNativeControl(native),
             WpfNativeInstanceElement native => native.Instance,
             _ => throw new NotSupportedException($"Element type '{element.GetType().FullName}' has no WPF renderer.")
@@ -403,6 +406,9 @@ public sealed partial class Reconciler
     {
         switch (element)
         {
+            case ScrollViewElement scrollViewElement when control is ScrollView scrollView:
+                scrollView.ApplyElement(scrollViewElement);
+                break;
             case WpfElement descriptor:
                 descriptor.Patch(control, previousElement);
                 break;
@@ -533,9 +539,19 @@ public sealed partial class Reconciler
                 break;
 
             case ScrollViewerElement scrollViewerElement when control is ScrollViewer scrollViewer:
-                if (scrollViewer is ScrollView scroll) scroll.ZoomEnabled = false;
-                SetIfDifferent(scrollViewer, scrollViewer.VerticalScrollBarVisibility, scrollViewerElement.VerticalScrollBarVisibility, static (target, value) => target.VerticalScrollBarVisibility = value);
-                SetIfDifferent(scrollViewer, scrollViewer.HorizontalScrollBarVisibility, scrollViewerElement.HorizontalScrollBarVisibility, static (target, value) => target.HorizontalScrollBarVisibility = value);
+                if (scrollViewer is ScrollView scroll)
+                {
+                    scroll.ApplyElement(scrollViewerElement);
+                }
+                else
+                {
+                    SetIfDifferent(scrollViewer, scrollViewer.VerticalScrollBarVisibility,
+                        scrollViewerElement.VerticalScrollBarVisibility,
+                        static (target, value) => target.VerticalScrollBarVisibility = value);
+                    SetIfDifferent(scrollViewer, scrollViewer.HorizontalScrollBarVisibility,
+                        scrollViewerElement.HorizontalScrollBarVisibility,
+                        static (target, value) => target.HorizontalScrollBarVisibility = value);
+                }
                 break;
 
             case NativeControlElement nativeElement:
@@ -764,10 +780,13 @@ public sealed partial class Reconciler
             var control = child.Control;
             if (panel is Grid grid)
             {
-                Grid.SetRow(control, Math.Max(0, child.Element.GridRow));
-                Grid.SetColumn(control, Math.Max(0, child.Element.GridColumn));
-                Grid.SetRowSpan(control, Math.Max(1, child.Element.RowSpan));
-                Grid.SetColumnSpan(control, Math.Max(1, child.Element.ColumnSpan));
+                // Gap tracks occupy the odd indices, including gaps inside a cell span.
+                var rowStep = node.Element is GridElement { RowSpacing: > 0 } ? 2 : 1;
+                var columnStep = node.Element is GridElement { ColumnSpacing: > 0 } ? 2 : 1;
+                Grid.SetRow(control, Math.Max(0, child.Element.GridRow) * rowStep);
+                Grid.SetColumn(control, Math.Max(0, child.Element.GridColumn) * columnStep);
+                Grid.SetRowSpan(control, (Math.Max(1, child.Element.RowSpan) - 1) * rowStep + 1);
+                Grid.SetColumnSpan(control, (Math.Max(1, child.Element.ColumnSpan) - 1) * columnStep + 1);
             }
             else if (panel is Canvas)
             {
@@ -1338,18 +1357,34 @@ public sealed partial class Reconciler
 
     private static void UpdateGridTracks(Grid grid, GridElement element)
     {
-        UpdateGridTracks(grid, element.Columns, element.Rows);
+        var columns = element.Definition is { } definition
+            ? Array.ConvertAll(definition.Columns, static t => (GridLength)t) : element.Columns;
+        var rows = element.Definition is { } rowDefinition
+            ? Array.ConvertAll(rowDefinition.Rows, static t => (GridLength)t) : element.Rows;
+        UpdateGridTracks(grid, Space(columns, element.ColumnSpacing), Space(rows, element.RowSpacing));
         for (int i = 0; i < grid.ColumnDefinitions.Count; i++)
         {
-            var track = element.Definition?.Columns[i];
+            var track = element.ColumnSpacing <= 0 ? element.Definition?.Columns[i]
+                : i % 2 == 0 ? element.Definition?.Columns[i / 2] : null;
             grid.ColumnDefinitions[i].MinWidth = track?.Min ?? 0;
             grid.ColumnDefinitions[i].MaxWidth = track?.Max ?? double.PositiveInfinity;
         }
         for (int i = 0; i < grid.RowDefinitions.Count; i++)
         {
-            var track = element.Definition?.Rows[i];
+            var track = element.RowSpacing <= 0 ? element.Definition?.Rows[i]
+                : i % 2 == 0 ? element.Definition?.Rows[i / 2] : null;
             grid.RowDefinitions[i].MinHeight = track?.Min ?? 0;
             grid.RowDefinitions[i].MaxHeight = track?.Max ?? double.PositiveInfinity;
+        }
+
+        static IReadOnlyList<GridLength> Space(IReadOnlyList<GridLength> tracks, double gap)
+        {
+            if (!double.IsFinite(gap) || gap < 0) throw new ArgumentOutOfRangeException(nameof(gap));
+            if (gap == 0 || tracks.Count < 2) return tracks;
+            var result = new GridLength[tracks.Count * 2 - 1];
+            for (int i = 0; i < result.Length; i++)
+                result[i] = i % 2 == 0 ? tracks[i / 2] : new GridLength(gap);
+            return result;
         }
     }
 
@@ -1465,6 +1500,22 @@ public sealed partial class Reconciler
                     if (!state.IsPatching && state.Current is SliderElement element)
                     {
                         element.OnValueChanged?.Invoke(args.NewValue);
+                    }
+                };
+                break;
+
+            case ScrollViewer scrollViewer:
+                scrollViewer.ScrollChanged += (_, args) =>
+                {
+                    if (state.IsPatching || !ReferenceEquals(scrollViewer, args.OriginalSource)) return;
+                    switch (state.Current)
+                    {
+                        case ScrollViewerElement element:
+                            element.OnViewChanged?.Invoke(new ScrollViewerViewChangedEventArgs(args));
+                            break;
+                        case ScrollViewElement element:
+                            element.OnViewChanged?.Invoke();
+                            break;
                     }
                 };
                 break;

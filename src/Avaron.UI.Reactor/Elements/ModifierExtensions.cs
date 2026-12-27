@@ -10,8 +10,8 @@ namespace Avaron.UI.Reactor;
 /// <summary>Preview.19 modifier surface mapped to WPF attached properties and events.</summary>
 public static partial class ElementExtensions
 {
-    public static AutoSuggestElement<T> Selected<T>(this AutoSuggestElement<T> element, Action<T> handler) =>
-        element with { OnSelected = handler ?? throw new ArgumentNullException(nameof(handler)) };
+    public static AutoSuggestElement<T> Selected<T>(this AutoSuggestElement<T> element, Action<T?>? handler) =>
+        element with { OnSelected = handler };
 
     public static ButtonElement IsDisabledFocusable(this ButtonElement element, bool disabled = true) =>
         element with { IsDisabledFocusable = disabled };
