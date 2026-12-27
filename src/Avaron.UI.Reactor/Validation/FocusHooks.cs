@@ -100,22 +100,22 @@ public static class FocusExtensions
         string fieldName, bool autoFocus = false) =>
         element.FocusMeta(fm, fieldName, autoFocus);
 
-    public static T FocusMeta<T>(this T element, FocusManager manager,
+    public static T FocusMeta<T>(this T element, FocusManager fm,
         string fieldName, bool autoFocus = false) where T : Element
     {
         ArgumentNullException.ThrowIfNull(element);
-        ArgumentNullException.ThrowIfNull(manager);
+        ArgumentNullException.ThrowIfNull(fm);
         ArgumentException.ThrowIfNullOrWhiteSpace(fieldName);
-        manager.Register(fieldName);
+        fm.Register(fieldName);
         return element with
         {
-            FocusMetadata = new FocusAttached(fieldName, manager, autoFocus),
+            FocusMetadata = new FocusAttached(fieldName, fm, autoFocus),
             Mounted = element.Mounted + (control =>
             {
-                manager.SetControl(fieldName, control);
+                fm.SetControl(fieldName, control);
                 if (autoFocus) FocusWhenLoaded(control);
             }),
-            Unmounted = element.Unmounted + (control => manager.ClearControl(fieldName, control)),
+            Unmounted = element.Unmounted + (control => fm.ClearControl(fieldName, control)),
         };
     }
 

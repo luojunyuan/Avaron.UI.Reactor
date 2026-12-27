@@ -20,6 +20,7 @@ internal static class FluentChecks
 
     internal static async Task RunAsync(ReactorHost host)
     {
+        CheckNamedModifiers();
         var commandBar = await Mount<ToolBar>(host,
             CommandBar().Set(control => control.Tag = "command-bar"));
         Require(Equals(commandBar.Tag, "command-bar"), "CommandBar.Set did not receive the WPF ToolBar.");
@@ -76,6 +77,39 @@ internal static class FluentChecks
             "DisabledFocusable must suppress commands while keeping a dimmed tab stop.");
 
         await CheckNativeEvents(host);
+    }
+
+    private static void CheckNamedModifiers()
+    {
+        var color = ColorPicker()
+            .ColorSliderVisible()
+            .ColorChannelTextInputVisible(visible: false)
+            .HexInputVisible(visible: true)
+            .SaturationRange(minSaturation: 1, maxSaturation: 99)
+            .ValueRange(minValue: 2, maxValue: 98);
+        Require(color.IsColorSliderVisible && !color.IsColorChannelTextInputVisible &&
+                color.IsHexInputVisible && color.MinSaturation == 1 && color.MaxSaturation == 99 &&
+                color.MinValue == 2 && color.MaxValue == 98,
+            "ColorPicker named fluent modifiers did not preserve their values.");
+
+        var suggest = AutoSuggestDsl.AutoSuggest("selected").PlaceholderText(text: "Search");
+        Require(suggest.PlaceholderText == "Search", "AutoSuggestElement.PlaceholderText did not set the descriptor.");
+
+        var navigation = NavigationView().IsPaneOpen(isPaneOpen: false, onPaneOpenChanged: _ => { });
+        Require(!navigation.IsPaneOpen && navigation.OnPaneOpenChanged is not null,
+            "NavigationView.IsPaneOpen named arguments did not bind.");
+        var split = SplitView().IsPaneOpen(isPaneOpen: false, onPaneOpenChanged: _ => { })
+            .PaneBackground(theme: Theme.ControlFill);
+        Require(!split.IsPaneOpen && split.PaneBackgroundTheme == Theme.ControlFill,
+            "SplitView named pane modifiers did not bind.");
+
+        _ = RichEditBox().SelectionHighlightColor(new SolidColorBrush(Colors.Gold));
+        _ = TextBox().FocusMeta(fm: new Avaron.UI.Reactor.FocusManager(), fieldName: "named");
+        _ = TextBox().ValidateAsync(fieldName: "named", asyncValidators: []);
+        _ = Button("named").WithErrorStyling(ctx: new ValidationContext(), fieldName: "named");
+        var rule = ValidationRuleDsl.ValidationRule(() => true, "ok", "named");
+        rule.Evaluate(ctx: new ValidationContext());
+        _ = rule.EvaluateAsync(ctx: new ValidationContext());
     }
 
     private static async Task CheckNativeEvents(ReactorHost host)

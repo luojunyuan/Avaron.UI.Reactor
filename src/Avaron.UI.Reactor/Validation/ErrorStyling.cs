@@ -62,15 +62,15 @@ public static class ErrorStylingExtensions
         };
     }
 
-    public static T WithErrorStyling<T>(this T element, ValidationContext context,
+    public static T WithErrorStyling<T>(this T element, ValidationContext ctx,
         string fieldName, ShowWhen showWhen = ShowWhen.WhenTouched,
         bool submitAttempted = false) where T : Element
     {
         ArgumentNullException.ThrowIfNull(element);
-        ArgumentNullException.ThrowIfNull(context);
-        if (!ErrorStyling.ShouldShowErrors(context, fieldName, showWhen, submitAttempted))
+        ArgumentNullException.ThrowIfNull(ctx);
+        if (!ErrorStyling.ShouldShowErrors(ctx, fieldName, showWhen, submitAttempted))
             return element;
-        var severity = context.HighestSeverity(fieldName);
+        var severity = ctx.HighestSeverity(fieldName);
         if (severity is null) return element;
         var metadata = element.ErrorStylingMetadata;
         if (severity == Severity.Error && metadata?.OnErrorTransform is not null)

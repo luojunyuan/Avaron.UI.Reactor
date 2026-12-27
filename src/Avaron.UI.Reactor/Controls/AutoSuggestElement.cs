@@ -64,3 +64,9 @@ public static class AutoSuggestDsl
             Template = template,
         };
 }
+
+public static partial class ElementExtensions
+{
+    public static AutoSuggestElement<T> PlaceholderText<T>(this AutoSuggestElement<T> element, string text) =>
+        element with { PlaceholderText = text };
+}

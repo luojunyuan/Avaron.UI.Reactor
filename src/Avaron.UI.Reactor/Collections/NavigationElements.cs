@@ -680,6 +680,7 @@ public sealed record SplitViewElement(Element? Pane = null, Element? Content = n
     public LightDismissOverlayMode LightDismissOverlayMode { get; init; } = LightDismissOverlayMode.Auto;
     public Action<bool>? OnPaneOpenChanged { get; init; }
     public Brush? PaneBackground { get; init; }
+    public ThemeRef? PaneBackgroundTheme { get; init; }
     public override IReadOnlyList<Element> Children =>
         [.. (Pane is null ? Array.Empty<Element>() : [Pane.WithKey("split-pane")]),
            .. (Content is null ? Array.Empty<Element>() : [Content.WithKey("split-content")])];
@@ -694,15 +695,16 @@ public sealed record SplitViewElement(Element? Pane = null, Element? Content = n
         split.CompactPaneLength = CompactPaneLength;
         split.DisplayMode = DisplayMode;
         split.LightDismissOverlayMode = LightDismissOverlayMode;
-        if (previous is SplitViewElement old && old.PaneBackground is not null && PaneBackground is null && split.Children.Count > 0 && split.Children[0] is FrameworkElement oldPane)
+        if (previous is SplitViewElement old && (old.PaneBackground is not null || old.PaneBackgroundTheme is not null) &&
+            PaneBackground is null && PaneBackgroundTheme is null && split.Children.Count > 0 && split.Children[0] is FrameworkElement oldPane)
             ApplyBackground(oldPane, null);
     }
     internal override void AfterChildren(FrameworkElement control)
     {
         if (control is not SplitView split) return;
         split.LayoutChildren();
-        if (PaneBackground is not null && split.Children.Count > 0)
-            if (split.Children[0] is FrameworkElement paneElement) ApplyBackground(paneElement, PaneBackground);
+        if (split.Children.Count > 0 && split.Children[0] is FrameworkElement paneElement)
+            ApplyBackground(paneElement, PaneBackground ?? PaneBackgroundTheme?.Resolve(split));
     }
 
     internal override void Release(FrameworkElement control)
@@ -978,8 +980,10 @@ public static partial class ElementExtensions
     public static NavigationViewElement ItemExpanding(this NavigationViewElement element, Action<string?>? handler) => element with { OnItemExpanding = handler };
     public static NavigationViewElement ItemCollapsed(this NavigationViewElement element, Action<string?>? handler) => element with { OnItemCollapsed = handler };
 
-    public static NavigationViewElement IsPaneOpen(this NavigationViewElement element, bool isPaneOpen, Action<bool>? onPaneOpenChanged = null) =>
-        element with { IsPaneOpen = isPaneOpen, OnPaneOpenChanged = onPaneOpenChanged ?? element.OnPaneOpenChanged };
+    public static NavigationViewElement IsPaneOpen(this NavigationViewElement element, bool isPaneOpen) =>
+        element with { IsPaneOpen = isPaneOpen };
+    public static NavigationViewElement IsPaneOpen(this NavigationViewElement element, bool isPaneOpen, Action<bool> onPaneOpenChanged) =>
+        element with { IsPaneOpen = isPaneOpen, OnPaneOpenChanged = onPaneOpenChanged };
 
     public static BreadcrumbBarElement ItemClicked(this BreadcrumbBarElement element, Action<BreadcrumbBarItemData>? handler) => element with { OnItemClicked = handler };
     public static SelectorBarElement SelectedIndex(this SelectorBarElement element, Optional<int> index) => element with { SelectedIndex = index };
@@ -991,11 +995,15 @@ public static partial class ElementExtensions
     public static PipsPagerElement PreviousButtonVisibility(this PipsPagerElement element, PipsPagerButtonVisibility visibility) => element with { PreviousButtonVisibility = visibility };
     public static PipsPagerElement NextButtonVisibility(this PipsPagerElement element, PipsPagerButtonVisibility visibility) => element with { NextButtonVisibility = visibility };
 
-    public static SplitViewElement IsPaneOpen(this SplitViewElement element, bool value, Action<bool>? onPaneOpenChanged = null) => element with { IsPaneOpen = value, OnPaneOpenChanged = onPaneOpenChanged };
+    public static SplitViewElement IsPaneOpen(this SplitViewElement element, bool isPaneOpen) => element with { IsPaneOpen = isPaneOpen };
+    public static SplitViewElement IsPaneOpen(this SplitViewElement element, bool isPaneOpen, Action<bool> onPaneOpenChanged) =>
+        element with { IsPaneOpen = isPaneOpen, OnPaneOpenChanged = onPaneOpenChanged };
     public static SplitViewElement PaneOpenChanged(this SplitViewElement element, Action<bool>? handler) => element with { OnPaneOpenChanged = handler };
     public static SplitViewElement DisplayMode(this SplitViewElement element, SplitViewDisplayMode mode) => element with { DisplayMode = mode };
     public static SplitViewElement LightDismissOverlayMode(this SplitViewElement element, LightDismissOverlayMode mode) => element with { LightDismissOverlayMode = mode };
     public static SplitViewElement PaneBackground(this SplitViewElement element, Brush brush) => element with { PaneBackground = brush };
+    public static SplitViewElement PaneBackground(this SplitViewElement element, ThemeRef theme) =>
+        element with { PaneBackground = null, PaneBackgroundTheme = theme };
 
     public static TitleBarElement Subtitle(this TitleBarElement element, string subtitle) => element with { Subtitle = subtitle };
     public static TitleBarElement BackButtonVisible(this TitleBarElement element, bool visible) => element with { IsBackButtonVisible = visible };
