@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Reflection;
+using Avaron.UI.Reactor.Core.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -13,7 +14,19 @@ using LinqExpression = System.Linq.Expressions.Expression;
 namespace Avaron.UI.Reactor;
 
 /// <summary>Diffs element records and patches their native WPF controls.</summary>
-internal sealed partial class Reconciler(Action<Action> dispatch, Action scheduleComponentRender)
+public sealed partial class Reconciler
+{
+    private readonly Action<Action> dispatch;
+    private readonly Action scheduleComponentRender;
+
+    internal Reconciler(Action<Action> dispatch, Action scheduleComponentRender)
+    {
+        this.dispatch = dispatch;
+        this.scheduleComponentRender = scheduleComponentRender;
+    }
+}
+
+public sealed partial class Reconciler
 {
     private readonly ConditionalWeakTable<FrameworkElement, EventState> _eventStates = new();
     private readonly ConditionalWeakTable<FrameworkElement, Dictionary<PropertyInfo, object?>> _clrPropertyDefaults = new();
@@ -56,8 +69,9 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         _contextsRenderedThisPass.Clear();
         if (_root is not null)
         {
-            Release(_root);
+            var root = _root;
             _root = null;
+            Release(root);
         }
     }
 
@@ -140,6 +154,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             ReconcileNavigation(node, navigation, isNew ? null : (NavigationHostElement)previousElement, parentContext);
         else ReconcileChildren(node, parentContext);
         element.FinishPatch(node.Control, isNew);
+        RecordDiff(node.Control, element, isNew ? null : previousElement);
         return node;
     }
 
@@ -200,10 +215,15 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
     {
         var previousControl = first ? null : node.Control;
         var oldModifiers = previous.Modifiers;
-        if (node.Dirty)
+        var renderStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        var rendered = node.Dirty;
+        if (rendered)
             RenderComponent(node);
         else
+        {
+            Skipped++;
             RenderDirty(node.Children[0]);
+        }
         node.Control = node.Children[0].Control;
         bool replaced = !ReferenceEquals(previousControl, node.Control);
         if (!first && replaced && previousControl is not null)
@@ -225,6 +245,9 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         }
         ApplyInstanceModifiers(node.Control, node.Element.Modifiers);
         node.Element.FinishPatch(node.Control, first || replaced);
+        ReactorDiagnostics.RecordComponent(node.Control, node.Component!, node.ComponentContext!, false,
+            ((ComponentElement)node.Element).Props);
+        if (rendered) PublishComponent(node.Control, node.Component!, renderStart);
     }
 
     private static IEnumerable<Element> NestedBoundaries(MountedNode node)
@@ -253,9 +276,10 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             var outputNode = ReconcileNode(oldOutput, output, node.ComponentContext);
             node.Children = [outputNode];
         }
-        catch
+        catch (Exception exception)
         {
             node.ComponentContext.AbortRender();
+            LastError ??= new(exception, Core.RenderErrorSource.ComponentRender, node.Component.GetType().Name, false);
             throw;
         }
     }
@@ -489,13 +513,23 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
         var nextElements = node.Element.Children;
         var oldNodes = node.Children;
+        var keyedCount = nextElements.Count(static child => child.Key is not null);
+        if (keyedCount != 0 && keyedCount != nextElements.Count)
+            ReactorDiagnostics.Record(node.Control, node.Element, KeyedListDiagnosticKind.NullKey, [], nextElements.Count - keyedCount);
+        var duplicates = nextElements.Where(static child => child.Key is not null)
+            .GroupBy(static child => child.Key!, StringComparer.Ordinal).Where(static group => group.Count() > 1).ToArray();
+        if (duplicates.Length != 0)
+        {
+            ReactorDiagnostics.Record(node.Control, node.Element, KeyedListDiagnosticKind.DuplicateKey,
+                duplicates.Select(static group => group.Key).ToArray(), duplicates.Sum(static group => group.Count() - 1));
+            throw new InvalidOperationException($"Duplicate element key '{duplicates[0].Key}' among siblings.");
+        }
         var oldByKey = oldNodes
             .Where(static child => child.Element.Key is not null)
             .ToDictionary(static child => child.Element.Key!, StringComparer.Ordinal);
         var oldUnkeyed = oldNodes.Where(static child => child.Element.Key is null).ToArray();
         var nextNodes = new List<MountedNode>(nextElements.Count);
         var used = new HashSet<MountedNode>(ReferenceEqualityComparer.Instance);
-        var newKeys = new HashSet<string>(StringComparer.Ordinal);
         var unkeyedIndex = 0;
 
         foreach (var element in nextElements)
@@ -503,10 +537,6 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             MountedNode? match = null;
             if (element.Key is { } key)
             {
-                if (!newKeys.Add(key))
-                {
-                    throw new InvalidOperationException($"Duplicate element key '{key}' among siblings.");
-                }
 
                 oldByKey.TryGetValue(key, out match);
             }
@@ -1404,6 +1434,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         node.Navigation?.Detach();
         if (node.Control is { } control)
         {
+            ReactorDiagnostics.Release(control);
             node.Element.DetachNative(control);
             if (_eventStates.TryGetValue(control, out var lifecycle) && lifecycle.Descriptor is { } registered)
                 registered.Unmount(control);

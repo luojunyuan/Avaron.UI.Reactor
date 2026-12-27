@@ -29,7 +29,7 @@ public abstract partial class Component
         Hooks.UseNavigationLifecycle(onNavigatingTo, onNavigatedTo, onNavigatingFrom, onNavigatedFrom);
 }
 
-internal sealed partial class Reconciler
+public sealed partial class Reconciler
 {
     private static IEnumerable<NavigationCallbacks> PageHooks(MountedNode root)
     {

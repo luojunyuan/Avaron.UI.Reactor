@@ -30,6 +30,12 @@ public abstract partial record Element
         init => Extensions = (Extensions ?? new()) with { CallSite = value };
     }
 
+    public Diagnostics.SourceLocation? CallSite
+    {
+        get => Source;
+        init => Source = value;
+    }
+
     /// <summary>Optional reference that receives this element's mounted native WPF control.</summary>
     public Ref<FrameworkElement?>? FrameworkElementRef { get; init; }
 

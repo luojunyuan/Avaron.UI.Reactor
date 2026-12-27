@@ -5,7 +5,20 @@ using System.Reflection;
 namespace Avaron.UI.Reactor.Diagnostics;
 
 /// <summary>Source file and line associated with a rendered element.</summary>
-public readonly record struct SourceLocation(string FilePath, int Line, int Column = 0);
+public readonly record struct SourceLocation(string FilePath, int Line, int Column = 0)
+{
+    public int LineNumber { get => Line; init => Line = value; }
+    public int ColumnNumber { get => Column; init => Column = value; }
+    public string? DeclaredName => ReactorSourceMap.GetDeclaredName(this);
+    public override string ToString() => $"{FilePath}:{LineNumber}";
+
+    public string ToShortString()
+    {
+        if (string.IsNullOrEmpty(FilePath)) return LineNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var separator = Math.Max(FilePath.LastIndexOf('/'), FilePath.LastIndexOf('\\'));
+        return $"{FilePath[(separator + 1)..]}:{LineNumber}";
+    }
+}
 
 /// <summary>Compile-time mapping from an Avaron factory call to its source location.</summary>
 public readonly record struct SourceMapEntry(string Factory, string FilePath, int Line, int Column);

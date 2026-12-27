@@ -1,4 +1,8 @@
 using System.Windows;
+using System.Diagnostics.Tracing;
+using Avaron.UI.Reactor.Core;
+using Avaron.UI.Reactor.Core.Diagnostics;
+using Avaron.UI.Reactor.Diagnostics;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -13,6 +17,15 @@ namespace Avaron.UI.Reactor;
 public class ReactorHost : ContentControl, IDisposable
 {
     private readonly Reconciler _reconciler;
+    private readonly RenderMeasurements _measurements = new();
+    private RenderStats _stats;
+    internal Reconciler NativeReconciler => _reconciler;
+    public ref readonly RenderStats Stats => ref _stats;
+    public RenderErrorHandler? RenderErrorHandler { get; set; }
+    public RenderErrorHandler? EffectiveRenderErrorHandler => RenderErrorHandler ?? ReactorApp.DefaultRenderErrorHandler;
+    internal Window? DiagnosticWindow => _attachedWindow ?? System.Windows.Window.GetWindow(this);
+    internal string? RenderFunctionName => (_component as RenderRoot)?.Name;
+    internal SourceLocation? MountSite { get; private set; }
     private readonly Dictionary<object, object?> _providedContextValues = new(ReferenceEqualityComparer.Instance);
     private Component? _component;
     private RenderContext? _context;
@@ -55,6 +68,7 @@ public class ReactorHost : ContentControl, IDisposable
 
     private sealed class RenderRoot(Func<RenderContext, Element> render) : Component
     {
+        internal string Name => render.Method.Name;
         public override Element Render() => render(HookContext);
     }
 
@@ -116,6 +130,8 @@ public class ReactorHost : ContentControl, IDisposable
 
         UnmountCurrent();
         _component = component;
+        MountSite = ReactorSourceMap.MountLocation;
+        ReactorDiagnostics.RegisterHost(this);
         _context = new RenderContext(Dispatch, RequestRender);
         _context.SetContextValue(HostContext, this);
         foreach (var (context, value) in _providedContextValues)
@@ -197,6 +213,8 @@ public class ReactorHost : ContentControl, IDisposable
             return;
         }
         _isRendering = true;
+        var phase = RenderErrorSource.RootRender;
+        _reconciler.BeginDiagnosticPass();
         try
         {
             var start = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -210,6 +228,7 @@ public class ReactorHost : ContentControl, IDisposable
                     var element = _component.Render();
                     _context.EndRender();
                     built = System.Diagnostics.Stopwatch.GetTimestamp();
+                    phase = RenderErrorSource.Reconcile;
                     Content = _reconciler.Reconcile(element, _context);
                 }
                 catch
@@ -220,14 +239,32 @@ public class ReactorHost : ContentControl, IDisposable
             }
             else
             {
+                phase = RenderErrorSource.Reconcile;
                 Content = _reconciler.ReconcileDirty();
             }
             var reconciled = System.Diagnostics.Stopwatch.GetTimestamp();
+            ReactorDiagnostics.RecordComponent(this, _component, _context, true);
+            if (Content is UIElement control)
+                ReactorDiagnostics.RecordComponent(control, _component, _context, true);
+            phase = RenderErrorSource.Effects;
             _reconciler.CommitEffects();
             if (root) _context.CommitEffects();
+            _stats = _measurements.Record(start, built, reconciled, System.Diagnostics.Stopwatch.GetTimestamp(),
+                _reconciler.Diffed, _reconciler.Skipped, _reconciler.Created, _reconciler.Modified);
+            ReactorTrace.Publish(2, "RenderStop", EventLevel.Informational, (EventKeywords)1,
+                [_stats.TotalRenders, _stats.LastDiffed, _stats.LastCreated], ["totalRenders", "diffed", "created"]);
             OnRenderComplete?.Invoke(System.Diagnostics.Stopwatch.GetElapsedTime(start, built).TotalMilliseconds,
                 System.Diagnostics.Stopwatch.GetElapsedTime(built, reconciled).TotalMilliseconds,
                 System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+        catch (Exception exception)
+        {
+            var nested = _reconciler.LastError;
+            var error = nested is not null && ReferenceEquals(nested.Exception, exception)
+                ? nested : new RenderError(exception, phase, _component?.GetType().Name, true);
+            if (!DispatchRenderError(error, out var fallback)) throw;
+            if (fallback is not null && !_isDisposed)
+                Content = _reconciler.Reconcile(fallback, _context);
         }
         finally
         {
@@ -235,16 +272,36 @@ public class ReactorHost : ContentControl, IDisposable
         }
     }
 
-    private void UnmountCurrent()
+    private bool DispatchRenderError(RenderError error, out Element? fallback)
+    {
+        ReactorTrace.Publish(19, "RenderError", EventLevel.Error, (EventKeywords)1,
+            [error.ComponentName, error.Exception.GetType().Name, error.Source.ToString()],
+            ["componentName", "exceptionType", "message"]);
+        var handler = EffectiveRenderErrorHandler;
+        fallback = handler?.Invoke(error);
+        return handler is not null && !error.IsPropagationRequested;
+    }
+
+    internal void UnmountCurrent()
     {
         _renderQueued = _rootPending = false;
         Content = null;
         // Release nested component contexts before the root context so child
         // cleanups run before the host's final root cleanup.
-        _reconciler.Reset();
-        _context?.Dispose();
+        ReactorDiagnostics.Release(this);
+        ReactorDiagnostics.UnregisterHost(this);
+        var failures = new List<Exception>();
+        try { _reconciler.Reset(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { _context?.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
+        var componentName = _component?.GetType().Name;
         _component?.Detach();
         _context = null;
         _component = null;
+        MountSite = null;
+        foreach (var failure in failures)
+            if (!DispatchRenderError(new(failure, RenderErrorSource.Cleanup, componentName, true), out _))
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
     }
 }
