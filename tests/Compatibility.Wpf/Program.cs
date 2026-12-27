@@ -55,6 +55,8 @@ internal static class Program
                 await ServiceChecks.RunAsync(host);
                 await ScrollChecks.RunAsync(host);
                 await FocusValidationChecks.RunAsync(host);
+                await ChartRuntimeChecks.RunAsync(host);
+                await SuggestChecks.RunAsync(host);
                 await VerifyPresentation(host);
                 File.WriteAllText(args.Single(), json);
                 result = 0;
