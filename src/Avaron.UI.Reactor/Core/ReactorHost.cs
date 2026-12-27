@@ -176,6 +176,13 @@ public class ReactorHost : ContentControl, IDisposable
         }
     }
 
+    internal void RefreshThemeResources() => Dispatch(() =>
+    {
+        if (_isDisposed || _component is null) return;
+        _reconciler.InvalidateThemeConsumers();
+        RequestRender();
+    });
+
     private void RequestRender() => QueueRender(root: true);
 
     private void QueueRender(bool root)

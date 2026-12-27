@@ -201,6 +201,18 @@ public sealed partial class Reconciler : IDisposable
         else fe.ClearValue(AutomationProperties.NameProperty);
     }
 
+    internal void InvalidateThemeConsumers()
+    {
+        if (_root is not null) Visit(_root);
+
+        static void Visit(MountedNode node)
+        {
+            if (node.Component is not null) node.Dirty = true;
+            foreach (var child in node.Children) Visit(child);
+            foreach (var child in node.ProtocolChildren.Nodes) Visit(child);
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
