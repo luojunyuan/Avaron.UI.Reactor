@@ -83,25 +83,50 @@ public abstract partial class Component
         return Hooks.UseResource(_ => fetcher(), dependencies, options);
     }
 
+    protected AsyncValue<T> UseResource<T>(Func<CancellationToken, Task<T>> fetcher, QueryCache cache,
+        object?[] deps, ResourceOptions? options = null, IHookDispatcher? dispatcher = null) =>
+        Hooks.UseResource(fetcher, cache, deps, options, dispatcher);
+
+    protected AsyncValue<T> UseResource<T>(Func<CancellationToken, Task<T>> fetcher,
+        object?[] deps, ResourceOptions? options = null, IHookDispatcher? dispatcher = null) =>
+        Hooks.UseResource(fetcher, deps, options, dispatcher);
+
     /// <summary>Creates a pull-based resource that fetches pages as a view requests them.</summary>
     protected InfiniteResource<TItem> UseInfiniteResource<TItem, TCursor>(
         Func<TCursor?, CancellationToken, Task<Page<TItem, TCursor>>> fetchPage,
-        object[] dependencies,
+        object[] deps,
         InfiniteResourceOptions? options = null,
-        IHookDispatcher? dispatcher = null) =>
-        Hooks.UseInfiniteResource(fetchPage, dependencies, options, dispatcher);
+        IHookDispatcher? dispatcher = null,
+        Func<int, TCursor?>? cursorFromPageIndex = null) =>
+        Hooks.UseInfiniteResource(fetchPage, deps, options, dispatcher, cursorFromPageIndex);
+
+    protected InfiniteResource<TItem> UseInfiniteResource<TItem, TCursor>(
+        Func<TCursor?, CancellationToken, Task<Page<TItem, TCursor>>> fetchPage,
+        QueryCache cache, object[] deps, InfiniteResourceOptions? options = null,
+        IHookDispatcher? dispatcher = null, Func<int, TCursor?>? cursorFromPageIndex = null) =>
+        Hooks.UseInfiniteResource(fetchPage, cache, deps, options, dispatcher, cursorFromPageIndex);
 
     /// <summary>Connects an <see cref="Data.IDataSource{TItem}"/> to the infinite paging hook.</summary>
-    protected InfiniteResource<TItem> UseDataSource<TItem>(
-        Data.IDataSource<TItem> source,
+    protected InfiniteResource<T> UseDataSource<T>(
+        Data.IDataSource<T> source,
         Data.DataRequest request,
         InfiniteResourceOptions? options = null,
         IHookDispatcher? dispatcher = null) =>
         Data.DataSourceResourceExtensions.UseDataSource(Hooks, source, request, options, dispatcher);
 
-    /// <summary>Creates an imperative async mutation. Invoke the returned delegate from an event handler.</summary>
-    protected (MutationValue<TResult> Value, Func<TInput, Task<TResult>> Mutate) UseMutation<TInput, TResult>(
-        Func<TInput, CancellationToken, Task<TResult>> mutation) => Hooks.UseMutation(mutation);
+    protected InfiniteResource<T> UseDataSource<T>(Data.IDataSource<T> source, Data.DataRequest request,
+        QueryCache cache, InfiniteResourceOptions? options = null, IHookDispatcher? dispatcher = null) =>
+        Data.DataSourceResourceExtensions.UseDataSource(Hooks, source, request, cache, options, dispatcher);
+
+    protected Mutation<TInput, TResult> UseMutation<TInput, TResult>(
+        Func<TInput, CancellationToken, Task<TResult>> mutator,
+        MutationOptions<TInput, TResult>? options = null, IHookDispatcher? dispatcher = null) =>
+        Hooks.UseMutation(mutator, options, dispatcher);
+
+    protected Mutation<TInput, TResult> UseMutation<TInput, TResult>(
+        Func<TInput, CancellationToken, Task<TResult>> mutator, QueryCache? cache,
+        MutationOptions<TInput, TResult>? options = null, IHookDispatcher? dispatcher = null) =>
+        Hooks.UseMutation(mutator, cache, options, dispatcher);
 
     internal void Attach(RenderContext context)
     {
@@ -117,6 +142,13 @@ public abstract partial class Component
 
     private RenderContext Hooks => _context ??
         throw new InvalidOperationException("Hooks can only be called while the component is mounted.");
+
+    // Hook extension shims (for example UseMemoCells) need to get to the
+    // component-owned context without exposing the context as part of the
+    // public component contract. Partial hook implementations in the Hooks
+    // directory use this accessor; it deliberately has the same lifetime
+    // checks as the built-in hook property above.
+    internal RenderContext HookContext => Hooks;
 }
 
 /// <summary>A component that receives typed props from its parent element.</summary>
@@ -141,7 +173,7 @@ internal interface IPropsComponent
     bool SetProps(object? props, bool first);
 }
 
-internal sealed class RenderContext(Action<Action> dispatch, Action requestRender) : IDisposable
+public sealed partial class RenderContext(Action<Action> dispatch, Action requestRender) : IDisposable
 {
     private readonly List<IHookSlot> _slots = [];
     private readonly Dictionary<object, object?> _contextValues = new(ReferenceEqualityComparer.Instance);
@@ -297,28 +329,23 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
 
     public AsyncValue<T> UseResource<T>(
         Func<CancellationToken, Task<T>> fetcher,
-        object?[] dependencies,
-        ResourceOptions options)
+        object?[] deps, ResourceOptions? options = null, IHookDispatcher? dispatcher = null) =>
+        UseResource(fetcher, UseContext(AppContexts.QueryCache), deps, options, dispatcher);
+
+    public AsyncValue<T> UseResource<T>(
+        Func<CancellationToken, Task<T>> fetcher, QueryCache cache,
+        object?[] deps, ResourceOptions? options = null, IHookDispatcher? dispatcher = null)
     {
         ArgumentNullException.ThrowIfNull(fetcher);
-        ArgumentNullException.ThrowIfNull(dependencies);
-        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(deps);
+        options ??= ResourceOptions.Default;
         options.Validate();
 
-        var cache = UseContext(AppContexts.QueryCache);
         var pendingScope = UseContext(AppContexts.PendingScope);
         var slot = GetSlot<ResourceSlot<T>>(() => new ResourceSlot<T>());
-        slot.Configure(fetcher, dependencies, options, cache, pendingScope, requestRender);
+        slot.Configure(fetcher, deps, options, cache, pendingScope, requestRender, dispatcher);
         return slot.Value;
-    }
-
-    public (MutationValue<TResult> Value, Func<TInput, Task<TResult>> Mutate) UseMutation<TInput, TResult>(
-        Func<TInput, CancellationToken, Task<TResult>> mutation)
-    {
-        ArgumentNullException.ThrowIfNull(mutation);
-        var slot = GetSlot<MutationSlot<TInput, TResult>>(() => new MutationSlot<TInput, TResult>());
-        slot.Mutation = mutation;
-        return (slot.Value, input => slot.Execute(input, dispatch, requestRender));
     }
 
     internal IDisposable PushContext<T>(Context<T> context, T value)
@@ -405,14 +432,13 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
                 resourceSlot.Dispose();
             }
 
-            if (_slots[index] is IMutationSlot mutationSlot)
-            {
-                mutationSlot.Dispose();
-            }
         }
 
         _contextValues.Clear();
+        DisposePlatformState();
     }
+
+    partial void DisposePlatformState();
 
     private TSlot GetSlot<TSlot>(Func<TSlot> create)
         where TSlot : class, IHookSlot
@@ -540,12 +566,13 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
             ResourceOptions options,
             QueryCache cache,
             Hooks.PendingScope? pendingScope,
-            Action requestRender)
+            Action requestRender,
+            IHookDispatcher? dispatcher)
         {
             _fetcher = fetcher;
             _options = options;
             _requestRender = requestRender;
-            _dispatcher ??= TryCaptureCurrentDispatcher();
+            _dispatcher = dispatcher ?? TryCaptureCurrentDispatcher();
 
             bool cacheChanged = !ReferenceEquals(_cache, cache);
             if (cacheChanged)
@@ -889,126 +916,6 @@ internal sealed class RenderContext(Action<Action> dispatch, Action requestRende
 #else
             return null;
 #endif
-        }
-    }
-
-    private interface IMutationSlot
-    {
-        void Dispose();
-    }
-
-    private sealed class MutationSlot<TInput, TResult> : IHookSlot, IMutationSlot
-    {
-        private CancellationTokenSource? _cancellation;
-        private bool _isDisposed;
-        private long _generation;
-
-        public Func<TInput, CancellationToken, Task<TResult>>? Mutation { get; set; }
-        public MutationValue<TResult> Value { get; private set; } = MutationValue<TResult>.Idle.Instance;
-
-        public Task<TResult> Execute(TInput input, Action<Action> dispatch, Action requestRender)
-        {
-            if (_isDisposed)
-            {
-                return Task.FromException<TResult>(new ObjectDisposedException(nameof(RenderContext)));
-            }
-
-            var completion = new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-            dispatch(() =>
-            {
-                if (_isDisposed)
-                {
-                    completion.TrySetException(new ObjectDisposedException(nameof(RenderContext)));
-                    return;
-                }
-
-                CancelCurrent();
-                var cancellation = new CancellationTokenSource();
-                _cancellation = cancellation;
-                var generation = ++_generation;
-                Value = MutationValue<TResult>.Pending.Instance;
-                requestRender();
-                _ = RunAsync(input, Mutation!, cancellation, generation, dispatch, requestRender, completion);
-            });
-
-            return completion.Task;
-        }
-
-        public void Dispose()
-        {
-            if (_isDisposed)
-            {
-                return;
-            }
-
-            _isDisposed = true;
-            _generation++;
-            CancelCurrent();
-        }
-
-        private async Task RunAsync(
-            TInput input,
-            Func<TInput, CancellationToken, Task<TResult>> mutation,
-            CancellationTokenSource cancellation,
-            long generation,
-            Action<Action> dispatch,
-            Action requestRender,
-            TaskCompletionSource<TResult> completion)
-        {
-            MutationValue<TResult> result;
-            try
-            {
-                var task = mutation(input, cancellation.Token) ??
-                    throw new InvalidOperationException("A mutation returned a null task.");
-                var value = await task.ConfigureAwait(false);
-                result = new MutationValue<TResult>.Success(value);
-                completion.TrySetResult(value);
-            }
-            catch (OperationCanceledException exception)
-            {
-                result = new MutationValue<TResult>.Error(exception);
-                completion.TrySetCanceled(exception.CancellationToken);
-            }
-            catch (Exception exception)
-            {
-                result = new MutationValue<TResult>.Error(exception is AggregateException aggregate
-                    ? aggregate.GetBaseException()
-                    : exception);
-                completion.TrySetException(exception);
-            }
-
-            dispatch(() =>
-            {
-                if (_isDisposed || generation != _generation || !ReferenceEquals(_cancellation, cancellation))
-                {
-                    cancellation.Dispose();
-                    return;
-                }
-
-                _cancellation = null;
-                cancellation.Dispose();
-                Value = result;
-                requestRender();
-            });
-        }
-
-        private void CancelCurrent()
-        {
-            var cancellation = _cancellation;
-            _cancellation = null;
-            if (cancellation is null)
-            {
-                return;
-            }
-
-            try
-            {
-                cancellation.Cancel();
-            }
-            finally
-            {
-                cancellation.Dispose();
-            }
         }
     }
 

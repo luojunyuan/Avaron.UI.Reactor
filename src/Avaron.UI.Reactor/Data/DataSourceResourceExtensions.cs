@@ -6,7 +6,7 @@ namespace Avaron.UI.Reactor.Data;
 /// Adapter bridging <see cref="IDataSource{T}"/> and <c>UseInfiniteResource</c>. Lets
 /// any existing data source plug into the hook surface without modification.
 /// </summary>
-internal static class DataSourceResourceExtensions
+public static class DataSourceResourceExtensions
 {
     /// <summary>
     /// Projects an <see cref="IDataSource{T}"/> through <c>UseInfiniteResource</c>,

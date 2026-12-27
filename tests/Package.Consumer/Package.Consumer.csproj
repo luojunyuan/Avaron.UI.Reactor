@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <IsPackable>false</IsPackable>
+    <DefineConstants Condition="'$(ExpectDiagnostic)' == 'true'">$(DefineConstants);CHECK_ANALYZER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avaron.UI.Reactor" Version="[$(ReactorPackageVersion)]" />
+    <EmbeddedResource Include="Strings/en-US/Resources.resw" />
+  </ItemGroup>
+</Project>

@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Avaron.UI.Reactor.Hosting;
 
 namespace Avaron.UI.Reactor;
 
@@ -9,7 +10,7 @@ namespace Avaron.UI.Reactor;
 /// WPF content control that mounts a <see cref="Component"/> and reconciles its
 /// element tree into native WPF controls.
 /// </summary>
-public sealed class ReactorHost : ContentControl, IDisposable
+public class ReactorHost : ContentControl, IDisposable
 {
     private readonly Reconciler _reconciler;
     private readonly Dictionary<object, object?> _providedContextValues = new(ReferenceEqualityComparer.Instance);
@@ -30,6 +31,44 @@ public sealed class ReactorHost : ContentControl, IDisposable
 
     public ReactorHost(Component component) : this() => Mount(component);
 
+    public ReactorHost(Window window) : this()
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        window.Content = this;
+        window.Closed += OnWindowClosed;
+        SetHostWindow(window);
+    }
+
+    private void OnWindowClosed(object? sender, EventArgs e) => Dispose();
+    private Window? _attachedWindow;
+    internal WindowPersistedScope WindowScope { get; } = new();
+    internal static readonly Context<ReactorHost?> HostContext = new(null);
+    public Window Window => _attachedWindow ?? System.Windows.Window.GetWindow(this)
+        ?? throw new InvalidOperationException("The host is not attached to a window.");
+    public ReactorWindow? OwningWindow { get; internal set; }
+    public Action<double, double, double>? OnRenderComplete { get; set; }
+    public bool IsIdle => !_renderQueued && !_isRendering && !_rootPending;
+
+    internal void SetHostWindow(Window window) => _attachedWindow = window;
+    public void Mount(Func<RenderContext, Element> renderFunc) =>
+        Mount(new RenderRoot(renderFunc ?? throw new ArgumentNullException(nameof(renderFunc))));
+
+    private sealed class RenderRoot(Func<RenderContext, Element> render) : Component
+    {
+        public override Element Render() => render(HookContext);
+    }
+
+    public async Task WaitForIdleAsync(int maxYields = 50)
+    {
+        if (maxYields < 1) throw new ArgumentOutOfRangeException(nameof(maxYields));
+        for (var i = 0; i < maxYields; i++)
+        {
+            await Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.ApplicationIdle);
+            if (IsIdle) return;
+        }
+        throw new TimeoutException($"Host did not become idle after {maxYields} dispatcher turns.");
+    }
+
     /// <summary>The currently mounted root component, if any.</summary>
     public Component? RootComponent => _component;
 
@@ -42,7 +81,6 @@ public sealed class ReactorHost : ContentControl, IDisposable
 
         _providedContextValues[context] = value;
         _context?.SetContextValue(context, value);
-        _reconciler.UpdateContext(context, value, remove: false);
         if (_component is not null)
         {
             RequestRender();
@@ -61,7 +99,6 @@ public sealed class ReactorHost : ContentControl, IDisposable
         }
 
         _context?.RemoveContextValue(context);
-        _reconciler.UpdateContext(context, value: null, remove: true);
         if (_component is not null)
         {
             RequestRender();
@@ -80,6 +117,7 @@ public sealed class ReactorHost : ContentControl, IDisposable
         UnmountCurrent();
         _component = component;
         _context = new RenderContext(Dispatch, RequestRender);
+        _context.SetContextValue(HostContext, this);
         foreach (var (context, value) in _providedContextValues)
         {
             _context.SetContextValue(context, value);
@@ -98,6 +136,9 @@ public sealed class ReactorHost : ContentControl, IDisposable
         Dispatcher.VerifyAccess();
         _isDisposed = true;
         UnmountCurrent();
+        if (_attachedWindow is not null) _attachedWindow.Closed -= OnWindowClosed;
+        _attachedWindow = null;
+        WindowScope.Dispose();
     }
 
     private void Dispatch(Action action)
@@ -158,13 +199,17 @@ public sealed class ReactorHost : ContentControl, IDisposable
         _isRendering = true;
         try
         {
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var built = start;
             if (root)
             {
+                using var renderScope = _context.EnterRenderScope();
                 _context.BeginRender();
                 try
                 {
                     var element = _component.Render();
                     _context.EndRender();
+                    built = System.Diagnostics.Stopwatch.GetTimestamp();
                     Content = _reconciler.Reconcile(element, _context);
                 }
                 catch
@@ -177,8 +222,12 @@ public sealed class ReactorHost : ContentControl, IDisposable
             {
                 Content = _reconciler.ReconcileDirty();
             }
+            var reconciled = System.Diagnostics.Stopwatch.GetTimestamp();
             _reconciler.CommitEffects();
             if (root) _context.CommitEffects();
+            OnRenderComplete?.Invoke(System.Diagnostics.Stopwatch.GetElapsedTime(start, built).TotalMilliseconds,
+                System.Diagnostics.Stopwatch.GetElapsedTime(built, reconciled).TotalMilliseconds,
+                System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         }
         finally
         {

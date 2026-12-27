@@ -29,6 +29,8 @@ internal sealed class InputCase : Component
             TextBox(onChanged: text => Events.Add($"a{step}={text}")),
             TextBox(value: value, onChanged: text => Events.Add($"b{step}={text}")),
             Button(label: "Next", onClick: () => advance(step + 1)),
-            Component<Family>());
+            Component<Family>(),
+            SharedControls.Build(step),
+            Component<SharedNavigation>());
     }
 }

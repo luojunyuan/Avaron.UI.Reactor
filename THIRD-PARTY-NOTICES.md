@@ -11,3 +11,7 @@ The Gallery catalog and image assets are adapted from the WPFGallery in `upstrea
 ## Meta Yoga
 
 The WPF flex layout adapts the Yoga algorithm as ported in the pinned Microsoft.UI.Reactor source. Yoga's MIT license is included at [third-party-licenses/Yoga.MIT.txt](third-party-licenses/Yoga.MIT.txt).
+
+## Microsoft WebView2 and Azure Maps
+
+The WPF adapters reference the separately distributed [Microsoft.Web.WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3719.77). Its license and notices are supplied with that dependency. Applications using the map control load the Azure Maps Web SDK and need their own Azure Maps subscription. No map assets or credentials are bundled.

@@ -86,8 +86,17 @@ try
 
     var observations = Contracts.Compare(expected, wpf, winui, mode != "inventory", both);
     PrintFailures(observations);
+    // Every preview.19 factory, Hook and theme key must stay present, even where
+    // a shared behavioral scenario has not been written. This never grants acceptance.
+    var surface = new Surface();
+    foreach (var section in new[] { "Factories", "Hooks", "Theme tokens" })
+    {
+        var missing = current.Where(e => e.Section == section && surface.Match(e).Shape != "match").ToList();
+        foreach (var entry in missing) Console.Error.WriteLine($"Missing signature: {entry.Key}");
+        runner.Checks.Add(new Check($"{section} signatures", missing.Count == 0, $"{missing.Count} missing or changed"));
+    }
     var checksPassed = runner.Checks.All(x => x.Passed) && observations.All(x => x.Status != "failed");
-    var rows = Report.Build(current, Baseline.Read(baseline.Previous), tasks, exceptions, observations, checksPassed);
+    var rows = Report.Build(current, Baseline.Read(baseline.Previous), tasks, exceptions, observations, checksPassed, surface);
     Report.Write(output, baseline, mode, rows, tasks, exceptions, runner.Checks, observations);
 
     if (mode == "release" && (rows.Any(x => x.Status is not ("accepted" or "removed" or "exception")) ||

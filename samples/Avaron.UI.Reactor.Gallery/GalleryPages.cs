@@ -2475,17 +2475,17 @@ internal static partial class GalleryPages
     {
         var link = new Uri("https://www.microsoft.com");
         var hyperlink = new WpfInlineSpec(
-            typeof(Hyperlink),
+            typeof(System.Windows.Documents.Hyperlink),
             Properties:
             [
-                Set(nameof(Hyperlink.NavigateUri), link),
-                Set(nameof(Hyperlink.Foreground), palette.Accent),
-                Set(nameof(Hyperlink.TextDecorations), TextDecorations.Underline)
+                Set(nameof(System.Windows.Documents.Hyperlink.NavigateUri), link),
+                Set(nameof(System.Windows.Documents.Hyperlink.Foreground), palette.Accent),
+                Set(nameof(System.Windows.Documents.Hyperlink.TextDecorations), TextDecorations.Underline)
             ],
-            Children: [new WpfInlineSpec(typeof(Run), "Microsoft")],
+            Children: [new WpfInlineSpec(typeof(System.Windows.Documents.Run), "Microsoft")],
             Events:
             [
-                new WpfInlineEventHandler(nameof(Hyperlink.RequestNavigate), (_, args) =>
+                new WpfInlineEventHandler(nameof(System.Windows.Documents.Hyperlink.RequestNavigate), (_, args) =>
                 {
                     if (args is RequestNavigateEventArgs request)
                     {
@@ -2582,22 +2582,22 @@ internal static partial class GalleryPages
                 properties: [Set(nameof(System.Windows.Controls.TextBlock.FontSize), 14d)],
                 inlines:
                 [
-                    new WpfInlineSpec(typeof(Run), "Text in a TextBlock doesn't have to be a simple string.",
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), "Text in a TextBlock doesn't have to be a simple string.",
                         Properties:
                         [
-                            Set(nameof(Run.FontFamily), new FontFamily("Times New Roman")),
-                            Set(nameof(Run.Foreground), palette.Text)
+                            Set(nameof(System.Windows.Documents.Run.FontFamily), new FontFamily("Times New Roman")),
+                            Set(nameof(System.Windows.Documents.Run.Foreground), palette.Text)
                         ]),
                     new WpfInlineSpec(typeof(LineBreak)),
                     new WpfInlineSpec(typeof(Span), Children:
                     [
-                        new WpfInlineSpec(typeof(Run), "Text can be "),
-                        new WpfInlineSpec(typeof(Bold), Children: [new WpfInlineSpec(typeof(Run), "bold")]),
-                        new WpfInlineSpec(typeof(Run), ", "),
-                        new WpfInlineSpec(typeof(Italic), Children: [new WpfInlineSpec(typeof(Run), "italic")]),
-                        new WpfInlineSpec(typeof(Run), ", or "),
-                        new WpfInlineSpec(typeof(Underline), Children: [new WpfInlineSpec(typeof(Run), "underlined")]),
-                        new WpfInlineSpec(typeof(Run), ".")
+                        new WpfInlineSpec(typeof(System.Windows.Documents.Run), "Text can be "),
+                        new WpfInlineSpec(typeof(Bold), Children: [new WpfInlineSpec(typeof(System.Windows.Documents.Run), "bold")]),
+                        new WpfInlineSpec(typeof(System.Windows.Documents.Run), ", "),
+                        new WpfInlineSpec(typeof(Italic), Children: [new WpfInlineSpec(typeof(System.Windows.Documents.Run), "italic")]),
+                        new WpfInlineSpec(typeof(System.Windows.Documents.Run), ", or "),
+                        new WpfInlineSpec(typeof(Underline), Children: [new WpfInlineSpec(typeof(System.Windows.Documents.Run), "underlined")]),
+                        new WpfInlineSpec(typeof(System.Windows.Documents.Run), ".")
                     ])
                 ]);
         }
@@ -2988,17 +2988,17 @@ internal static partial class GalleryPages
             }
 
             var link = new WpfInlineSpec(
-                typeof(Hyperlink),
+                typeof(System.Windows.Documents.Hyperlink),
                 Properties:
                 [
-                    Set(nameof(Hyperlink.NavigateUri), new Uri("Page2.xaml", UriKind.Relative)),
-                    Set(nameof(Hyperlink.Foreground), _palette.Accent),
-                    Set(nameof(Hyperlink.TextDecorations), TextDecorations.Underline)
+                    Set(nameof(System.Windows.Documents.Hyperlink.NavigateUri), new Uri("Page2.xaml", UriKind.Relative)),
+                    Set(nameof(System.Windows.Documents.Hyperlink.Foreground), _palette.Accent),
+                    Set(nameof(System.Windows.Documents.Hyperlink.TextDecorations), TextDecorations.Underline)
                 ],
-                Children: [new WpfInlineSpec(typeof(Run), "This is the link to Page 2")],
+                Children: [new WpfInlineSpec(typeof(System.Windows.Documents.Run), "This is the link to Page 2")],
                 Events:
                 [
-                    new WpfInlineEventHandler(nameof(Hyperlink.RequestNavigate), (_, args) =>
+                    new WpfInlineEventHandler(nameof(System.Windows.Documents.Hyperlink.RequestNavigate), (_, args) =>
                     {
                         if (args is RequestNavigateEventArgs request)
                         {

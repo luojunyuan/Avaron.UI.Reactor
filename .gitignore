@@ -2,6 +2,8 @@
 **/obj/
 /artifacts/compatibility/
 /artifacts/port-dev/
+/artifacts/packages/
+/artifacts/nuget-test/
 .vs/
 .idea/
 *.user

@@ -28,6 +28,14 @@ internal static class Program
             {
                 var json = await Scenarios.RunAsync(new WpfDriver(host));
                 await ComponentChecks.RunAsync(host);
+                await HookChecks.RunAsync(host);
+                await HostChecks.RunAsync(host);
+                await DialogChecks.RunAsync(host);
+                await DesktopChecks.RunAsync(host);
+                await CollectionChecks.RunAsync(host);
+                await ValidationChecks.RunAsync(host);
+                await ControlChecks.RunAsync(host);
+                await IntlChecks.RunAsync(host);
                 await VerifyPresentation(host);
                 File.WriteAllText(args.Single(), json);
                 result = 0;

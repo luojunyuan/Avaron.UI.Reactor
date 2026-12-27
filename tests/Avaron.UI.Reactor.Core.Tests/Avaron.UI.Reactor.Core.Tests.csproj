@@ -18,6 +18,7 @@
     <Compile Include="../../src/Avaron.UI.Reactor/Core/QueryCache.cs" Link="Core/QueryCache.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Core/ResourceOptions.cs" Link="Core/ResourceOptions.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Core/UseInfiniteResource.cs" Link="Core/UseInfiniteResource.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Core/UseMutation.cs" Link="Core/UseMutation.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Core/Ref.cs" Link="Core/Ref.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Layout/YogaValue.cs" Link="Layout/YogaValue.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Layout/YogaStyle.cs" Link="Layout/YogaStyle.cs" />

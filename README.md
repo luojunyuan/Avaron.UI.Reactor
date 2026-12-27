@@ -22,6 +22,31 @@ public sealed class Counter : Component
 
 在 WPF 窗口中设置 `Content = new ReactorHost(new Counter())`，关闭窗口时释放宿主。要运行 Gallery，在 Windows 上用 .NET 11 SDK 执行 `dotnet run --project samples/Avaron.UI.Reactor.Gallery`。
 
+## 安装开发包
+
+下载 [GitHub Actions](https://github.com/luojunyuan/Avaron.UI.Reactor/actions/workflows/verify.yml) 中通过检查的主分支构建，解压 `nuget-<提交号>`。也可以在本地运行以下命令。包版本 `0.1.0-dev.19.1` 表示开发快照。安装前请核对同目录的 SHA256 以及包内 nuspec 中的源提交。
+
+```powershell
+.\verify.cmd package
+dotnet new wpf -o .\artifacts\nuget-test\QuickStart
+dotnet add .\artifacts\nuget-test\QuickStart package Avaron.UI.Reactor --version 0.1.0-dev.19.1 --no-restore
+dotnet restore .\artifacts\nuget-test\QuickStart --source "$PWD\artifacts\packages" --source https://api.nuget.org/v3/index.json
+```
+
+已有项目也可以将解压目录设为 Visual Studio 的本地包源，启用 nuget.org 以还原微软 WebView2 SDK，并在项目文件中使用以下配置。
+
+```xml
+<PropertyGroup>
+  <TargetFramework>net11.0-windows</TargetFramework>
+  <UseWPF>true</UseWPF>
+</PropertyGroup>
+<ItemGroup>
+  <PackageReference Include="Avaron.UI.Reactor" Version="0.1.0-dev.19.1" />
+</ItemGroup>
+```
+
+现有的 [独立消费项目](tests/Package.Consumer/Program.cs) 演示了控件生成、资源键、状态重绘和卸载。WebView2 和在线地图需 Edge WebView2 Runtime，地图还需要 Azure Maps 凭据。其余 WPF 控件无需启动浏览器。当前平台差异见[移植手册](docs/port-status.md)。
+
 ## 查看进度
 
 在 Windows x64 或 ARM64 上安装 .NET 11 SDK 和 .NET 10 运行时。在仓库根目录运行下列命令。首次运行会取回微软子模块和两个固定 tag，并还原 NuGet 包。
@@ -42,6 +67,7 @@ Windows 默认禁止直接执行脚本时，以下命令均可用 `verify.cmd` �
 | `.\verify.ps1 task COMPONENT-001` | 只读一项任务、源码位置、修改范围和预期值 |
 | `.\verify.ps1 wpf` | 跑五组回归与 WPF 端场景，适合本地迭代 |
 | `.\verify.ps1 full` | 在相同条件下运行 WinUI，比较记录并核对独立预期 |
+| `.\verify.ps1 package` | 完整比较通过后，生成并独立还原、运行和检查 NuGet 包，输出到 `artifacts/packages` |
 | `.\verify.ps1 release` | 额外要求工作树干净，全部条目完成验收或有已批准的例外。当前会阻止发布 |
 | `.\verify.ps1 upgrade <tag>` | 比较一个已取回的上游 tag，输出升级提案，不改变当前目标 |
 

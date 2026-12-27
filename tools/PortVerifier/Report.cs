@@ -23,12 +23,11 @@ internal static class Report
     }
 
     internal static List<Row> Build(List<Entry> current, List<Entry> old, WorkItem[] tasks,
-        ExceptionDecision[] exceptions, Observation[] observations, bool checksPassed)
+        ExceptionDecision[] exceptions, Observation[] observations, bool checksPassed, Surface surface)
     {
         var byContract = tasks.SelectMany(t => t.Contracts.Select(c => (c, t))).ToDictionary(x => x.c, x => x.t);
         var excluded = exceptions.Select(x => x.Contract).ToHashSet();
         var observed = observations.ToDictionary(x => x.Id, x => x.Status);
-        var surface = new Surface();
         var result = new List<Row>();
         foreach (var (entry, added) in TagChanges(current, old))
         {
@@ -86,10 +85,10 @@ internal static class Report
         foreach (var check in checks) summary.AppendLine($"| {check.Name} | {(check.Passed ? "pass" : check.Detail)} |");
         foreach (var check in observations) summary.AppendLine($"| {check.Id} | {check.Status} |");
         summary.AppendLine();
-        summary.AppendLine("| Section | Entries | Added | Removed | Accepted |");
-        summary.AppendLine("| --- | ---: | ---: | ---: | ---: |");
+        summary.AppendLine("| Section | Entries | Added | Removed | Signature matches | Accepted |");
+        summary.AppendLine("| --- | ---: | ---: | ---: | ---: | ---: |");
         foreach (var group in rows.GroupBy(r => r.Entry.Section))
-            summary.AppendLine($"| {group.Key} | {group.Count(r => r.Delta != "removed")} | {group.Count(r => r.Delta == "added")} | {group.Count(r => r.Delta == "removed")} | {group.Count(r => r.Status == "accepted")} |");
+            summary.AppendLine($"| {group.Key} | {group.Count(r => r.Delta != "removed")} | {group.Count(r => r.Delta == "added")} | {group.Count(r => r.Delta == "removed")} | {group.Count(r => r.Shape == "match")} | {group.Count(r => r.Status == "accepted")} |");
         File.WriteAllText(Path.Combine(output, "summary.md"), summary.ToString());
         Console.WriteLine($"{current.Count} entries, {pending} open, {exceptions.Length} exceptions. Report: {output}/index.html");
     }

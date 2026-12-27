@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('inventory', 'task', 'wpf', 'full', 'release', 'compare', 'upgrade')]
+    [ValidateSet('inventory', 'task', 'wpf', 'full', 'release', 'compare', 'upgrade', 'package')]
     [string]$Mode = 'full',
     [Parameter(Position=1, ValueFromRemainingArguments=$true)]
     [string[]]$Arguments = @()
@@ -10,6 +10,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    $package = $Mode -eq 'package'
+    if ($package) { $Mode = 'full' }
     if ($Mode -in @('inventory', 'wpf', 'full', 'release')) {
         foreach ($artifact in @('index.html', 'report.json', 'summary.md', 'Wpf.json', 'WinUI.json')) {
             $file = Join-Path 'artifacts/compatibility' $artifact
@@ -35,6 +37,7 @@ try {
     & dotnet build $project --nologo -v:q
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & dotnet run --project tools/PortVerifier --no-build -- $Mode.ToLowerInvariant() @Arguments
+    if ($LASTEXITCODE -eq 0 -and $package) { & ./tools/test-package.ps1 }
     exit $LASTEXITCODE
 }
 finally {

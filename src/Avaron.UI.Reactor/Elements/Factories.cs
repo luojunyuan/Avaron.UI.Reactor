@@ -6,7 +6,7 @@ using System.Windows.Media;
 namespace Avaron.UI.Reactor;
 
 /// <summary>Factory methods for composing immutable WPF element trees.</summary>
-public static class Factories
+public static partial class Factories
 {
     public static TextBlockElement TextBlock(string content) => new(content);
 
@@ -22,6 +22,9 @@ public static class Factories
         new(content, 12, TextWrapping: TextWrapping.Wrap);
 
     public static ButtonElement Button(string label, Action? onClick = null) => new(label, onClick);
+
+    public static ButtonElement Button(Element content, Action? onClick = null) =>
+        new("", onClick) { ContentElement = content ?? throw new ArgumentNullException(nameof(content)) };
 
     /// <summary>Embeds a propless class component without adding a WPF wrapper.</summary>
     public static ComponentElement Component<T>() where T : Component, new() =>
@@ -50,12 +53,27 @@ public static class Factories
         Action<bool?>? onCheckedChanged = null) =>
         new(text, isChecked, onCheckedChanged);
 
+    public static CheckBoxElement CheckBox(Optional<bool?> isChecked = default,
+        Action<bool>? onIsCheckedChanged = null, string? label = null) =>
+        new(isChecked, onIsCheckedChanged, label);
+
+    public static CheckBoxElement CheckBox(Optional<bool?> isChecked, Action<bool>? onIsCheckedChanged,
+        Element content) => new(isChecked, onIsCheckedChanged) { ContentElement = content };
+
+    public static CheckBoxElement ThreeStateCheckBox(Optional<bool?> checkedState = default,
+        Action<bool?>? onCheckedStateChanged = null, string? label = null) =>
+        new(checkedState, Label: label) { IsThreeState = true, OnCheckedStateChanged = onCheckedStateChanged };
+
+    public static CheckBoxElement ThreeStateCheckBox(Optional<bool?> checkedState,
+        Action<bool?>? onCheckedStateChanged, Element content) =>
+        ThreeStateCheckBox(checkedState, onCheckedStateChanged) with { ContentElement = content };
+
     public static SliderElement Slider(
-        double value = 0,
-        double minimum = 0,
-        double maximum = 100,
+        Optional<double> value = default,
+        double min = 0,
+        double max = 100,
         Action<double>? onValueChanged = null) =>
-        new(value, minimum, maximum, onValueChanged);
+        new(value, min, max, onValueChanged);
 
     public static ProgressBarElement ProgressBar(
         double value = 0,
@@ -66,16 +84,16 @@ public static class Factories
 
     public static SeparatorElement Separator() => new();
 
-    public static StackPanelElement VStack(params Element?[] children) =>
-        VStack(12, children);
+    public static StackElement VStack(params Element?[] children) =>
+        VStack(8, children);
 
-    public static StackPanelElement VStack(double spacing, params Element?[] children) =>
+    public static StackElement VStack(double spacing, params Element?[] children) =>
         new(Orientation.Vertical, KeepElements(children), spacing);
 
-    public static StackPanelElement HStack(params Element?[] children) =>
-        HStack(12, children);
+    public static StackElement HStack(params Element?[] children) =>
+        HStack(8, children);
 
-    public static StackPanelElement HStack(double spacing, params Element?[] children) =>
+    public static StackElement HStack(double spacing, params Element?[] children) =>
         new(Orientation.Horizontal, KeepElements(children), spacing);
 
     public static GridElement Grid(
@@ -83,6 +101,8 @@ public static class Factories
         IReadOnlyList<GridLength> rows,
         params Element?[] children) =>
         new(KeepElements(children), columns, rows);
+
+    public static BorderElement Border(Element? child) => new(child);
 
     public static BorderElement Border(
         Element? child,
@@ -95,6 +115,12 @@ public static class Factories
 
     public static ScrollViewerElement ScrollViewer(Element child) => new(child);
 
-    private static IReadOnlyList<Element> KeepElements(IEnumerable<Element?> children) =>
-        children.OfType<Element>().ToArray();
+    internal static Element[] KeepElements(IEnumerable<Element?> children)
+    {
+        var result = new List<Element>();
+        foreach (var child in children)
+            if (child is GroupElement group) result.AddRange(group.Children);
+            else if (child is not (null or EmptyElement)) result.Add(child);
+        return result.ToArray();
+    }
 }
