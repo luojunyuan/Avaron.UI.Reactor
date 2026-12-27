@@ -1,5 +1,21 @@
 [
   {
+    "id": "GRID-STATE-001",
+    "goal": "用相同的行数据和列访问器，核对首屏加载量、范围选择、乐观提交、失败后的行内容和错误。",
+    "source": "src/Reactor.Advanced/Controls/DataGrid/DataGridState.cs",
+    "scope": ["Advanced/Controls/DataGrid/"],
+    "contracts": [
+      "Advanced public types | class DataGridState<T> | LoadDataAsync(CancellationToken cancellationToken = default) → Task",
+      "Advanced public types | class DataGridState<T> | SelectRange(RowKey from, RowKey to, IReadOnlyList<RowKey> visibleOrder) → void",
+      "Advanced public types | class DataGridState<T> | BeginEdit(int rowIndex, int colIndex) → bool",
+      "Advanced public types | class DataGridState<T> | CommitEdit() → ValueTuple<RowKey, T>?",
+      "Advanced public types | class DataGridState<T> | BeginAsyncCommit(RowKey key, T originalItem) → void",
+      "Advanced public types | class DataGridState<T> | FailAsyncCommit(RowKey key, string errorMessage) → void"
+    ],
+    "observations": ["advanced.grid"],
+    "limits": "测试数据表状态模型。原生控件的编辑模板、滚动和焦点需额外测试。"
+  },
+  {
     "id": "INPUT-FORMATTING-001",
     "goal": "验证掩码占位符、数字补全、光标跨分隔符、格式化器顺序和截断后的插入点。",
     "source": "src/Reactor/Controls/MaskedTextBox/MaskEngine.cs",

@@ -74,6 +74,7 @@ internal static class Scenarios
         return JsonSerializer.Serialize(new Dictionary<string, string[]>
         {
             ["advanced.docking"] = AdvancedCases.Docking(),
+            ["advanced.grid"] = await AdvancedCases.GridAsync(),
             ["advanced.scaling"] = AdvancedCases.Scaling(),
             ["advanced.markdown"] = AdvancedCases.RenderMarkdown(),
             ["input.formatting"] = AdvancedCases.Formatting(),

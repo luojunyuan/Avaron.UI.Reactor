@@ -89,7 +89,7 @@ try
     // Every preview.19 factory, Hook and theme key must stay present, even where
     // a shared behavioral scenario has not been written. This never grants acceptance.
     var surface = new Surface();
-    foreach (var section in new[] { "Factories", "Hooks", "Theme tokens",
+    foreach (var section in new[] { "Factories", "Hooks", "Theme tokens", "Reference builders",
         "Advanced factories", "Advanced modifiers", "Advanced hooks" })
     {
         var missing = current.Where(e => e.Section == section && surface.Match(e).Shape != "match").ToList();

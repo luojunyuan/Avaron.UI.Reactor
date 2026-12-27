@@ -25,6 +25,8 @@
     <Using Include="Microsoft.UI.Reactor.Charting.D3" />
     <Using Include="Microsoft.UI.Reactor.Markdown" />
     <Using Include="Microsoft.UI.Reactor.Controls.MaskEngine" Alias="MaskEngine" />
+    <Using Include="Microsoft.UI.Reactor.Controls" Alias="GridControls" />
+    <Using Include="Microsoft.UI.Reactor.Data" Alias="GridData" />
     <Using Include="Microsoft.UI.Reactor.Controls.FormatterPipeline" Alias="FormatterPipeline" />
     <Using Include="Microsoft.UI.Reactor.Controls.InputFormatter" Alias="InputFormatter" />
     <Using Include="Microsoft.UI.Reactor.Advanced.Factories" Static="true" />

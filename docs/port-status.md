@@ -18,6 +18,8 @@ WPF 已有组件宿主、不可变元素、按 key 协调、基本 Hooks、异�
 | DockChecks、ChartChecks、MarkdownChecks | 文档标签、布局保存、图表交互、异步画布资源、Markdown 块与行内样式、表格和渲染回调 |
 | ModifierChecks | 文本行数、方向边距、扩展面板、交互样式和输入控件的 WPF 映射 |
 | FormattingChecks | 掩码与格式化器的编辑、重绘、解析、失焦和卸载。双端还比较掩码、格式化顺序及光标位置 |
+| DataGridChecks | 核对按范围预取，双端比较状态模型的首屏加载、选择、乐观提交和失败回滚。WPF 原生 DataGrid 的渲染层另测 |
+| ReferenceChecks | 控件注册、前向引用、目标替换、列表、无障碍标签与卸载 |
 
 ## 平台差异与剩余工作
 

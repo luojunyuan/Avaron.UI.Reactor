@@ -5,6 +5,39 @@ namespace Compatibility;
 // Both hosts compile these calls against their own Advanced implementation.
 internal static class AdvancedCases
 {
+    private sealed record Row(int Id, string Caption);
+
+    internal static async Task<string[]> GridAsync()
+    {
+        var rows = Enumerable.Range(0, 23).Select(i => new Row(i, $"item-{i}")).ToArray();
+        var source = new GridData.Providers.ListDataSource<Row>(rows, row => row.Id);
+        var columns = new GridData.FieldDescriptor[]
+        {
+            new()
+            {
+                Name = "Caption", FieldType = typeof(string),
+                GetValue = row => ((Row)row).Caption,
+                SetValue = (row, value) => ((Row)row) with { Caption = (string)value! }
+            }
+        };
+        var state = new GridControls.DataGridState<Row>(source, columns,
+            GridControls.SelectionMode.Multiple, blockSize: 5);
+        await state.LoadDataAsync();
+        var page = FormattableString.Invariant($"{state.TotalCount}/{state.LoadedItems.Count}");
+        state.SelectRange((GridData.RowKey)1, (GridData.RowKey)3,
+            rows.Take(5).Select(r => (GridData.RowKey)r.Id).ToArray());
+        var selected = state.SelectedKeys.Count.ToString(CultureInfo.InvariantCulture);
+
+        if (!state.BeginEdit(rowIndex: 1, colIndex: 0))
+            throw new InvalidOperationException("Failed to start the grid edit");
+        state.UpdateEditingValue("updated");
+        var commit = state.CommitEdit() ?? throw new InvalidOperationException("Failed to commit the grid edit");
+        var edited = state.GetItemAt(1)!.Caption;
+        state.BeginAsyncCommit(commit.Item1, rows[1]);
+        state.FailAsyncCommit(commit.Item1, "denied");
+        return [page, selected, edited, state.GetItemAt(1)!.Caption, state.GetCommitError(commit.Item1) ?? "none"];
+    }
+
     internal static string[] Formatting()
     {
         var mask = new MaskEngine("000-00");
