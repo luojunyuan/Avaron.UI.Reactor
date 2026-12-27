@@ -51,7 +51,7 @@ public sealed class Win2DVirtualCanvasHandler : IElementHandler<Win2DVirtualCanv
         control.SetElementRegionInvalidatedHandler(
             element.OnRegionDraw is null
                 ? null
-                : static _ => { });
+                : control.QueueInvalidatedRegions);
         control.SetElementResourcesHandler(element.OnCreateResources is null
             ? null
             : () => element.OnCreateResources(control));

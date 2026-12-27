@@ -6,7 +6,9 @@ namespace Avaron.UI.Reactor;
 
 public static partial class Factories
 {
-    static Factories()
+    static Factories() => Hosting.ReactorApp.RegisterAllBuiltIns();
+
+    internal static void RegisterCanvasHandlers()
     {
         ControlRegistry.Register<Win2DCanvasElement, CanvasControl>(static () => new Win2DCanvasHandler());
         ControlRegistry.Register<Win2DAnimatedCanvasElement, CanvasAnimatedControl>(static () => new Win2DAnimatedCanvasHandler());

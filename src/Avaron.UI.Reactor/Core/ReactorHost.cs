@@ -130,10 +130,10 @@ public class ReactorHost : ContentControl, IDisposable
     protected override void OnVisualParentChanged(DependencyObject oldParent)
     {
         base.OnVisualParentChanged(oldParent);
-        if (Window.GetWindow(this) is { } window && !ReferenceEquals(_attachedWindow, window))
+        if (!_isDisposed && Window.GetWindow(this) is { } window && !ReferenceEquals(_attachedWindow, window))
             SetHostWindow(window);
     }
-    public void Mount(Func<RenderContext, Element> renderFunc) =>
+    public virtual void Mount(Func<RenderContext, Element> renderFunc) =>
         Mount(new RenderRoot(renderFunc ?? throw new ArgumentNullException(nameof(renderFunc))));
 
     private sealed class RenderRoot(Func<RenderContext, Element> render) : Component
@@ -192,12 +192,17 @@ public class ReactorHost : ContentControl, IDisposable
     }
 
     /// <summary>Mounts a component. Call this method on the WPF dispatcher thread.</summary>
-    public void Mount(Component component)
+    public virtual void Mount(Component component)
     {
         ArgumentNullException.ThrowIfNull(component);
         Dispatcher.VerifyAccess();
         ObjectDisposedException.ThrowIf(_isDisposed, this);
 
+        if (ReferenceEquals(_component, component))
+        {
+            RequestRender();
+            return;
+        }
         UnmountCurrent();
         _component = component;
         MountSite = ReactorSourceMap.MountLocation;
@@ -212,7 +217,7 @@ public class ReactorHost : ContentControl, IDisposable
         RenderNow(root: true);
     }
 
-    public void Dispose()
+    public virtual void Dispose()
     {
         if (_isDisposed)
         {

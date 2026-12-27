@@ -217,10 +217,13 @@ public sealed class CanvasVirtualControl : CanvasControl
         if (_elementRegionInvalidatedHandler is not null)
             RegionsInvalidated += _elementRegionInvalidatedHandler;
     }
+    internal void QueueInvalidatedRegions(IReadOnlyList<Rect> regions) => _pendingRegions.AddRange(regions);
     public void Invalidate(Rect region)
     {
-        _pendingRegions.Add(region);
-        RegionsInvalidated?.Invoke(this, [region]);
+        var regions = new[] { region };
+        if (_elementRegionInvalidatedHandler is null)
+            QueueInvalidatedRegions(regions);
+        RegionsInvalidated?.Invoke(this, regions);
         InvalidateVisual();
     }
     protected override void OnRender(DrawingContext drawingContext)

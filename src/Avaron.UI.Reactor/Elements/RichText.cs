@@ -241,12 +241,25 @@ internal static class TextBlockRendering
 {
     internal static void ApplyTextBlock(TextBlock target, TextBlockElement element, TextBlockElement? previous)
     {
-        if (!StringComparer.Ordinal.Equals(target.Text, element.Text))
-            target.Text = element.Text;
-        ApplyNullable(target, TextBlock.FontSizeProperty, element.FontSize, previous?.FontSize);
-        var weight = element.Weight ?? FontWeights.Normal;
-        if (target.FontWeight != weight)
-            target.FontWeight = weight;
+        if (Reconciler.EnableBitmaskDiff && previous is not null)
+        {
+            var changed = (element.Text != previous.Text ? 1 : 0)
+                | (element.FontSize != previous.FontSize ? 2 : 0)
+                | (element.Weight != previous.Weight ? 4 : 0);
+            if ((changed & 1) != 0) target.Text = element.Text;
+            if ((changed & 2) != 0)
+                ApplyNullable(target, TextBlock.FontSizeProperty, element.FontSize, previous.FontSize);
+            if ((changed & 4) != 0) target.FontWeight = element.Weight ?? FontWeights.Normal;
+        }
+        else
+        {
+            if (!StringComparer.Ordinal.Equals(target.Text, element.Text))
+                target.Text = element.Text;
+            ApplyNullable(target, TextBlock.FontSizeProperty, element.FontSize, previous?.FontSize);
+            var weight = element.Weight ?? FontWeights.Normal;
+            if (target.FontWeight != weight)
+                target.FontWeight = weight;
+        }
         ApplyBrush(target, TextBlock.ForegroundProperty, element.Foreground, previous?.Foreground);
         ApplyNullable(target, TextBlock.FontFamilyProperty, element.FontFamily, previous?.FontFamily);
         ApplyNullable(target, TextBlock.FontStyleProperty, element.FontStyle, previous?.FontStyle);

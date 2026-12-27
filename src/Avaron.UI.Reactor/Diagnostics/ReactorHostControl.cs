@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Avaron.UI.Reactor.Core;
 
 namespace Avaron.UI.Reactor.Hosting;
@@ -33,6 +33,28 @@ public sealed class ReactorHostControl : ReactorHost
     public object? Props { get; set; }
     public new Reconciler Reconciler => base.Reconciler;
     public new RenderStats Stats => base.Stats;
+
+    // Explicit mounts take over from a component created by Loaded. They must
+    // remain mounted when a WPF template moves the host between visual parents.
+    public override void Mount(Component component)
+    {
+        base.Mount(component);
+        _configurationMounted = false;
+    }
+
+    public override void Mount(Func<RenderContext, Element> renderFunc)
+    {
+        base.Mount(renderFunc);
+        _configurationMounted = false;
+    }
+
+    public override void Dispose()
+    {
+        Loaded -= OnLoaded;
+        Unloaded -= OnUnloaded;
+        _configurationMounted = false;
+        base.Dispose();
+    }
 
     private void OnLoaded(object sender, System.Windows.RoutedEventArgs args)
     {
