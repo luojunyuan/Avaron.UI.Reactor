@@ -770,7 +770,10 @@ internal sealed class MarkdownBuilder
 
     // ── Span callbacks ───────────────────────────────────────────────────
 
-    private Element Selectable(string text, Element content, string separator = "\n") => content;
+    private Element Selectable(string text, Element content, string separator = "\n") =>
+        _options.TextSelection is null ? content :
+            content is MarkdownSelectionElement { Role: SelectionRole.Surface } surface
+                ? surface : MarkdownTextSelection.Surface(text, content, separator);
 
     private static string PlainText(IEnumerable<RichTextInline> inlines)
     {
@@ -792,6 +795,7 @@ internal sealed class MarkdownBuilder
 
     private static string PlainText(Element element) => element switch
     {
+        MarkdownSelectionElement surface when surface.Role == SelectionRole.Surface => surface.Text,
         RichTextBlockElement rich when rich.Paragraphs is { } paragraphs =>
             string.Join("\n", paragraphs.Select(p => PlainText(p.Inlines))),
         TextBlockElement text => text.Text,

@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.Reflection;
 using Avaron.UI.Reactor.Advanced.Markdown;
 
 namespace Compatibility;
@@ -61,6 +62,33 @@ internal static class MarkdownChecks
             throw new Exception("Markdown did not render to WPF text visuals.");
         if (Find<Hyperlink>(visual) is null)
             throw new Exception("Markdown links did not render as WPF hyperlinks.");
+
+        (string Text, bool Success)? copyResult = null;
+        var selectionOptions = new MarkdownTextSelectionOptions
+        {
+            OnCopyResult = (text, success) => copyResult = (text, success),
+        };
+        var selectedTree = Markdown("# Selectable\n\nbody", new MarkdownOptions
+        {
+            TextSelection = selectionOptions,
+        });
+        var scopedTree = MarkdownTextSelection.Scope(selectionOptions, selectedTree);
+        host.Mount(_ => scopedTree);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var selectionHost = FindByTypeName(host.Content as DependencyObject, "MarkdownSelectionHost");
+        var selectionMarkers = FindAllByTypeName(host.Content as DependencyObject, "MarkdownSelectionMarker");
+        if (selectionHost is null || selectionMarkers.Count < 2)
+            throw new Exception("Markdown text selection did not mount a scope and semantic surfaces.");
+        var selectAll = selectionHost.GetType().GetMethod("SelectAll", BindingFlags.Instance | BindingFlags.NonPublic);
+        var copySelection = selectionHost.GetType().GetMethod("CopySelection", BindingFlags.Instance | BindingFlags.NonPublic);
+        selectAll?.Invoke(selectionHost, null);
+        string? copied = null;
+        copySelection?.Invoke(selectionHost, [(Action<string>)(text => copied = text)]);
+        if (copied != "Selectable\nbody" || copyResult is not ("Selectable\nbody", true))
+            throw new Exception($"Markdown selection did not aggregate semantic surface text ({copyResult?.Text ?? "<none>"}).");
+        copySelection!.Invoke(selectionHost, [(Action<string>)(_ => throw new InvalidOperationException("Unavailable"))]);
+        if (copyResult is not ("Selectable\nbody", false))
+            throw new Exception("Markdown selection did not report a failed copy.");
     }
 
     private static T? Find<T>(DependencyObject node) where T : DependencyObject
@@ -72,5 +100,24 @@ internal static class MarkdownChecks
             foreach (var inline in text.Inlines.OfType<Inline>())
                 if (inline is T inlineMatch) return inlineMatch;
         return null;
+    }
+
+    private static DependencyObject? FindByTypeName(DependencyObject? node, string name)
+    {
+        if (node is null) return null;
+        if (node.GetType().Name == name) return node;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            if (FindByTypeName(VisualTreeHelper.GetChild(node, i), name) is { } found) return found;
+        return null;
+    }
+
+    private static List<DependencyObject> FindAllByTypeName(DependencyObject? node, string name)
+    {
+        var result = new List<DependencyObject>();
+        if (node is null) return result;
+        if (node.GetType().Name == name) result.Add(node);
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            result.AddRange(FindAllByTypeName(VisualTreeHelper.GetChild(node, i), name));
+        return result;
     }
 }
