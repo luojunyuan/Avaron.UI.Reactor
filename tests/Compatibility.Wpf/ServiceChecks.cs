@@ -42,6 +42,15 @@ internal static class ServiceChecks
             resources[key] = Brushes.MediumPurple;
             Require(ReferenceEquals(ThemeResource.Brush(key), Brushes.MediumPurple) &&
                 ThemeResource.Get(key, 42d) == 42d, "Typed resources must respect the application override and requested type.");
+            host.Mount(_ => Button("theme").Background(new ThemeRef(key)));
+            await host.WaitForIdleAsync();
+            var themed = (Button)host.Content;
+            Require(themed.Background == Brushes.MediumPurple, "A theme token did not resolve on first mount.");
+            resources[key] = Brushes.OrangeRed;
+            Theme.NotifyResourcesChanged();
+            await host.WaitForIdleAsync();
+            Require(ReferenceEquals(themed, host.Content) && themed.Background == Brushes.OrangeRed,
+                "A resource notification must re-resolve a token on the same WPF control.");
             resources[key] = new Thickness(3);
             Require(ThemeResource.Thickness(key) == new Thickness(3), "Theme resources cached a replaced value.");
             Require(BrushHelper.Parse("#80776655").Color == Color.FromArgb(128, 119, 102, 85) &&
