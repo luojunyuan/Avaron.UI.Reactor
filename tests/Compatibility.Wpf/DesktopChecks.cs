@@ -125,5 +125,58 @@ internal static class DesktopChecks
         host.Mount(_ => MapControl(zoomLevel: 3));
         if (host.Content is not MapControl { ZoomLevel: 3, Content: TextBlock { } })
             throw new Exception("A map without a service key must not start a browser.");
+
+        Action<int> patch = null!;
+        int tipDisposed = 0, unmounts = 0;
+        host.Mount(ctx =>
+        {
+            var (step, set) = ctx.UseState(0);
+            patch = set;
+            var target = Button("drop").OnUnmount(_ => unmounts++);
+            if (step == 2) return target;
+            target = target.OnPan(_ => { });
+            if (step == 1) return target;
+            return target.OnDrop((string _) => { }).Resources(r => r.Set("accent", Brushes.Red))
+                .WithToolTip(RenderEachTime(tip =>
+                {
+                    tip.UseEffect(() => () => tipDisposed++);
+                    return TextBlock("tip");
+                }));
+        });
+        var original = (Button)host.Content;
+        if (!original.AllowDrop || !original.Resources.Contains("accent") ||
+            original.ToolTip is not ToolTip { Content: ReactorHost { Content: TextBlock { Text: "tip" } } })
+            throw new Exception("Native modifiers were not installed.");
+        patch(1);
+        await host.WaitForIdleAsync();
+        if (original != host.Content || original.AllowDrop || original.ToolTip != null || original.Resources.Contains("accent")
+            || tipDisposed != 1 || unmounts != 0)
+            throw new Exception("Removed modifiers survived a patch or triggered an unrelated unmount.");
+        patch(2);
+        await host.WaitForIdleAsync();
+        host.Mount(_ => TextBlock("finished"));
+        if (tipDisposed != 1 || unmounts != 1) throw new Exception("Duplicate modifier cleanup.");
+
+        int childCleanup = 0;
+        host.Mount(_ => ErrorBoundary(RenderEachTime(child =>
+        {
+            var (step, set) = child.UseState(0);
+            patch = set;
+            child.UseEffect(() => () => childCleanup++);
+            return step == 0 ? TextBlock("ok") : throw new InvalidOperationException("local update failed");
+        }), ex => TextBlock(ex.Message)));
+        patch(1);
+        await host.WaitForIdleAsync();
+        if (host.Content is not Border { Child: TextBlock { Text: "local update failed" } } || childCleanup != 1)
+            throw new Exception("Error boundary missed a child-local update or did not dispose the child.");
+
+        int clicked = -1;
+        host.Mount(_ => ListView(TextBlock("a"), TextBlock("b")).ItemClick(index => clicked = index));
+        await host.WaitForIdleAsync();
+        var list = (ListView)host.Content;
+        var second = (ListViewItem)list.ItemContainerGenerator.ContainerFromIndex(1);
+        second.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            { RoutedEvent = Mouse.MouseUpEvent });
+        if (clicked != 1) throw new Exception("A single click must invoke the clicked item even without a selection.");
     }
 }

@@ -342,7 +342,7 @@ public static partial class ElementExtensions
         return element with
         {
             Configure = element.Configure + (control => ApplyResources(control, overrides)),
-            Unmounted = element.Unmounted + (control => ClearResources(control, overrides)),
+            OnRemoved = element.OnRemoved.SetItem(ResourceStates, ClearResources),
         };
     }
 
@@ -354,7 +354,7 @@ public static partial class ElementExtensions
         return element with
         {
             Configure = element.Configure + (control => ApplyToolTip(control, tooltip, null)),
-            Unmounted = element.Unmounted + ClearToolTip,
+            OnRemoved = element.OnRemoved.SetItem(ToolTipStates, ClearToolTip),
         };
     }
 
@@ -366,7 +366,7 @@ public static partial class ElementExtensions
         return element with
         {
             Configure = element.Configure + (control => ApplyToolTip(control, tooltip, placement)),
-            Unmounted = element.Unmounted + ClearToolTip,
+            OnRemoved = element.OnRemoved.SetItem(ToolTipStates, ClearToolTip),
         };
     }
 
@@ -378,7 +378,7 @@ public static partial class ElementExtensions
         return element with
         {
             Configure = element.Configure + (control => ApplyPlacementTarget(control, target)),
-            Unmounted = element.Unmounted + (control => ClearPlacementTarget(control, target)),
+            OnRemoved = element.OnRemoved.SetItem(ToolTipService.PlacementTargetProperty, control => ClearPlacementTarget(control, target)),
         };
     }
 
@@ -393,7 +393,7 @@ public static partial class ElementExtensions
         return element with
         {
             Configure = element.Configure + (control => ApplyPlacementTarget(control, target)),
-            Unmounted = element.Unmounted + (control => ClearPlacementTarget(control, target)),
+            OnRemoved = element.OnRemoved.SetItem(ToolTipService.PlacementTargetProperty, control => ClearPlacementTarget(control, target)),
         };
     }
 
@@ -402,7 +402,7 @@ public static partial class ElementExtensions
         element with
         {
             Configure = element.Configure + (control => XYFocus.SetKeyboardNavigation(control, mode)),
-            Unmounted = element.Unmounted + (Action<FrameworkElement>)(control => XYFocus.ClearKeyboardNavigation(control)),
+            OnRemoved = element.OnRemoved.SetItem(XYFocus.KeyboardNavigationProperty, XYFocus.ClearKeyboardNavigation),
         };
 
     /// <summary>Sets the directional focus target above this element.</summary>
@@ -426,7 +426,7 @@ public static partial class ElementExtensions
         return element with
         {
             Configure = element.Configure + (control => set(control, target.Current)),
-            Unmounted = element.Unmounted + clear,
+            OnRemoved = element.OnRemoved.SetItem(clear, clear),
         };
     }
 
@@ -456,7 +456,7 @@ public static partial class ElementExtensions
         }
     }
 
-    private static void ClearResources(FrameworkElement control, ResourceOverrides overrides)
+    private static void ClearResources(FrameworkElement control)
     {
         if (!ResourceStates.TryGetValue(control, out var state))
             return;

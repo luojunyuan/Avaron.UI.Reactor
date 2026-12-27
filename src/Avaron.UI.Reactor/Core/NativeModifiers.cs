@@ -15,6 +15,10 @@ public abstract partial record Element
     internal Action<FrameworkElement>? Configure { get; init; }
     internal Action<FrameworkElement>? Mounted { get; init; }
     internal Action<FrameworkElement>? Unmounted { get; init; }
+    // These lifetimes belong to a modifier, not the whole element. Reusing the
+    // native control must still release a removed resource or event subscription.
+    internal ImmutableDictionary<object, Action<FrameworkElement>> OnRemoved { get; init; } =
+        ImmutableDictionary<object, Action<FrameworkElement>>.Empty;
     internal ElementRef? ReferenceTarget { get; init; }
     internal ImmutableDictionary<RoutedEvent, Delegate> Handlers { get; init; } =
         ImmutableDictionary<RoutedEvent, Delegate>.Empty;
@@ -29,6 +33,8 @@ public abstract partial record Element
             control.ClearValue(UIElement.RenderTransformProperty);
         }
         if (previous is null) return;
+        foreach (var (key, remove) in previous.OnRemoved)
+            if (!OnRemoved.ContainsKey(key)) remove(control);
         foreach (var (ev, handler) in previous.Handlers)
             control.RemoveHandler(ev, handler);
         foreach (var property in previous.LocalValues.Keys)
@@ -74,6 +80,7 @@ public abstract partial record Element
 
     internal void DetachNative(FrameworkElement control)
     {
+        foreach (var cleanup in OnRemoved.Values) cleanup(control);
         foreach (var (ev, handler) in Handlers)
             control.RemoveHandler(ev, handler);
         if (ReferenceTarget is { } target && ReferenceEquals(target.Current, control)) target.Current = null;

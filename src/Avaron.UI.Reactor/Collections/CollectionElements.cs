@@ -40,7 +40,7 @@ internal sealed class CollectionControlState
     public Action<IReadOnlyList<int>>? SelectionChanged;
     public Action<int>? ItemClick;
     public Optional<int> ControlledSelectedIndex;
-	    public bool Initializing;
+    public bool Initializing;
 }
 
 internal static class CollectionControlEvents
@@ -48,7 +48,8 @@ internal static class CollectionControlEvents
     public static void Attach(Selector selector)
     {
         selector.SelectionChanged += OnSelectionChanged;
-        selector.MouseDoubleClick += OnMouseDoubleClick;
+        selector.AddHandler(Mouse.MouseUpEvent, new MouseButtonEventHandler(OnItemClick), true);
+        selector.KeyDown += OnKeyDown;
     }
 
     public static CollectionControlState State(Selector selector) =>
@@ -74,13 +75,25 @@ internal static class CollectionControlEvents
             state.SelectionChanged(GetSelectedIndices(selector));
     }
 
-    private static void OnMouseDoubleClick(object sender, MouseButtonEventArgs _)
+    private static void OnItemClick(object sender, MouseButtonEventArgs args)
     {
-        if (sender is not Selector selector)
-            return;
+        if (args.ChangedButton != MouseButton.Left || sender is not Selector selector ||
+            args.OriginalSource is not DependencyObject source ||
+            ItemsControl.ContainerFromElement(selector, source) is not { } container) return;
+        Invoke(selector, selector.ItemContainerGenerator.IndexFromContainer(container));
+    }
+
+    private static void OnKeyDown(object sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Enter && sender is Selector selector)
+            Invoke(selector, selector.SelectedIndex);
+    }
+
+    private static void Invoke(Selector selector, int index)
+    {
         var state = State(selector);
-        if (!state.SuppressSelection)
-            state.ItemClick?.Invoke(selector.SelectedIndex);
+        if (!state.SuppressSelection && !state.Initializing && index >= 0 && index < selector.Items.Count)
+            state.ItemClick?.Invoke(index);
     }
 
     private static IReadOnlyList<int> GetSelectedIndices(Selector selector)

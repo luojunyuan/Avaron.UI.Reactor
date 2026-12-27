@@ -259,17 +259,21 @@ public static class GestureModifiers
     private static T Configure<T>(T element, Action<GestureState> update) where T : Element
     {
         ArgumentNullException.ThrowIfNull(element);
-        return element
-            .ConfigureNative(control =>
+        var first = !element.OnRemoved.ContainsKey(States);
+        return element with
+        {
+            Configure = element.Configure + (control =>
             {
                 var state = States.GetValue(control, static _ => new GestureState());
+                if (first) state.ResetCallbacks();
                 update(state);
                 state.Attach(control);
-            })
-            .OnUnmountAdd(control =>
+            }),
+            OnRemoved = element.OnRemoved.SetItem(States, control =>
             {
                 if (States.TryGetValue(control, out var state)) state.Detach(control);
-            });
+            })
+        };
     }
 
     private static DragOperations Negotiate(DragOperations allowed, DragOperations accepted)
@@ -302,6 +306,16 @@ public static class GestureModifiers
         private bool _longPressTriggered;
         private bool _dragStarted;
         private Point _dragStart;
+
+        internal void ResetCallbacks()
+        {
+            Pan = null;
+            Pinch = null;
+            Rotate = null;
+            LongPress = null;
+            DragSource = null;
+            DropTarget = null;
+        }
 
         internal void Attach(FrameworkElement control)
         {

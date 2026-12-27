@@ -73,7 +73,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             {
                 Key = lazy.Key, Modifiers = lazy.Modifiers, Providers = lazy.Providers, ReferenceTarget = lazy.ReferenceTarget,
                 FrameworkElementRef = lazy.FrameworkElementRef, Handlers = lazy.Handlers, LocalValues = lazy.LocalValues,
-                Configure = lazy.Configure, Mounted = lazy.Mounted, Unmounted = lazy.Unmounted,
+                Configure = lazy.Configure, Mounted = lazy.Mounted, Unmounted = lazy.Unmounted, OnRemoved = lazy.OnRemoved,
                 GridRow = lazy.GridRow, GridColumn = lazy.GridColumn, ColumnSpan = lazy.ColumnSpan, RowSpan = lazy.RowSpan,
                 CanvasLeft = lazy.CanvasLeft, CanvasTop = lazy.CanvasTop
             };
@@ -127,14 +127,12 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         PatchControl(node.Control, element, isNew ? null : previousElement);
         if (element is ErrorBoundaryElement boundary)
         {
+            node.BoundaryContext = parentContext;
             var checkpoint = _contextsRenderedThisPass.Count;
             try { ReconcileChildren(node, parentContext); }
             catch (Exception exception)
             {
-                _contextsRenderedThisPass.RemoveRange(checkpoint, _contextsRenderedThisPass.Count - checkpoint);
-                foreach (var child in node.Children) Release(child);
-                node.Children = [ReconcileNode(null, boundary.Fallback(exception), parentContext)];
-                SynchronizeVisualChildren(node, [], node.Children);
+                RecoverBoundary(node, boundary, checkpoint, exception);
             }
         }
         else if (element is NavigationHostElement navigation)
@@ -261,6 +259,14 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         }
     }
 
+    private void RecoverBoundary(MountedNode node, ErrorBoundaryElement boundary, int checkpoint, Exception exception)
+    {
+        _contextsRenderedThisPass.RemoveRange(checkpoint, _contextsRenderedThisPass.Count - checkpoint);
+        foreach (var child in node.Children) Release(child);
+        node.Children = [ReconcileNode(null, boundary.Fallback(exception), node.BoundaryContext)];
+        SynchronizeVisualChildren(node, [], node.Children);
+    }
+
     private void RenderDirty(MountedNode node)
     {
         if (node.Component is not null)
@@ -268,6 +274,17 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             RefreshComponent(node, node.Element, first: false);
             return;
         }
+        if (node.Element is ErrorBoundaryElement boundary)
+        {
+            var checkpoint = _contextsRenderedThisPass.Count;
+            try { RefreshChildren(node); }
+            catch (Exception exception) { RecoverBoundary(node, boundary, checkpoint, exception); }
+        }
+        else RefreshChildren(node);
+    }
+
+    private void RefreshChildren(MountedNode node)
+    {
         bool changed = false;
         foreach (var child in node.Children)
         {
@@ -1559,6 +1576,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         public List<MountedNode> Children { get; set; } = [];
         public Component? Component { get; set; }
         public RenderContext? ComponentContext { get; set; }
+        public RenderContext? BoundaryContext { get; set; }
         public NavigationBinding? Navigation { get; set; }
         public bool Dirty { get; set; }
     }
