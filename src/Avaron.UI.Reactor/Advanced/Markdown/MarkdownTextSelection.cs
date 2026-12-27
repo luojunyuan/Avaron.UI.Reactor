@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
@@ -335,7 +337,10 @@ internal sealed class MarkdownSelectionHost : Grid
     {
         if (_detached)
             return;
-        var surface = FindSurface(args.OriginalSource as DependencyObject);
+        var source = args.OriginalSource as DependencyObject;
+        if (IsInteractive(source))
+            return;
+        var surface = FindSurface(source);
         if (surface is null || !surface.IsSelectionVisible)
             return;
         Focus();
@@ -463,6 +468,14 @@ internal sealed class MarkdownSelectionHost : Grid
         if (width <= 0)
             return 0;
         return Math.Clamp((int)Math.Round(point.X / width * text.Length), 0, text.Length);
+    }
+
+    private static bool IsInteractive(DependencyObject? source)
+    {
+        for (DependencyObject? current = source; current is not null; current = ParentOf(current))
+            if (current is ButtonBase or TextBoxBase or Hyperlink)
+                return true;
+        return false;
     }
 
     private MarkdownSelectionMarker? FindSurface(DependencyObject? source)

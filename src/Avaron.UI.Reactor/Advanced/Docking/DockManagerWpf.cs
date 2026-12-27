@@ -55,6 +55,7 @@ internal static class DockManagerWpf
         private DockNode? _layoutOverride;
         private DockNode? _lastExternalLayout;
         private DockableContent? _activeOverride;
+        private DockableContent? _lastExternalActive;
         private readonly Dictionary<string, double[]> _splitRatios = new(StringComparer.Ordinal);
 
         internal void Render(DockManager manager)
@@ -69,7 +70,10 @@ internal static class DockManagerWpf
                 _layoutOverride = null;
                 _activeOverride = null;
             }
+            if (!ReferenceEquals(_lastExternalActive, manager.ActiveDocument) && _lastExternalActive is not null)
+                _activeOverride = null;
             _lastExternalLayout = manager.Layout;
+            _lastExternalActive = manager.ActiveDocument;
             Model ??= new DockHostModel();
             Model.LayoutStrategy = manager.LayoutStrategy;
             Model.Root = _layoutOverride ?? manager.Layout;
@@ -381,6 +385,17 @@ internal static class DockManagerWpf
         {
             var tabs = new TabControl { TabStripPlacement = group.TabPosition == TabPosition.Bottom ? Dock.Bottom : Dock.Top };
             var selected = group.SelectedIndex >= 0 ? group.SelectedIndex : 0;
+            if (_activeOverride is { } active)
+            {
+                var activeIndex = -1;
+                for (var i = 0; i < group.Documents.Count; i++)
+                    if (ReferenceEquals(group.Documents[i], active))
+                    {
+                        activeIndex = i;
+                        break;
+                    }
+                if (activeIndex >= 0) selected = activeIndex;
+            }
             for (int i = 0; i < group.Documents.Count; i++)
             {
                 var pane = group.Documents[i];
@@ -485,6 +500,7 @@ internal static class DockManagerWpf
             _layoutOverride = null;
             _lastExternalLayout = null;
             _activeOverride = null;
+            _lastExternalActive = null;
             _splitRatios.Clear();
         }
     }
