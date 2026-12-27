@@ -84,6 +84,32 @@ internal static class EmbeddedHostChecks
         Require(source.Line == 5 && source.Column == 7 && new Ref<int>(initial: 4).Current == 4,
             "Named reference and source-location arguments failed.");
         CheckBasicDescriptors();
+        await CheckHostControl();
+    }
+
+    private sealed class LabelComponent : Component
+    {
+        public int Renders;
+        public override Element Render() => TextBlock($"render {++Renders}");
+    }
+
+    private static async Task CheckHostControl()
+    {
+        ReactorApp.RegisterAllBuiltIns();
+        ReactorApp.RegisterAllBuiltIns();
+        using var host = new ReactorHostControl { ComponentFactory = () => new LabelComponent() };
+        host.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        Require(host.RootComponent is LabelComponent, "Configured host did not mount.");
+        var manual = new LabelComponent();
+        host.Mount(manual);
+        var label = host.Content;
+        host.Mount(manual);
+        await host.WaitForIdleAsync();
+        host.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+        Require(host.Content == label && manual.Renders == 2, "Repeated mount discarded a manual root.");
+        host.Dispose();
+        host.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        Require(host.RootComponent is null, "A disposed host was reactivated.");
     }
 
     private static void CheckBasicDescriptors()
@@ -103,6 +129,16 @@ internal static class EmbeddedHostChecks
             label.TextWrapping == TextWrapping.NoWrap && label.TextAlignment == TextAlignment.Left &&
             native.BorderThickness == new Thickness(1, 2, 3, 4) && native.CornerRadius == new CornerRadius(4, 3, 2, 1),
             "Reconciliation must clear removed text values and retain per-edge WPF dimensions.");
+        var oldDiff = Reconciler.EnableBitmaskDiff;
+        try
+        {
+            Reconciler.EnableBitmaskDiff = true;
+            var changed = text with { Content = "new", FontSize = 24, Weight = FontWeights.Bold };
+            engine.Reconcile(next, next with { Child = changed }, native, static () => { });
+            Require(native.Child == label && label.Text == "new" && label.FontSize == 24 && label.FontWeight == FontWeights.Bold,
+                "The opt-in text update path missed descriptor changes.");
+        }
+        finally { Reconciler.EnableBitmaskDiff = oldDiff; }
         var (caption, click) = new ButtonElement(Label: "continue", OnClick: null);
         Require(caption == "continue" && click is null && ThreeStateCheckBox(true).CheckedState is true,
             "Button deconstruction or three-state initialization changed.");
