@@ -16,7 +16,10 @@ public static partial class ElementExtensions
         el with { LocalValues = el.LocalValues.SetItem(property, value) };
     internal static T ConfigureNative<T>(this T el, Action<FrameworkElement> action) where T : Element =>
         el with { Configure = el.Configure + action };
-    private static T Listen<T>(this T el, RoutedEvent ev, Delegate handler) where T : Element =>
+    // Kept internal so platform-specific modifier files can map WinUI routed
+    // event names to the closest WPF routed events without duplicating the
+    // immutable handler bookkeeping.
+    internal static T Listen<T>(this T el, RoutedEvent ev, Delegate handler) where T : Element =>
         el with { Handlers = el.Handlers.SetItem(ev, handler) };
 
     public static T Ref<T>(this T el, ElementRef target) where T : Element => el with { ReferenceTarget = target };

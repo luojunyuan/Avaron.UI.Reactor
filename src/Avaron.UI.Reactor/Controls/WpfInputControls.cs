@@ -707,12 +707,13 @@ public sealed record ExpanderElement(
     string Header,
     Element Content,
     Optional<bool> IsExpanded = default,
-    Action<bool>? OnIsExpandedChanged = null) : WpfControlElement<Expander>
+    Action<bool>? OnIsExpandedChanged = null) : WpfControlElement<Expander>, IChildPresenter
 {
     public ExpandDirection ExpandDirection { get; init; } = ExpandDirection.Down;
     public bool IsEnabled { get; init; } = true;
+    public Element? HeaderElement { get; init; }
 
-    public override IReadOnlyList<Element> Children => [Content];
+    public override IReadOnlyList<Element> Children => HeaderElement is { } header ? [header, Content] : [Content];
 
     private protected override void AttachEvents(Expander control, WpfControlState state)
     {
@@ -731,13 +732,24 @@ public sealed record ExpanderElement(
 
     private protected override void PatchControl(Expander control, Element? previous, WpfControlState state)
     {
-        Set(control.Header as string, Header, value => control.Header = value);
+        if (HeaderElement is null)
+            Set(control.Header as string, Header, value => control.Header = value);
         Set(control.ExpandDirection, ExpandDirection, value => control.ExpandDirection = value);
         Set(control.IsEnabled, IsEnabled, value => control.IsEnabled = value);
         if (IsExpanded.HasValue)
         {
             Set(control.IsExpanded, IsExpanded.Value, value => control.IsExpanded = value);
         }
+    }
+
+    void IChildPresenter.Present(FrameworkElement control, IReadOnlyList<FrameworkElement> children)
+    {
+        var expander = (Expander)control;
+        if (HeaderElement is { } && children.Count > 0)
+            expander.Header = children[0];
+        var contentIndex = HeaderElement is null ? 0 : 1;
+        if (children.Count > contentIndex)
+            expander.Content = children[contentIndex];
     }
 }
 

@@ -38,6 +38,7 @@ internal static class Program
                 await IntlChecks.RunAsync(host);
                 await DockChecks.RunAsync(host);
                 await ChartChecks.RunAsync(host);
+                await ModifierChecks.RunAsync(host);
                 await VerifyPresentation(host);
                 File.WriteAllText(args.Single(), json);
                 result = 0;

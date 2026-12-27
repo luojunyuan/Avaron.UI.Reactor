@@ -225,7 +225,7 @@ public abstract record LazyStackElementBase : WpfElement
 
     internal static ItemsControl CreateItemsControl(Orientation orientation)
     {
-        var items = new ListBox { SelectionMode = SelectionMode.Single };
+        var items = new ItemsRepeater { SelectionMode = SelectionMode.Single };
         UpdateItemsPanel(items, orientation, 0);
         return items;
     }

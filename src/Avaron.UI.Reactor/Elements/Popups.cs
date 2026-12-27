@@ -68,6 +68,7 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
     public bool IsOpen { get; init; }
     public Action? OnOpened { get; init; }
     public Action? OnClosed { get; init; }
+    public Element? OverlayInputPassThrough { get; init; }
     internal bool RightClick { get; init; }
     public override IReadOnlyList<Element> Children => [Target, FlyoutContent];
 
@@ -138,6 +139,7 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
             anchor.Surface.PlacementTarget = children[0];
             anchor.Surface.Placement = mode;
             anchor.Surface.PopupAnimation = AreOpenCloseAnimationsEnabled ? PopupAnimation.Fade : PopupAnimation.None;
+            anchor.Surface.IsHitTestVisible = OverlayInputPassThrough is null;
             anchor.Surface.Child = children[1];
         }
         if (IsOpen) anchor.Show();
