@@ -31,7 +31,7 @@ public sealed class LocSourceGenerator : IIncrementalGenerator
             .Select(static (provider, _) =>
             {
                 provider.GlobalOptions.TryGetValue("build_property.AvaronLocDefaultLocale", out var locale);
-                return locale ?? "en-US";
+                return string.IsNullOrWhiteSpace(locale) ? "en-US" : locale!;
             });
 
         // Read the missing key severity property
@@ -39,7 +39,7 @@ public sealed class LocSourceGenerator : IIncrementalGenerator
             .Select(static (provider, _) =>
             {
                 provider.GlobalOptions.TryGetValue("build_property.AvaronLocMissingKeySeverity", out var severity);
-                return severity ?? "Warning";
+                return string.IsNullOrWhiteSpace(severity) ? "Warning" : severity!;
             });
 
         // Combine resw files into a collection

@@ -11,6 +11,8 @@
     <ProjectReference Include="../../src/Avaron.UI.Reactor/Avaron.UI.Reactor.csproj" />
     <Compile Include="../Compatibility.Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <Using Include="Avaron.UI.Reactor" />
+    <Using Include="System.Windows" />
+    <Using Include="System.Windows.Controls" />
     <Using Include="Avaron.UI.Reactor.Factories" Static="true" />
   </ItemGroup>
 </Project>

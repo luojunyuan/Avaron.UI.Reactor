@@ -11,7 +11,7 @@ namespace Avaron.UI.Reactor;
 /// See <c>docs/specs/020-async-resources-design.md</c> §7 for the pull-model contract and
 /// §11 for DataGrid integration notes.
 /// </remarks>
-internal static class UseInfiniteResourceExtensions
+public static class UseInfiniteResourceExtensions
 {
     /// <summary>
     /// Returns the <see cref="InfiniteResource{TItem}"/> owned by this hook slot. The
@@ -110,7 +110,7 @@ internal static class UseInfiniteResourceExtensions
         }
     }
 
-    private static IHookDispatcher? TryCaptureCurrentDispatcher()
+    internal static IHookDispatcher? TryCaptureCurrentDispatcher()
     {
 #if WINDOWS
         try

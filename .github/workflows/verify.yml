@@ -47,6 +47,14 @@ jobs:
       - name: Check that lost inputs and missing traces fail
         shell: pwsh
         run: ./tools/verify-instruments.ps1
+      - name: Install and exercise the NuGet package in a clean WPF consumer
+        shell: pwsh
+        run: ./tools/test-package.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nuget-${{ github.sha }}
+          path: artifacts/packages/
+          if-no-files-found: error
       - name: Summarize checks
         if: always()
         shell: pwsh

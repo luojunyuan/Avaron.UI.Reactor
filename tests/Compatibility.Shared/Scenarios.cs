@@ -36,6 +36,7 @@ internal static class Scenarios
         }
 
         Capture();
+        SharedControls.Edit();
         ui.Write(0, "abc");
         await ui.SettleAsync();
         ui.Write(1, "edited");
@@ -43,16 +44,20 @@ internal static class Scenarios
         Capture();
         ui.Click(0); // first retains user input, second becomes explicitly empty
         await ui.SettleAsync();
+        SharedControls.Capture();
         Capture();
         ui.Write(0, "中文");
         await ui.SettleAsync();
         ui.Click(0); // release second to the native control
         await ui.SettleAsync();
+        SharedControls.Capture();
+        SharedControls.Edit();
         ui.Write(1, "local");
         await ui.SettleAsync();
         Capture();
         ui.Click(0); // take control again
         await ui.SettleAsync();
+        SharedControls.Capture();
         Capture();
 
         // The first button is still Next, the second belongs to Family.
@@ -64,8 +69,11 @@ internal static class Scenarios
             await ui.SettleAsync();
         }
 
+        var routes = SharedNavigation.Exercise();
+        await ui.SettleAsync();
         return JsonSerializer.Serialize(new Dictionary<string, string[]>
         {
+            ["navigation.stack"] = [.. routes, SharedNavigation.LastPage],
             ["dsl.named"] = [
                 TextBlock(content: "body").Content, Heading(content: "title").Content,
                 SubHeading(content: "section").Content, Caption(content: "note").Content,
@@ -75,6 +83,10 @@ internal static class Scenarios
             ["input.values"] = states.ToArray(),
             ["input.identity"] = identity.ToArray(),
             ["input.callbacks"] = InputCase.Events.ToArray(),
+            ["controls.ownership"] = SharedControls.Values.ToArray(),
+            ["controls.events"] = SharedControls.Events.ToArray(),
+            ["layout.fluent"] = SharedControls.Layout(),
+            ["theme.resources"] = SharedControls.ThemeResources(),
             ["hooks.effects"] = InputCase.Effects.ToArray(),
             ["component.lifecycle"] = Family.Log.ToArray(),
             ["key.immutable"] = [

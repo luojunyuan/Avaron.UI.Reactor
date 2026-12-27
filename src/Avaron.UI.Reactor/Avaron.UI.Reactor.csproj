@@ -8,12 +8,23 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Avaron.UI.Reactor</RootNamespace>
     <AssemblyName>Avaron.UI.Reactor</AssemblyName>
+    <PackageId>Avaron.UI.Reactor</PackageId>
+    <Version>0.1.0-dev.19.1</Version>
+    <Authors>luojunyuan</Authors>
+    <PackageProjectUrl>https://github.com/luojunyuan/Avaron.UI.Reactor</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/luojunyuan/Avaron.UI.Reactor</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>WPF;Reactor;Windows;declarative;hooks;components</PackageTags>
+    <PackageReleaseNotes>Development build targeting the Microsoft.UI.Reactor preview.19 API. See docs/port-status.md for verification scope and platform differences.</PackageReleaseNotes>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <Description>Declarative WPF components and source generators adapted from Microsoft.UI.Reactor.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseFile>third-party-licenses/Microsoft.UI.Reactor.MIT.txt</PackageLicenseFile>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3719.77" />
     <ProjectReference Include="../Avaron.UI.Reactor.Generators/Avaron.UI.Reactor.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
@@ -33,7 +44,7 @@
           Pack="true"
           PackagePath="analyzers/dotnet/cs"
           Visible="false" />
-    <None Include="../../README.md" Pack="true" PackagePath="" Visible="false" />
+    <None Include="../../docs/package/README.md" Pack="true" PackagePath="" Visible="false" />
     <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
     <None Include="../../docs/port-status.md" Pack="true" PackagePath="docs/" Visible="false" />
     <None Include="buildTransitive/Avaron.UI.Reactor.targets"

@@ -6,6 +6,24 @@ $wpf = Join-Path $traces 'Wpf.json'
 $winui = Join-Path $traces 'WinUI.json'
 $corrupt = Join-Path ([IO.Path]::GetTempPath()) ('avaron-negative-' + [guid]::NewGuid() + '.json')
 $program = 'tools/PortVerifier/bin/Debug/net11.0-windows/PortVerifier.dll'
+$report = Get-Content -LiteralPath (Join-Path $traces 'report.json') -Encoding UTF8 -Raw | ConvertFrom-Json
+$api = @($report.rows | Where-Object {
+    $_.delta -ne 'removed' -and $_.entry.section -notin @('Specifications', 'Projects', 'Test projects')
+})
+if (!$api.Count -or @($api | Where-Object { $_.shape -eq 'unassessed' }).Count) {
+    throw 'Missing API signature analysis.'
+}
+foreach ($member in @(
+    @{Owner='record ButtonElement'; Signature='Action OnClick { get; init; }'},
+    @{Owner='record AsyncValue<T>.Data<T>'; Signature='new(T Value)'}
+)) {
+    $matchesForOwner = @($api | Where-Object {
+        $_.entry.section -eq 'Public types' -and $_.entry.owner -ceq $member.Owner -and
+        $_.entry.signature -ceq $member.Signature -and $_.shape -eq 'match'
+    })
+    if ($matchesForOwner.Count -ne 1) { throw "Missing member signature on $($member.Owner)." }
+}
+Write-Host "Checked coverage of $($api.Count) API entries and public member matching."
 function Assert-TraceRejected([string]$Left, [string]$Right, [string]$Id) {
     $ErrorActionPreference = 'Continue'
     $result = & dotnet $program compare $Left $Right 2>&1

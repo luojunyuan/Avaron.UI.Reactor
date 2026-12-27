@@ -11,7 +11,7 @@ namespace Avaron.UI.Reactor;
 /// Immutable description of a WPF visual. Elements are created by the DSL and
 /// translated into native controls by <see cref="ReactorHost"/>.
 /// </summary>
-public abstract record Element
+public abstract partial record Element
 {
     /// <summary>Optional stable identity used when reconciling a list of children.</summary>
     public string? Key { get; init; }
@@ -84,6 +84,8 @@ public sealed record ButtonElement(
     Thickness? Padding = null) : Element
 {
     public string Label { get => Text; init => Text = value; }
+    public Element? ContentElement { get; init; }
+    public override IReadOnlyList<Element> Children => ContentElement is null ? [] : [ContentElement];
 }
 
 /// <summary>
@@ -146,17 +148,34 @@ public sealed record TextBoxElement(
 }
 
 public sealed record CheckBoxElement(
-    string Text,
-    bool? IsChecked = false,
-    Action<bool?>? OnCheckedChanged = null,
-    bool IsEnabled = true) : Element;
+    Optional<bool?> IsChecked = default,
+    Action<bool>? OnIsCheckedChanged = null,
+    string? Label = null) : Element
+{
+    public CheckBoxElement(string Text, bool? IsChecked = false, Action<bool?>? OnCheckedChanged = null,
+        bool IsEnabled = true) : this(Optional<bool?>.Of(IsChecked), null, Text)
+    {
+        OnCheckedStateChanged = OnCheckedChanged;
+        this.IsEnabled = IsEnabled;
+    }
+    public bool IsEnabled { get; init; } = true;
+    public bool IsThreeState { get; init; }
+    public bool? CheckedState => IsChecked.GetValueOrDefault();
+    public Action<bool?>? OnCheckedStateChanged { get; init; }
+    public Element? ContentElement { get; init; }
+    public override IReadOnlyList<Element> Children => ContentElement is null ? [] : [ContentElement];
+}
 
 public sealed record SliderElement(
-    double Value = 0,
-    double Minimum = 0,
-    double Maximum = 100,
+    Optional<double> Value = default,
+    double Min = 0,
+    double Max = 100,
     Action<double>? OnValueChanged = null,
-    bool IsEnabled = true) : Element;
+    bool IsEnabled = true) : Element
+{
+    public double Minimum => Min;
+    public double Maximum => Max;
+}
 
 public sealed record ProgressBarElement(
     double Value = 0,
@@ -166,7 +185,7 @@ public sealed record ProgressBarElement(
 
 public sealed record SeparatorElement : Element;
 
-public sealed record StackPanelElement(
+public record StackPanelElement(
     Orientation Orientation,
     IReadOnlyList<Element> Items,
     double Spacing = 8) : Element
@@ -174,11 +193,15 @@ public sealed record StackPanelElement(
     public override IReadOnlyList<Element> Children => Items;
 }
 
+public sealed record StackElement(Orientation Orientation, IReadOnlyList<Element> Items, double Spacing = 8)
+    : StackPanelElement(Orientation, Items, Spacing);
+
 public sealed record GridElement(
     IReadOnlyList<Element> Items,
     IReadOnlyList<GridLength> Columns,
     IReadOnlyList<GridLength> Rows) : Element
 {
+    public GridDefinition? Definition { get; init; }
     public override IReadOnlyList<Element> Children => Items;
 }
 

@@ -253,16 +253,16 @@ internal static partial class GalleryPages
     private static Element ClipboardNotice(GalleryPalette palette)
     {
         var infoLink = new WpfInlineSpec(
-            typeof(Hyperlink),
+            typeof(System.Windows.Documents.Hyperlink),
             Properties:
             [
-                Set(nameof(Hyperlink.NavigateUri), new Uri("https://learn.microsoft.com/en-us/dotnet/desktop/winforms/migration/clipboard-dataobject-net10")),
-                Set(nameof(Hyperlink.Foreground), palette.Accent)
+                Set(nameof(System.Windows.Documents.Hyperlink.NavigateUri), new Uri("https://learn.microsoft.com/en-us/dotnet/desktop/winforms/migration/clipboard-dataobject-net10")),
+                Set(nameof(System.Windows.Documents.Hyperlink.Foreground), palette.Accent)
             ],
-            Children: [new WpfInlineSpec(typeof(Run), "here")],
+            Children: [new WpfInlineSpec(typeof(System.Windows.Documents.Run), "here")],
             Events:
             [
-                new WpfInlineEventHandler(nameof(Hyperlink.RequestNavigate), (_, args) =>
+                new WpfInlineEventHandler(nameof(System.Windows.Documents.Hyperlink.RequestNavigate), (_, args) =>
                 {
                     if (args is RequestNavigateEventArgs request)
                     {
@@ -280,11 +280,11 @@ internal static partial class GalleryPages
             ],
             inlines:
             [
-                new WpfInlineSpec(typeof(Run), "Note:",
-                    Properties: [Set(nameof(Run.FontWeight), FontWeights.SemiBold)]),
-                new WpfInlineSpec(typeof(Run), " Since .NET 9, few of the Clipboard APIs have become obsolete. For more information please read "),
+                new WpfInlineSpec(typeof(System.Windows.Documents.Run), "Note:",
+                    Properties: [Set(nameof(System.Windows.Documents.Run.FontWeight), FontWeights.SemiBold)]),
+                new WpfInlineSpec(typeof(System.Windows.Documents.Run), " Since .NET 9, few of the Clipboard APIs have become obsolete. For more information please read "),
                 infoLink,
-                new WpfInlineSpec(typeof(Run), ".")
+                new WpfInlineSpec(typeof(System.Windows.Documents.Run), ".")
             ]);
 
         return WpfNativeControlBuilder.Create<System.Windows.Controls.Border>(
@@ -604,9 +604,9 @@ internal static partial class GalleryPages
             inlines:
             [
                 new WpfInlineSpec(
-                    typeof(Hyperlink),
-                    Properties: [Set(nameof(Hyperlink.NavigateUri), new Uri(url))],
-                    Children: [new WpfInlineSpec(typeof(Run), Text: text)],
+                    typeof(System.Windows.Documents.Hyperlink),
+                    Properties: [Set(nameof(System.Windows.Documents.Hyperlink.NavigateUri), new Uri(url))],
+                    Children: [new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: text)],
                     Events: [ExternalLinkHandler()])
             ]);
 
@@ -624,7 +624,7 @@ internal static partial class GalleryPages
         Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
     private static WpfInlineEventHandler ExternalLinkHandler() =>
-        new(nameof(Hyperlink.RequestNavigate), (_, args) =>
+        new(nameof(System.Windows.Documents.Hyperlink.RequestNavigate), (_, args) =>
         {
             if (args is RequestNavigateEventArgs requestArgs)
             {
@@ -652,13 +652,13 @@ internal static partial class GalleryPages
                 .Margin(new Thickness(0, 0, 0, 12)),
             RichTextBlock(
                 [
-                    new WpfInlineSpec(typeof(Run), Text: "Fluent styles for remaining PresentationFramework controls have been added in .NET 10, including GridSplitter, GridView, GroupBox, Label, Frame, NavigationWindow, etc. "),
-                    new WpfInlineSpec(typeof(Run), Text: "Apart from the added styles, styles for many other controls like text input controls, DataGrid, Expander have been updated to eliminate various issues like right-to-left layout, same height for various input controls, etc."),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "Fluent styles for remaining PresentationFramework controls have been added in .NET 10, including GridSplitter, GridView, GroupBox, Label, Frame, NavigationWindow, etc. "),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "Apart from the added styles, styles for many other controls like text input controls, DataGrid, Expander have been updated to eliminate various issues like right-to-left layout, same height for various input controls, etc."),
                     new WpfInlineSpec(typeof(LineBreak)),
                     new WpfInlineSpec(typeof(LineBreak)),
-                    new WpfInlineSpec(typeof(Run), Text: "See the "),
-                    new WpfInlineSpec(typeof(Bold), Children: [new WpfInlineSpec(typeof(Run), Text: "Recently Added")]),
-                    new WpfInlineSpec(typeof(Run), Text: " section on the Home page to see the complete list of added samples."),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "See the "),
+                    new WpfInlineSpec(typeof(Bold), Children: [new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "Recently Added")]),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: " section on the Home page to see the complete list of added samples."),
                     new WpfInlineSpec(typeof(LineBreak))
                 ],
                 palette,
@@ -682,21 +682,21 @@ internal static partial class GalleryPages
                 .Margin(new Thickness(0, 0, 0, 12)),
             RichTextBlock(
                 [
-                    new WpfInlineSpec(typeof(Run), Text: "MessageBox in WPF calls into the Win32 API for displaying the message dialog box, however some of the options provided by the API was not exposed till now. Thanks to the help from the community we have exposed those options and results in WPF's Messagebox API, allowing developers to make full use of MessageBox in WPF without calling the Win32 API directly. Take a look at the API proposal for complete details on what is added : "),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "MessageBox in WPF calls into the Win32 API for displaying the message dialog box, however some of the options provided by the API was not exposed till now. Thanks to the help from the community we have exposed those options and results in WPF's Messagebox API, allowing developers to make full use of MessageBox in WPF without calling the Win32 API directly. Take a look at the API proposal for complete details on what is added : "),
                     LinkInline("[API Proposal]: Make additional MessageBoxButton and MessageBoxResult values available", "https://github.com/dotnet/wpf/issues/9613"),
                     new WpfInlineSpec(typeof(LineBreak)),
                     new WpfInlineSpec(typeof(LineBreak)),
-                    new WpfInlineSpec(typeof(Run), Text: "Head over to the "),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "Head over to the "),
                     LinkInline("MessageBox sample", "https://gallery.local/MessageBox", () => navigate("MessageBox")),
-                    new WpfInlineSpec(typeof(Run), Text: " for details on how to use the MessageBox in WPF.")
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: " for details on how to use the MessageBox in WPF.")
                 ],
                 palette,
                 new Thickness(0, 0, 0, 12)),
             RichTextBlock(
                 [
-                    new WpfInlineSpec(typeof(Run), Text: "See "),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "See "),
                     LinkInline("What's New in WPF for .NET 10", "https://learn.microsoft.com/en-in/dotnet/desktop/wpf/whats-new/net100"),
-                    new WpfInlineSpec(typeof(Run), Text: " for more details.")
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: " for more details.")
                 ],
                 palette,
                 new Thickness(0, 12, 0, 24)),
@@ -711,8 +711,8 @@ internal static partial class GalleryPages
                 .Margin(new Thickness(0, 0, 0, 12)),
             RichTextBlock(
                 [
-                    new WpfInlineSpec(typeof(Bold), Children: [new WpfInlineSpec(typeof(Run), Text: "NOTE : ")]),
-                    new WpfInlineSpec(typeof(Run), Text: "In HighContrast mode, all the AccentColor brushes and colors have the same value, and we won't see a difference in the brushes.")
+                    new WpfInlineSpec(typeof(Bold), Children: [new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "NOTE : ")]),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "In HighContrast mode, all the AccentColor brushes and colors have the same value, and we won't see a difference in the brushes.")
                 ],
                 palette,
                 new Thickness(0, 0, 0, 12)),
@@ -724,17 +724,17 @@ internal static partial class GalleryPages
                 .Margin(new Thickness(0, 24, 0, 12)),
             RichTextBlock(
                 [
-                    new WpfInlineSpec(typeof(Run), Text: "This experimental API enables easy switching between Fluent Themes in WPF applications, improving user experience and accessibility. This experimental API, available at both the Application and Window level, allows developers to dynamically toggle between Light, Dark, System, or None (Default) themes, offering greater flexibility in adapting app visuals."),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "This experimental API enables easy switching between Fluent Themes in WPF applications, improving user experience and accessibility. This experimental API, available at both the Application and Window level, allows developers to dynamically toggle between Light, Dark, System, or None (Default) themes, offering greater flexibility in adapting app visuals."),
                     new WpfInlineSpec(typeof(LineBreak)),
                     new WpfInlineSpec(typeof(LineBreak)),
-                    new WpfInlineSpec(typeof(Run), Text: "Since the API is experimental, the usage of ThemeMode from code-behind is a bit restricted. To use ThemeMode from code-behind, the developer either needs to configure the project to ignore the "),
-                    new WpfInlineSpec(typeof(Bold), Children: [new WpfInlineSpec(typeof(Run), Text: " WPF0001 ")]),
-                    new WpfInlineSpec(typeof(Run), Text: "warning for the project or suppress the warning where needed."),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "Since the API is experimental, the usage of ThemeMode from code-behind is a bit restricted. To use ThemeMode from code-behind, the developer either needs to configure the project to ignore the "),
+                    new WpfInlineSpec(typeof(Bold), Children: [new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: " WPF0001 ")]),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "warning for the project or suppress the warning where needed."),
                     new WpfInlineSpec(typeof(LineBreak)),
                     new WpfInlineSpec(typeof(LineBreak)),
-                    new WpfInlineSpec(typeof(Run), Text: "See "),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "See "),
                     LinkInline("Using Fluent theme in WPF in .NET 9", "https://aka.ms/wpf-fluentdoc"),
-                    new WpfInlineSpec(typeof(Run), Text: " for more information.")
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: " for more information.")
                 ],
                 palette,
                 new Thickness(0, 0, 0, 12)),
@@ -751,9 +751,9 @@ internal static partial class GalleryPages
                     palette, new Thickness(2, 10, 2, 10)),
             RichTextBlock(
                 [
-                    new WpfInlineSpec(typeof(Run), Text: "See "),
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: "See "),
                     LinkInline("What's New in WPF for .NET 9", "https://learn.microsoft.com/en-in/dotnet/desktop/wpf/whats-new/net90"),
-                    new WpfInlineSpec(typeof(Run), Text: " for more details.")
+                    new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: " for more details.")
                 ],
                 palette,
                 new Thickness(0, 24, 0, 12)));
@@ -850,12 +850,12 @@ internal static partial class GalleryPages
 
     private static WpfInlineSpec LinkInline(string text, string url, Action? onNavigate = null) =>
         new(
-            typeof(Hyperlink),
-            Properties: [Set(nameof(Hyperlink.NavigateUri), new Uri(url))],
-            Children: [new WpfInlineSpec(typeof(Run), Text: text)],
+            typeof(System.Windows.Documents.Hyperlink),
+            Properties: [Set(nameof(System.Windows.Documents.Hyperlink.NavigateUri), new Uri(url))],
+            Children: [new WpfInlineSpec(typeof(System.Windows.Documents.Run), Text: text)],
             Events:
             [
-                new WpfInlineEventHandler(nameof(Hyperlink.RequestNavigate), (_, args) =>
+                new WpfInlineEventHandler(nameof(System.Windows.Documents.Hyperlink.RequestNavigate), (_, args) =>
                 {
                     if (onNavigate is not null)
                     {

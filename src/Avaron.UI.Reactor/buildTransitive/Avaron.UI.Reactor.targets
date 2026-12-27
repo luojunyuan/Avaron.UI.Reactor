@@ -2,6 +2,10 @@
   <ItemGroup>
     <CompilerVisibleProperty Include="AvaronLocDefaultLocale" />
     <CompilerVisibleProperty Include="AvaronLocMissingKeySeverity" />
+    <EmbeddedResource Update="Strings/**/*.resw">
+      <CopyToOutputDirectory Condition="'%(CopyToOutputDirectory)' == ''">PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory Condition="'%(CopyToPublishDirectory)' == ''">PreserveNewest</CopyToPublishDirectory>
+    </EmbeddedResource>
   </ItemGroup>
 
   <Target Name="AvaronUIReactorAddReswFiles" BeforeTargets="CoreCompile">

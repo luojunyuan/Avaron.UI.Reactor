@@ -103,7 +103,7 @@ internal static partial class GalleryPages
 
         var tileElements = group.Tiles.Select(tile => ColorTileView(tile, palette)).ToArray();
         var tileGrid = WpfNativeControlBuilder.Create<UniformGrid>(
-            properties: [Set(nameof(UniformGrid.Columns), Math.Max(1, group.Tiles.Count))],
+            properties: [Set(nameof(System.Windows.Controls.Primitives.UniformGrid.Columns), Math.Max(1, group.Tiles.Count))],
             children: tileElements);
         var tilePanel = Border(
             tileGrid,
@@ -457,7 +457,7 @@ internal static partial class GalleryPages
     private static Element SpacingImage(string title, string imagePath, string automationName, GalleryPalette palette)
     {
         var image = LoadImage(imagePath);
-        var imageElement = image is null
+        Element imageElement = image is null
             ? Border(null).Width(320).Height(500)
             : WpfNativeControlBuilder.Create<System.Windows.Controls.Image>(
                 properties:
@@ -480,7 +480,7 @@ internal static partial class GalleryPages
     private static Element AlignedGeometryPage(GalleryEntry entry, GalleryPalette palette)
     {
         var image = LoadImage("Assets/Design/Geometry." + (PaletteIsDark(palette) ? "dark" : "light") + ".png");
-        var geometryImage = image is null
+        Element geometryImage = image is null
             ? Border(null).Width(500).Height(300)
             : WpfNativeControlBuilder.Create<System.Windows.Controls.Image>(
                 properties:

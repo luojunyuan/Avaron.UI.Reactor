@@ -12,7 +12,7 @@ using LinqExpression = System.Linq.Expressions.Expression;
 namespace Avaron.UI.Reactor;
 
 /// <summary>Diffs element records and patches their native WPF controls.</summary>
-internal sealed class Reconciler(Action<Action> dispatch, Action scheduleComponentRender)
+internal sealed partial class Reconciler(Action<Action> dispatch, Action scheduleComponentRender)
 {
     private readonly ConditionalWeakTable<FrameworkElement, EventState> _eventStates = new();
     private readonly ConditionalWeakTable<FrameworkElement, Dictionary<PropertyInfo, object?>> _clrPropertyDefaults = new();
@@ -43,18 +43,6 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
         return root.Control;
     }
 
-    internal void UpdateContext(object key, object? value, bool remove)
-    {
-        if (_root is null) return;
-        foreach (var node in Enumerate(_root))
-        {
-            if (node.ComponentContext is not { } context) continue;
-            if (remove) context.RemoveContextValue(key);
-            else context.SetContextValue(key, value);
-            node.Dirty |= context.Reads(key);
-        }
-    }
-
     internal void CommitEffects()
     {
         foreach (var context in _contextsRenderedThisPass)
@@ -74,6 +62,25 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
 
     private MountedNode ReconcileNode(MountedNode? previous, Element element, RenderContext? parentContext)
     {
+        if (element is LazyStackElementBase lazy)
+        {
+            // Preserve the caller's key, modifiers and lifetime callbacks on the native scroll viewer.
+            element = Factories.Component<VirtualListComponent, VirtualListElement>(new()
+            {
+                ItemCount = lazy.ItemCount, RenderItem = lazy.BuildItemView, GetItemKey = lazy.GetKeyAt,
+                Spacing = lazy.Spacing, EstimatedItemHeight = lazy.EstimatedItemSize, Axis = lazy.Orientation
+            }) with
+            {
+                Key = lazy.Key, Modifiers = lazy.Modifiers, Providers = lazy.Providers, ReferenceTarget = lazy.ReferenceTarget,
+                FrameworkElementRef = lazy.FrameworkElementRef, Handlers = lazy.Handlers, LocalValues = lazy.LocalValues,
+                Configure = lazy.Configure, Mounted = lazy.Mounted, Unmounted = lazy.Unmounted, OnRemoved = lazy.OnRemoved,
+                GridRow = lazy.GridRow, GridColumn = lazy.GridColumn, ColumnSpan = lazy.ColumnSpan, RowSpan = lazy.RowSpan,
+                CanvasLeft = lazy.CanvasLeft, CanvasTop = lazy.CanvasTop
+            };
+        }
+        parentContext = parentContext?.WithProviders(element);
+        using var renderScope = !element.Providers.IsEmpty
+            ? parentContext?.EnterRenderScope() : null;
         if (element is ComponentElement componentElement)
         {
             return ReconcileComponent(previous, componentElement, parentContext);
@@ -84,6 +91,11 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
              previous.Element is NativeControlElement oldNative &&
              element is NativeControlElement newNative &&
              oldNative.ControlType != newNative.ControlType ||
+             previous.Element is WpfNativeInstanceElement oldInstance && element is WpfNativeInstanceElement instance &&
+                !ReferenceEquals(oldInstance.Instance, instance.Instance) ||
+             previous.Element is XamlHostElement oldHost && element is XamlHostElement host &&
+                !StringComparer.Ordinal.Equals(oldHost.TypeKey, host.TypeKey) ||
+             previous.Element is XamlPageElement oldPage && element is XamlPageElement page && oldPage.PageType != page.PageType ||
              !StringComparer.Ordinal.Equals(previous.Element.Key, element.Key)))
         {
             Release(previous);
@@ -94,6 +106,7 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
         var node = previous ?? new MountedNode(CreateControl(element), element);
         var previousElement = node.Element;
         node.Element = element;
+        element.BeforePatch(node.Control, isNew ? null : previousElement);
         UpdateElementRef(previousElement, node.Control, element);
         UpdateFocusTrap(node.Control, previousElement.Modifiers.FocusTrap, element.Modifiers.FocusTrap, isNew);
         var eventState = _eventStates.GetValue(node.Control, static _ => new EventState());
@@ -103,7 +116,7 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
             AttachNativeEvents(node.Control, nativeElement, eventState);
         }
 
-        if (element is WpfNativeInstanceElement)
+        if (element is WpfNativeInstanceElement or XamlHostElement or XamlPageElement)
         {
             ApplyInstanceModifiers(node.Control, element.Modifiers);
         }
@@ -112,7 +125,20 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
             ApplyModifiers(node.Control, element.Modifiers);
         }
         PatchControl(node.Control, element, isNew ? null : previousElement);
-        ReconcileChildren(node, parentContext);
+        if (element is ErrorBoundaryElement boundary)
+        {
+            node.BoundaryContext = parentContext;
+            var checkpoint = _contextsRenderedThisPass.Count;
+            try { ReconcileChildren(node, parentContext); }
+            catch (Exception exception)
+            {
+                RecoverBoundary(node, boundary, checkpoint, exception);
+            }
+        }
+        else if (element is NavigationHostElement navigation)
+            ReconcileNavigation(node, navigation, isNew ? null : (NavigationHostElement)previousElement, parentContext);
+        else ReconcileChildren(node, parentContext);
+        element.FinishPatch(node.Control, isNew);
         return node;
     }
 
@@ -147,6 +173,11 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
             node.Component.Attach(node.ComponentContext);
             node.Dirty = true;
         }
+        else if (parentContext is not null && node.ComponentContext!.Inherit(parentContext))
+        {
+            // Propagate changes even through a boundary whose props did not change.
+            node.Dirty = true;
+        }
         if (isNew || !ReferenceEquals(oldElement, element))
         {
             if (node.Component is IPropsComponent receiver)
@@ -155,7 +186,12 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
                 node.Dirty |= node.Component!.ShouldUpdate();
         }
 
-        RefreshComponent(node, oldElement, isNew);
+        try { RefreshComponent(node, oldElement, isNew); }
+        catch
+        {
+            if (isNew) Release(node);
+            throw;
+        }
         return node;
     }
 
@@ -169,6 +205,9 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
             RenderDirty(node.Children[0]);
         node.Control = node.Children[0].Control;
         bool replaced = !ReferenceEquals(previousControl, node.Control);
+        if (!first && replaced && previousControl is not null)
+            previous.DetachNative(previousControl);
+        node.Element.BeforePatch(node.Control, first || replaced ? null : previous);
         if (replaced && previousControl is not null)
             previous.Modifiers.FocusTrap?.ClearContainer(previousControl);
         UpdateElementRef(previous, node.Control, node.Element);
@@ -184,6 +223,7 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
                 ApplyInstanceModifiers(node.Control, boundary.Modifiers);
         }
         ApplyInstanceModifiers(node.Control, node.Element.Modifiers);
+        node.Element.FinishPatch(node.Control, first || replaced);
     }
 
     private static IEnumerable<Element> NestedBoundaries(MountedNode node)
@@ -202,6 +242,7 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
 
         node.Dirty = false;
         _contextsRenderedThisPass.Add(node.ComponentContext);
+        using var renderScope = node.ComponentContext.EnterRenderScope();
         node.ComponentContext.BeginRender();
         try
         {
@@ -218,6 +259,14 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
         }
     }
 
+    private void RecoverBoundary(MountedNode node, ErrorBoundaryElement boundary, int checkpoint, Exception exception)
+    {
+        _contextsRenderedThisPass.RemoveRange(checkpoint, _contextsRenderedThisPass.Count - checkpoint);
+        foreach (var child in node.Children) Release(child);
+        node.Children = [ReconcileNode(null, boundary.Fallback(exception), node.BoundaryContext)];
+        SynchronizeVisualChildren(node, [], node.Children);
+    }
+
     private void RenderDirty(MountedNode node)
     {
         if (node.Component is not null)
@@ -225,6 +274,17 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
             RefreshComponent(node, node.Element, first: false);
             return;
         }
+        if (node.Element is ErrorBoundaryElement boundary)
+        {
+            var checkpoint = _contextsRenderedThisPass.Count;
+            try { RefreshChildren(node); }
+            catch (Exception exception) { RecoverBoundary(node, boundary, checkpoint, exception); }
+        }
+        else RefreshChildren(node);
+    }
+
+    private void RefreshChildren(MountedNode node)
+    {
         bool changed = false;
         foreach (var child in node.Children)
         {
@@ -241,6 +301,7 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
     {
         FrameworkElement control = element switch
         {
+            WpfElement descriptor => descriptor.Create(),
             TextBlockElement => new TextBlock(),
             ButtonElement => new Button(),
             TextBoxElement => new TextBox(),
@@ -251,7 +312,7 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
             StackPanelElement => new StackPanel(),
             GridElement => new Grid(),
             BorderElement => new Border(),
-            ScrollViewerElement => new ScrollViewer(),
+            ScrollViewerElement => new ScrollView(),
             NativeControlElement native => CreateNativeControl(native),
             WpfNativeInstanceElement native => native.Instance,
             _ => throw new NotSupportedException($"Element type '{element.GetType().FullName}' has no WPF renderer.")
@@ -277,6 +338,9 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
     {
         switch (element)
         {
+            case WpfElement descriptor:
+                descriptor.Patch(control, previousElement);
+                break;
             case TextBlockElement textElement when control is TextBlock textBlock:
                 if (AutomationProperties.GetHeadingLevel(textBlock) != textElement.HeadingLevel)
                     AutomationProperties.SetHeadingLevel(textBlock, textElement.HeadingLevel);
@@ -289,7 +353,8 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
                 break;
 
             case ButtonElement buttonElement when control is Button button:
-                SetIfDifferent(button, button.Content, buttonElement.Text, static (target, value) => target.Content = value);
+                if (buttonElement.ContentElement is null)
+                    SetIfDifferent(button, button.Content, buttonElement.Text, static (target, value) => target.Content = value);
                 SetIfDifferent(button, button.IsEnabled, buttonElement.IsEnabled, static (target, value) => target.IsEnabled = value);
                 SetIfDifferent(button, button.Background, buttonElement.Background ?? SystemColors.ControlBrush, static (target, value) => target.Background = value);
                 SetIfDifferent(button, button.Foreground, buttonElement.Foreground ?? SystemColors.ControlTextBrush, static (target, value) => target.Foreground = value);
@@ -332,8 +397,11 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
             {
                 var state = GetEventState(checkBox);
                 state.IsPatching = true;
-                SetIfDifferent(checkBox, checkBox.Content, checkBoxElement.Text, static (target, value) => target.Content = value);
-                SetIfDifferent(checkBox, checkBox.IsChecked, checkBoxElement.IsChecked, static (target, value) => target.IsChecked = value);
+                if (checkBoxElement.ContentElement is null)
+                    SetIfDifferent(checkBox, checkBox.Content, checkBoxElement.Label, static (target, value) => target.Content = value);
+                checkBox.IsThreeState = checkBoxElement.IsThreeState;
+                if (checkBoxElement.IsChecked.HasValue)
+                    SetIfDifferent(checkBox, checkBox.IsChecked, checkBoxElement.IsChecked.Value, static (target, value) => target.IsChecked = value);
                 SetIfDifferent(checkBox, checkBox.IsEnabled, checkBoxElement.IsEnabled, static (target, value) => target.IsEnabled = value);
                 state.IsPatching = false;
                 break;
@@ -345,7 +413,8 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
                 state.IsPatching = true;
                 SetIfDifferent(slider, slider.Minimum, sliderElement.Minimum, static (target, value) => target.Minimum = value);
                 SetIfDifferent(slider, slider.Maximum, sliderElement.Maximum, static (target, value) => target.Maximum = value);
-                SetIfDifferent(slider, slider.Value, sliderElement.Value, static (target, value) => target.Value = value);
+                if (sliderElement.Value.HasValue)
+                    SetIfDifferent(slider, slider.Value, sliderElement.Value.Value, static (target, value) => target.Value = value);
                 SetIfDifferent(slider, slider.IsEnabled, sliderElement.IsEnabled, static (target, value) => target.IsEnabled = value);
                 state.IsPatching = false;
                 break;
@@ -375,6 +444,7 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
                 break;
 
             case ScrollViewerElement scrollViewerElement when control is ScrollViewer scrollViewer:
+                if (scrollViewer is ScrollView scroll) scroll.ZoomEnabled = false;
                 SetIfDifferent(scrollViewer, scrollViewer.VerticalScrollBarVisibility, scrollViewerElement.VerticalScrollBarVisibility, static (target, value) => target.VerticalScrollBarVisibility = value);
                 SetIfDifferent(scrollViewer, scrollViewer.HorizontalScrollBarVisibility, scrollViewerElement.HorizontalScrollBarVisibility, static (target, value) => target.HorizontalScrollBarVisibility = value);
                 break;
@@ -387,7 +457,7 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
 
     private void ReconcileChildren(MountedNode node, RenderContext? parentContext)
     {
-        if (node.Element is WpfNativeInstanceElement)
+        if (node.Element is WpfNativeInstanceElement or WpfElement { OwnsVisualChildren: true })
         {
             return;
         }
@@ -439,6 +509,8 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
         node.Children = nextNodes;
 
         SynchronizeVisualChildren(node, oldNodes, nextNodes);
+        if (node.Element is WpfElement descriptor)
+            descriptor.AfterChildren(node.Control);
     }
 
     private void SynchronizeVisualChildren(
@@ -446,6 +518,11 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
         IReadOnlyList<MountedNode> oldNodes,
         IReadOnlyList<MountedNode> nextNodes)
     {
+        if (node.Element is IChildPresenter presenter)
+        {
+            presenter.Present(node.Control, nextNodes.Select(child => child.Control).ToArray());
+            return;
+        }
 
         switch (node.Control)
         {
@@ -499,7 +576,8 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
                     SetIfDifferent(contentControl, contentControl.Content, contentNode.Control,
                         static (target, value) => target.Content = value);
                 }
-                else if (!HasNativeProperty(node.Element, ContentControl.ContentProperty) && oldNodes.Count > 0)
+                else if (node.Element is not (ButtonElement or CheckBoxElement) &&
+                    !HasNativeProperty(node.Element, ContentControl.ContentProperty) && oldNodes.Count > 0)
                 {
                     SetIfDifferent(contentControl, contentControl.Content, null,
                         static (target, value) => target.Content = value);
@@ -1167,6 +1245,18 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
     private static void UpdateGridTracks(Grid grid, GridElement element)
     {
         UpdateGridTracks(grid, element.Columns, element.Rows);
+        for (int i = 0; i < grid.ColumnDefinitions.Count; i++)
+        {
+            var track = element.Definition?.Columns[i];
+            grid.ColumnDefinitions[i].MinWidth = track?.Min ?? 0;
+            grid.ColumnDefinitions[i].MaxWidth = track?.Max ?? double.PositiveInfinity;
+        }
+        for (int i = 0; i < grid.RowDefinitions.Count; i++)
+        {
+            var track = element.Definition?.Rows[i];
+            grid.RowDefinitions[i].MinHeight = track?.Min ?? 0;
+            grid.RowDefinitions[i].MaxHeight = track?.Max ?? double.PositiveInfinity;
+        }
     }
 
     private static void UpdateGridTracks(
@@ -1243,13 +1333,17 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
                 break;
 
             case CheckBox checkBox:
-                checkBox.Click += (_, _) =>
+                void CheckedChanged(object sender, RoutedEventArgs args)
                 {
                     if (!state.IsPatching && state.Current is CheckBoxElement element)
                     {
-                        element.OnCheckedChanged?.Invoke(checkBox.IsChecked);
+                        if (element.OnCheckedStateChanged is { } notify) notify(checkBox.IsChecked);
+                        else if (checkBox.IsChecked is bool value) element.OnIsCheckedChanged?.Invoke(value);
                     }
-                };
+                }
+                checkBox.Checked += CheckedChanged;
+                checkBox.Unchecked += CheckedChanged;
+                checkBox.Indeterminate += CheckedChanged;
                 break;
 
             case Slider slider:
@@ -1269,8 +1363,12 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
 
     private void Release(MountedNode node)
     {
+        node.Navigation?.Detach();
         if (node.Control is { } control)
         {
+            node.Element.DetachNative(control);
+            if (node.Element is WpfElement descriptor)
+                descriptor.Release(control);
             node.Element.Modifiers.FocusTrap?.ClearContainer(control);
             if (node.Element.FrameworkElementRef is { } elementRef && ReferenceEquals(elementRef.Current, control))
             {
@@ -1478,6 +1576,8 @@ internal sealed class Reconciler(Action<Action> dispatch, Action scheduleCompone
         public List<MountedNode> Children { get; set; } = [];
         public Component? Component { get; set; }
         public RenderContext? ComponentContext { get; set; }
+        public RenderContext? BoundaryContext { get; set; }
+        public NavigationBinding? Navigation { get; set; }
         public bool Dirty { get; set; }
     }
 
