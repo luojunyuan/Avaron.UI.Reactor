@@ -16,6 +16,7 @@ internal static class Scenarios
     public static async Task<string> RunAsync(IDriver ui)
     {
         await ui.SettleAsync();
+        await SharedFitParent.ObserveAsync(ui, 0);
         var first = ui.Input(0);
         var second = ui.Input(1);
         var omitted = TextBox().Value;
@@ -44,12 +45,14 @@ internal static class Scenarios
         Capture();
         ui.Click(0); // first retains user input, second becomes explicitly empty
         await ui.SettleAsync();
+        await SharedFitParent.ObserveAsync(ui, 1);
         SharedControls.Capture();
         Capture();
         ui.Write(0, "中文");
         await ui.SettleAsync();
         ui.Click(0); // release second to the native control
         await ui.SettleAsync();
+        await SharedFitParent.ObserveAsync(ui, 2);
         SharedControls.Capture();
         SharedControls.Edit();
         ui.Write(1, "local");
@@ -94,6 +97,7 @@ internal static class Scenarios
             ["runtime.attached"] = RuntimeCases.AttachedState(),
             ["runtime.controls"] = RuntimeCases.ControlState(),
             ["runtime.drag"] = await RuntimeCases.DragFormats(),
+            ["layout.fitparent"] = await SharedFitParent.FinishAsync(ui),
             ["layout.fluent"] = SharedControls.Layout(),
             ["theme.resources"] = SharedControls.ThemeResources(),
             ["hooks.effects"] = InputCase.Effects.ToArray(),
