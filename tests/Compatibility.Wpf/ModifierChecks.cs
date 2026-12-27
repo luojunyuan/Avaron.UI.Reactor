@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -41,6 +42,8 @@ internal static class ModifierChecks
             "MaxLines did not constrain the rendered TextBlock height.");
         Require(WpfModifierProperties.GetAccessibilityView(text) == AccessibilityView.Raw,
             "AccessibilityHidden did not mark the mounted control.");
+        Require(text.Text == "modifier",
+            "CharacterSpacing changed the logical Text instead of the rendered effects.");
         Require(Math.Abs(text.Margin.Left - 7) < .001,
             "MarginInlineStart did not map to the WPF margin in LTR flow.");
         text.Measure(new Size(1000, 100));
@@ -56,6 +59,15 @@ internal static class ModifierChecks
         Require(expander.Header is TextBlock { Text: "header" } &&
                 expander.Content is TextBlock { Text: "content" },
             "Expander HeaderContent did not reconcile both children.");
+
+        var enabledButton = await Mount<Button>(host,
+            Button("enabled").IsDisabledFocusable(false));
+        Require(KeyboardNavigation.GetIsTabStop(enabledButton),
+            "IsDisabledFocusable(false) changed an enabled button's tab stop.");
+        var disabledButton = await Mount<Button>(host,
+            new ButtonElement("disabled", IsEnabled: false).IsDisabledFocusable(false));
+        Require(!disabledButton.IsEnabled && !KeyboardNavigation.GetIsTabStop(disabledButton),
+            "An actually disabled button without IsDisabledFocusable should leave the tab order.");
 
         var button = await Mount<Button>(host,
             Button("disabled focus")
@@ -79,20 +91,43 @@ internal static class ModifierChecks
             PasswordBox("secret").PasswordRevealMode(PasswordRevealMode.Peek));
         Require(password.PasswordChar == '\u25CF',
             "PasswordRevealMode.Peek exposed the password before user interaction.");
-        var press = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+        var layer = AdornerLayer.GetAdornerLayer(password) ?? throw new Exception("No password adorner layer.");
+        var reveal = layer.GetAdorners(password)?.SingleOrDefault();
+        var revealButton = reveal is null ? null : FindVisual<Button>(reveal);
+        var revealText = reveal is null ? null : FindVisual<TextBlock>(reveal);
+        Require(revealButton is not null && revealText is not null,
+            "PasswordRevealMode.Peek did not create an explicit preview button and overlay.");
+        var editorHit = reveal!.InputHitTest(new Point(4, 4));
+        Require(editorHit is null && reveal.ActualWidth == password.ActualWidth,
+            $"Preview overlay bounds or hit test failed ({editorHit?.GetType().Name}, {reveal.ActualWidth}/{password.ActualWidth}).");
+        static MouseButtonEventArgs Press() => new(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
         {
             RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent,
         };
-        password.RaiseEvent(press);
-        Require(password.PasswordChar == '\0',
-            "PasswordRevealMode.Peek did not reveal the password while pressed.");
+        revealButton!.RaiseEvent(Press());
+        Require(revealText!.Visibility == Visibility.Visible && revealText.Text == "secret",
+            "PasswordRevealMode.Peek did not draw the password while the preview button was pressed.");
+        Require(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(revealText) is null,
+            "The preview created an automation peer for transient plaintext.");
         var release = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
         {
             RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent,
         };
-        password.RaiseEvent(release);
-        Require(password.PasswordChar == '\u25CF',
-            "PasswordRevealMode.Peek did not restore the password mask after release.");
+        revealButton.RaiseEvent(release);
+        Require(revealText.Visibility == Visibility.Collapsed && revealText.Text == "",
+            "PasswordRevealMode.Peek did not clear the preview after release.");
+        revealButton.RaiseEvent(Press());
+        password.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
+        Require(revealText.Visibility == Visibility.Collapsed && revealText.Text == "",
+            "PasswordRevealMode.Peek did not clear the preview on focus loss.");
+        revealButton.RaiseEvent(Press());
+        Require(revealText.Visibility == Visibility.Visible,
+            "PasswordRevealMode.Peek could not be pressed again before unmount.");
+        host.Mount(new SingleElement(TextBlock("replacement")));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Require(revealText.Visibility == Visibility.Collapsed && revealText.Text == "" &&
+                (layer.GetAdorners(password) is null || !layer.GetAdorners(password)!.Contains(reveal)),
+            "PasswordRevealMode.Peek did not clear and detach its preview on unload.");
         host.Mount(new SingleElement(PasswordBox("secret").PasswordRevealMode(PasswordRevealMode.Hidden)));
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(host.Content is PasswordBox { PasswordChar: '\u25CF' },
@@ -118,5 +153,17 @@ internal static class ModifierChecks
     {
         if (!condition)
             throw new Exception(message);
+    }
+
+    private static T? FindVisual<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T match)
+            return match;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            if (FindVisual<T>(VisualTreeHelper.GetChild(root, i)) is { } child)
+                return child;
+        }
+        return null;
     }
 }
