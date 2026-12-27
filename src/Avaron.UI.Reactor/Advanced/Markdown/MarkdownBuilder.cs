@@ -908,6 +908,8 @@ internal sealed class MarkdownBuilder
             var content = buildLink(link)
                 ?? throw new InvalidOperationException("MarkdownOptions.LinkBuilder must return a non-null Element.");
             var selectable = Selectable(link.Text, content, "");
+            if (selectable is MarkdownSelectionElement { Role: SelectionRole.Surface } surface)
+                selectable = surface with { IsLink = true };
             ReplaceLinkInlines(selectable);
             return;
         }
