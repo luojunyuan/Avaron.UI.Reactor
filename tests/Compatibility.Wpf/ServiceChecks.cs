@@ -58,6 +58,29 @@ internal static class ServiceChecks
         Require(engine.UpdateChild(first, second, mounted, () => { }) is null && mounted.Text == "b",
             "Repeated XAML registration or updating a mounted XAML control failed.");
 
+        var definition = new GridDefinition([GridSize.Px(40), GridSize.Star()], [GridSize.Px(20), GridSize.Star()]);
+        var layout = new GridElement(definition, [TextBlock("span").Grid(columnSpan: 2), Button("b").Grid(1, 1)]);
+        Action<bool> updateGrid = null!;
+        host.Mount(ctx =>
+        {
+            var (spaced, changeSpacing) = ctx.UseState(true);
+            updateGrid = changeSpacing;
+            return spaced ? layout with { RowSpacing = 12, ColumnSpacing = 7 } : layout;
+        });
+        await host.WaitForIdleAsync();
+        host.UpdateLayout();
+        var grid = (Grid)host.Content;
+        var child = grid.Children[1];
+        Require(grid.RowDefinitions[1].ActualHeight == 12 && grid.ColumnDefinitions[1].ActualWidth == 7 &&
+            System.Windows.Controls.Grid.GetColumnSpan(grid.Children[0]) == 3 &&
+            System.Windows.Controls.Grid.GetRow(child) == 2 && System.Windows.Controls.Grid.GetColumn(child) == 2,
+            "Grid gap tracks disturbed a spanning cell or the row and column projection.");
+        updateGrid(false);
+        await host.WaitForIdleAsync();
+        Require(grid.RowDefinitions.Count == 2 && grid.ColumnDefinitions.Count == 2 &&
+            ReferenceEquals(child, grid.Children[1]) && System.Windows.Controls.Grid.GetColumn(child) == 1,
+            "Removing grid gaps must preserve the mounted child and restore its original index.");
+
         var curve = Curve.Linear(35);
         AnimationScope.WithAnimation(curve, () =>
         {
