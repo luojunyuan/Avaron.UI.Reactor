@@ -24,6 +24,14 @@ foreach ($member in @(
     if ($matchesForOwner.Count -ne 1) { throw "Missing member signature on $($member.Owner)." }
 }
 Write-Host "Checked coverage of $($api.Count) API entries and public member matching."
+$gaps = @(Import-Csv -LiteralPath (Join-Path $traces 'signature-gaps.csv') -Encoding UTF8)
+$expectedGaps = @($api | Where-Object { $_.shape -in 'missing','different' })
+if ($gaps.Count -ne $expectedGaps.Count) { throw 'Incomplete signature gap export.' }
+for ($i = 0; $i -lt $gaps.Count; $i++) {
+    if ($gaps[$i].Line -ne [string]$expectedGaps[$i].entry.line -or $gaps[$i].Status -cne $expectedGaps[$i].shape) {
+        throw "Gap export does not match the report at row $i."
+    }
+}
 function Assert-TraceRejected([string]$Left, [string]$Right, [string]$Id) {
     $ErrorActionPreference = 'Continue'
     $result = & dotnet $program compare $Left $Right 2>&1

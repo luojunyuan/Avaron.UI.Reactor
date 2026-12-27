@@ -1,5 +1,42 @@
 [
   {
+    "id": "MARKDOWN-001",
+    "goal": "对照 Markdown 标题、分隔线和代码块回调的顺序、内容、语言，以及 UTF-8 输入长度边界。",
+    "source": "src/Reactor.Advanced/Markdown/MarkdownBuilder.cs",
+    "scope": ["Advanced/Markdown/", "Factories.Markdown.cs"],
+    "contracts": ["Advanced factories | Markdown(string markdown, MarkdownOptions options) → Element"],
+    "observations": ["advanced.markdown"],
+    "limits": "本场景不涵盖全部 CommonMark 语法、跨块选择与复制、图片下载和链接导航。"
+  },
+  {
+    "id": "DOCK-LAYOUT-001",
+    "goal": "验证布局保存、选中页、持久化状态和活动键的恢复，拒绝截断或空的布局。",
+    "source": "src/Reactor.Advanced/Docking/Persistence/DockLayoutSerializer.cs",
+    "scope": ["Advanced/Docking/Persistence/"],
+    "contracts": [
+      "Advanced public types | static class DockLayoutSerializer | Load(string json) → DockLayoutLoadResult",
+      "Advanced public types | static class DockLayoutSerializer | Save(DockNode root, IReadOnlyList<ToolWindow> leftSide = null, IReadOnlyList<ToolWindow> topSide = null, IReadOnlyList<ToolWindow> rightSide = null, IReadOnlyList<ToolWindow> bottomSide = null, IReadOnlyList<FloatingDockWindow> floating = null, object activeKey = null) → string"
+    ],
+    "observations": ["advanced.docking"],
+    "limits": "覆盖两个文档的布局往返。架构迁移、多窗口和交互另测。"
+  },
+  {
+    "id": "CHART-SCALE-001",
+    "goal": "对照递减值域、正反变换、边界、NaN 替代值，以及副本与原对象间的隔离。",
+    "source": "src/Reactor.Advanced/Charting/D3/Scale/LinearScale.cs",
+    "scope": ["Advanced/Charting/D3/Scale/"],
+    "contracts": [
+      "Advanced public types | class LinearScale | new(double[] domain, double[] range)",
+      "Advanced public types | class LinearScale | Map(double x) → double",
+      "Advanced public types | class LinearScale | Invert(double y) → double",
+      "Advanced public types | class LinearScale | Copy() → LinearScale",
+      "Advanced public types | class LinearScale | SetClamp(bool clamp) → LinearScale",
+      "Advanced public types | class LinearScale | SetUnknown(double? unknown) → LinearScale"
+    ],
+    "observations": ["advanced.scaling"],
+    "limits": "覆盖两点线性比例尺。分段比例尺、刻度格式和屏幕坐标另测。"
+  },
+  {
     "id": "NAV-STACK-001",
     "goal": "同一组件挂载导航宿主，验证入栈、返回、前进、替换、重置和快照还原后的最终页面。",
     "source": "src/Reactor/Core/Navigation/NavigationStack.cs",

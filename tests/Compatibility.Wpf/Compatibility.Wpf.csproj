@@ -11,6 +11,10 @@
     <ProjectReference Include="../../src/Avaron.UI.Reactor/Avaron.UI.Reactor.csproj" />
     <Compile Include="../Compatibility.Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <Using Include="Avaron.UI.Reactor" />
+    <Using Include="Avaron.UI.Reactor.Charting.D3" />
+    <Using Include="Avaron.UI.Reactor.Advanced.Markdown" />
+    <Using Include="Avaron.UI.Reactor.Docking" />
+    <Using Include="Avaron.UI.Reactor.Docking.Persistence" />
     <Using Include="System.Windows" />
     <Using Include="System.Windows.Controls" />
     <Using Include="Avaron.UI.Reactor.Factories" Static="true" />

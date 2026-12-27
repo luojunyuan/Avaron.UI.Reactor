@@ -1,6 +1,6 @@
 # Test the actual archive with its own feed and empty packages folder.
 [CmdletBinding()]
-param()
+param([switch]$IncludeEvidence)
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
@@ -85,12 +85,42 @@ try {
     }
     Write-Host 'Passed isolated installation, publish, UI, generators, analyzer and symbol checks.'
     New-Item -ItemType Directory -Path $out -Force | Out-Null
+    $bundle = Join-Path $out ($file.BaseName + '-verified.zip')
+    if (Test-Path -LiteralPath $bundle) { Remove-Item -LiteralPath $bundle }
+    $contents = @()
     foreach ($path in @($file.FullName, $symbols)) {
         Copy-Item -LiteralPath $path -Destination $out -Force
         $name = Split-Path $path -Leaf
         $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
         "$hash  $name" | Set-Content -LiteralPath (Join-Path $out ($name + '.sha256')) -Encoding Ascii
+        $contents += (Join-Path $out $name), (Join-Path $out ($name + '.sha256'))
         Write-Host "$name SHA256 $hash"
+    }
+    if ($IncludeEvidence) {
+        $dir = 'artifacts/compatibility'
+        $report = Get-Content -LiteralPath "$dir/report.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+        $lock = Get-Content -LiteralPath 'compatibility/upstream.lock.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+        $head = git rev-parse HEAD
+        if ($LASTEXITCODE -or $head -ne $commit -or $report.commit -ne $commit -or
+            $report.baseline.target.commit -ne $lock.target.commit -or $report.mode -notin 'full','release' -or
+            !$report.observations.Count -or !$report.checks.Count -or
+            ($report.observations | Where-Object { $_.status -ne 'both' }) -or
+            ($report.checks | Where-Object { !$_.passed })) {
+            throw 'Evidence must be a passing dual-host run on the package revision.'
+        }
+        $dirty = git status --porcelain
+        if ($LASTEXITCODE) { throw 'Unable to check the source tree.' }
+        if ($dirty -or $report.dirty) {
+            Write-Warning 'Local changes detected. Skipping the evidence bundle for this development build.'
+        } else {
+            $contents += 'index.html','report.json','summary.md','Wpf.json','WinUI.json','signature-gaps.csv' |
+                ForEach-Object { Join-Path $dir $_ }
+            $contents += 'docs/package/README.md','docs/port-status.md','compatibility/upstream.lock.json'
+            $zip = Join-Path $stage 'verified.zip'
+            Compress-Archive -LiteralPath $contents -DestinationPath $zip
+            Move-Item -LiteralPath $zip -Destination $bundle
+            Write-Host "NuGet packages and dual-host evidence: $bundle"
+        }
     }
 } finally {
     Pop-Location
