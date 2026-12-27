@@ -13,6 +13,15 @@ namespace Avaron.UI.Reactor;
 /// <summary>Owns standalone trees in addition to the component host's root.</summary>
 public sealed partial class Reconciler : IDisposable
 {
+    private static volatile bool _enableBitmaskDiff;
+
+    /// <summary>Compare text descriptors directly to avoid reading unchanged native properties.</summary>
+    public static bool EnableBitmaskDiff
+    {
+        get => _enableBitmaskDiff;
+        set => _enableBitmaskDiff = value;
+    }
+
     private readonly Dictionary<UIElement, StandaloneRoot> _standalone = new(ReferenceEqualityComparer.Instance);
     private readonly ILogger? _logger;
     private bool _disposed;

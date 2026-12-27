@@ -8,6 +8,8 @@ namespace Avaron.UI.Reactor;
 public sealed record NavigationHostElement(object NavigationHandle, Func<object, Element> RouteMap) : WpfElement
 {
     public NavigationTransition Transition { get; init; } = NavigationTransition.Default;
+    public NavigationCacheMode CacheMode { get; init; } = NavigationCacheMode.Disabled;
+    public int CacheSize { get; init; } = 10;
     internal object Route { get; } = ((INavigationHandle)NavigationHandle).CurrentRoute;
     public override IReadOnlyList<Element> Children => [RouteMap(Route)];
     internal override FrameworkElement Create() => new Border();

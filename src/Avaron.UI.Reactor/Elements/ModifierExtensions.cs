@@ -198,5 +198,8 @@ public static partial class ElementExtensions
         element with { ContextFlyout = contextFlyout ?? throw new ArgumentNullException(nameof(contextFlyout)) };
 
     public static FlyoutElement OverlayInputPassThroughElement(this FlyoutElement element, Element passThrough) =>
-        element with { OverlayInputPassThrough = passThrough ?? throw new ArgumentNullException(nameof(passThrough)) };
+        element with
+        {
+            OverlayInputPassThroughElement = passThrough ?? throw new ArgumentNullException(nameof(passThrough)),
+        };
 }

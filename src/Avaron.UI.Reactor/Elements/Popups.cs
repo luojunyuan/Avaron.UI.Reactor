@@ -53,8 +53,13 @@ public sealed record PopupElement(Element Child) : WpfElement, IChildPresenter
     }
 }
 
-public sealed record ContentFlyoutElement(Element Content, FlyoutPlacementMode Placement) : WpfElement
+public sealed record ContentFlyoutElement(Element Content) : WpfElement
 {
+    public ContentFlyoutElement(Element content, FlyoutPlacementMode placement) : this(content) => Placement = placement;
+
+    public FlyoutPlacementMode Placement { get; init; } = FlyoutPlacementMode.Auto;
+    public void Deconstruct(out Element content, out FlyoutPlacementMode placement) =>
+        (content, placement) = (Content, Placement);
     public override IReadOnlyList<Element> Children => [Content];
     internal override FrameworkElement Create() => new Border { Padding = new Thickness(12) };
     internal override void Patch(FrameworkElement control, Element? previous) => ((Border)control).Background = SystemColors.WindowBrush;
@@ -62,12 +67,15 @@ public sealed record ContentFlyoutElement(Element Content, FlyoutPlacementMode P
 
 public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfElement, IChildPresenter
 {
-    public FlyoutPlacementMode Placement { get; init; }
+    public FlyoutPlacementMode Placement { get; init; } = FlyoutPlacementMode.Auto;
     public FlyoutShowMode ShowMode { get; init; }
     public bool AreOpenCloseAnimationsEnabled { get; init; } = true;
     public bool IsOpen { get; init; }
     public Action? OnOpened { get; init; }
     public Action? OnClosed { get; init; }
+    public Element? OverlayInputPassThroughElement { get; init; }
+    // Kept for source compatibility with the original WPF adapter. New code
+    // should use OverlayInputPassThroughElement, matching the shared API.
     public Element? OverlayInputPassThrough { get; init; }
     internal bool RightClick { get; init; }
     public override IReadOnlyList<Element> Children => [Target, FlyoutContent];
@@ -95,6 +103,18 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
             };
             Unloaded += (_, _) => Close();
         }
+        private void MenuOpened(object? sender, RoutedEventArgs args) => Current?.OnOpened?.Invoke();
+        private void MenuClosed(object? sender, RoutedEventArgs args) => Current?.OnClosed?.Invoke();
+        internal void AttachMenu(ContextMenu menu)
+        {
+            menu.Opened += MenuOpened;
+            menu.Closed += MenuClosed;
+        }
+        internal void DetachMenu(ContextMenu menu)
+        {
+            menu.Opened -= MenuOpened;
+            menu.Closed -= MenuClosed;
+        }
         public void Show()
         {
             if (Menu is { } menu) menu.IsOpen = true;
@@ -118,7 +138,12 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
     {
         var anchor = (Anchor)control;
         anchor.Child = children[0];
-        var placement = FlyoutContent is ContentFlyoutElement content ? content.Placement : Placement;
+        var placement = FlyoutContent switch
+        {
+            ContentFlyoutElement content => content.Placement,
+            MenuFlyoutContentElement menuContent => menuContent.Placement,
+            _ => Placement,
+        };
         var mode = placement switch
         {
             FlyoutPlacementMode.Top or FlyoutPlacementMode.TopEdgeAlignedLeft or FlyoutPlacementMode.TopEdgeAlignedRight => PlacementMode.Top,
@@ -126,10 +151,17 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
             FlyoutPlacementMode.Right or FlyoutPlacementMode.RightEdgeAlignedBottom or FlyoutPlacementMode.RightEdgeAlignedTop => PlacementMode.Right,
             _ => PlacementMode.Bottom
         };
-        if (anchor.Menu is not null && !ReferenceEquals(anchor.Menu, children[1])) anchor.Close();
+        var priorMenu = anchor.Menu;
+        if (priorMenu is not null && !ReferenceEquals(priorMenu, children[1]))
+        {
+            anchor.DetachMenu(priorMenu);
+            anchor.Close();
+        }
         anchor.Menu = children[1] as ContextMenu;
         if (anchor.Menu is { } menu)
         {
+            if (!ReferenceEquals(menu, priorMenu))
+                anchor.AttachMenu(menu);
             anchor.Surface.Child = null;
             menu.PlacementTarget = children[0];
             menu.Placement = mode;
@@ -139,7 +171,7 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
             anchor.Surface.PlacementTarget = children[0];
             anchor.Surface.Placement = mode;
             anchor.Surface.PopupAnimation = AreOpenCloseAnimationsEnabled ? PopupAnimation.Fade : PopupAnimation.None;
-            anchor.Surface.IsHitTestVisible = OverlayInputPassThrough is null;
+            anchor.Surface.IsHitTestVisible = OverlayInputPassThroughElement is null && OverlayInputPassThrough is null;
             anchor.Surface.Child = children[1];
         }
         if (IsOpen) anchor.Show();
@@ -150,7 +182,11 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
         anchor.Current = null;
         anchor.Close();
         anchor.Surface.Child = null;
-        if (anchor.Menu is { } menu) menu.PlacementTarget = null;
+        if (anchor.Menu is { } menu)
+        {
+            anchor.DetachMenu(menu);
+            menu.PlacementTarget = null;
+        }
         anchor.Menu = null;
     }
 }
@@ -211,13 +247,9 @@ public static partial class Factories
         new(child) { IsOpen = isOpen, OnClosed = onClosed };
     public static FlyoutElement Flyout(Element target, Element flyoutContent) => new(target, flyoutContent);
     public static ContentFlyoutElement ContentFlyout(Element content, FlyoutPlacementMode placement = FlyoutPlacementMode.Auto) =>
-        new(content, placement);
+        new(content) { Placement = placement };
     public static MenuFlyoutContentElement MenuItems(FlyoutPlacementMode placement, params MenuFlyoutItemBase[] items) =>
-        new MenuFlyoutContentElement(items).ConfigureNative(fe => ((ContextMenu)fe).Placement = placement switch
-        {
-            FlyoutPlacementMode.Left => PlacementMode.Left, FlyoutPlacementMode.Right => PlacementMode.Right,
-            FlyoutPlacementMode.Top => PlacementMode.Top, _ => PlacementMode.Bottom
-        });
+        new MenuFlyoutContentElement(items) { Placement = placement };
     public static CommandBarFlyoutElement CommandBarFlyout(Element target, AppBarItemBase[]? primaryCommands = null,
         AppBarItemBase[]? secondaryCommands = null) => new(target, primaryCommands, secondaryCommands);
     public static DropDownButtonElement DropDownButton(string label, Element? flyout = null) => new(label, flyout);

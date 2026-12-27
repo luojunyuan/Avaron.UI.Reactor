@@ -338,6 +338,7 @@ public class SwipeControl : Grid
     private bool _dragging;
     private StackPanel? _leftOverlay;
     private StackPanel? _rightOverlay;
+    private readonly List<(Button Button, RoutedEventHandler Handler)> _overlayHandlers = [];
 
     internal SwipeControl()
     {
@@ -383,13 +384,23 @@ public class SwipeControl : Grid
 
     internal void BuildOverlays()
     {
-        if (_leftOverlay is not null) Children.Remove(_leftOverlay);
-        if (_rightOverlay is not null) Children.Remove(_rightOverlay);
+        ClearOverlays();
         _leftOverlay = BuildOverlay(CurrentElement?.LeftItems, HorizontalAlignment.Left);
         _rightOverlay = BuildOverlay(CurrentElement?.RightItems, HorizontalAlignment.Right);
         if (_leftOverlay is not null) Children.Add(_leftOverlay);
         if (_rightOverlay is not null) Children.Add(_rightOverlay);
         Close();
+    }
+
+    internal void ClearOverlays()
+    {
+        foreach (var (button, handler) in _overlayHandlers)
+            button.Click -= handler;
+        _overlayHandlers.Clear();
+        if (_leftOverlay is not null) Children.Remove(_leftOverlay);
+        if (_rightOverlay is not null) Children.Remove(_rightOverlay);
+        _leftOverlay = null;
+        _rightOverlay = null;
     }
 
     private StackPanel? BuildOverlay(IReadOnlyList<SwipeItemData>? items, HorizontalAlignment alignment)
@@ -399,12 +410,14 @@ public class SwipeControl : Grid
         foreach (var item in items)
         {
             var button = new Button { Content = item.Text, Background = item.Background, Foreground = item.Foreground, Margin = new Thickness(1), Padding = new Thickness(10, 6, 10, 6) };
-            button.Click += (_, _) =>
+            RoutedEventHandler handler = (_, _) =>
             {
                 item.OnInvoked?.Invoke();
                 if (item.BehaviorOnInvoked is SwipeBehaviorOnInvoked.Auto or SwipeBehaviorOnInvoked.Close)
                     Close();
             };
+            button.Click += handler;
+            _overlayHandlers.Add((button, handler));
             panel.Children.Add(button);
         }
         return panel;
@@ -430,6 +443,7 @@ public sealed record SwipeControlElement(Element Content) : WpfElement
         if (control is SwipeControl swipe)
         {
             swipe.Close();
+            swipe.ClearOverlays();
             swipe.CurrentElement = null;
         }
     }
