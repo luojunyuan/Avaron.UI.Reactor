@@ -13,7 +13,7 @@ try {
     $package = $Mode -eq 'package'
     if ($package) { $Mode = 'full' }
     if ($Mode -in @('inventory', 'wpf', 'full', 'release')) {
-        foreach ($artifact in @('index.html', 'report.json', 'summary.md', 'Wpf.json', 'WinUI.json')) {
+        foreach ($artifact in @('index.html', 'report.json', 'summary.md', 'Wpf.json', 'WinUI.json', 'signature-gaps.csv', 'signature-baseline.next.json')) {
             $file = Join-Path 'artifacts/compatibility' $artifact
             if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
         }
@@ -37,7 +37,7 @@ try {
     & dotnet build $project --nologo -v:q
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & dotnet run --project tools/PortVerifier --no-build -- $Mode.ToLowerInvariant() @Arguments
-    if ($LASTEXITCODE -eq 0 -and $package) { & ./tools/test-package.ps1 }
+    if ($LASTEXITCODE -eq 0 -and $package) { & ./tools/test-package.ps1 -IncludeEvidence }
     exit $LASTEXITCODE
 }
 finally {

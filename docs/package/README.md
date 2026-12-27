@@ -31,3 +31,5 @@ Closed += (_, _) => host.Dispose();
 ```
 
 [移植范围和已知差异](https://github.com/luojunyuan/Avaron.UI.Reactor/blob/main/docs/port-status.md) · [源码和验证报告](https://github.com/luojunyuan/Avaron.UI.Reactor)
+
+同一个包还包含 Markdown、图表、停靠布局、DataGrid 和基于 WPF 的画布适配器。使用上面的静态导入即可调用 `Markdown("## Notes")`。自定义渲染使用 `Avaron.UI.Reactor.Advanced.Markdown.MarkdownOptions`。图表工厂可通过 `using static Avaron.UI.Reactor.Charting.Charts;` 引入。画布使用 WPF 绘图上下文，不能直接调用微软 Win2D 的原生设备接口。

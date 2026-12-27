@@ -10,6 +10,28 @@ internal record Row(Entry Entry, string Delta, string Shape, string[] Candidates
 
 internal static class Report
 {
+    // Keep one row per active declaration, including overloads. The source index
+    // is versioned upstream data, so quote spreadsheet cells and guard formulas.
+    private static void WriteSignatureGaps(string path, IEnumerable<Row> current)
+    {
+        static string Cell(string? value)
+        {
+            value ??= "";
+            if (value.TrimStart().FirstOrDefault() is '=' or '+' or '-' or '@')
+                value = "'" + value;
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+        using var csv = new StreamWriter(path, false, new UTF8Encoding(true));
+        csv.WriteLine("Section,Status,Owner,Upstream signature,WPF candidates,Source,Line,Task");
+        foreach (var row in current.Where(r => r.Shape is "missing" or "different"))
+        {
+            var e = row.Entry;
+            csv.WriteLine(string.Join(",", Cell(e.Section), Cell(row.Shape), Cell(e.Owner),
+                Cell(e.Signature), Cell(string.Join(" / ", row.Candidates)), Cell(e.Path),
+                e.Line.ToString(System.Globalization.CultureInfo.InvariantCulture), Cell(row.TaskId)));
+        }
+    }
+
     // Multiset diff: an identical line on a different declaring type is a different contract.
     private static IEnumerable<(Entry Entry, bool New)> TagChanges(List<Entry> current, List<Entry> old)
     {
@@ -67,6 +89,7 @@ internal static class Report
         };
         string json = JsonSerializer.Serialize(result, Contracts.Json);
         File.WriteAllText(Path.Combine(output, "report.json"), json);
+        WriteSignatureGaps(Path.Combine(output, "signature-gaps.csv"), current);
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("PortVerifier.Dashboard.html")!;
         using var reader = new StreamReader(stream);
         var page = reader.ReadToEnd().Replace("<!--REPORT-->", json)

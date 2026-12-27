@@ -49,7 +49,7 @@ jobs:
         run: ./tools/verify-instruments.ps1
       - name: Install and exercise the NuGet package in a clean WPF consumer
         shell: pwsh
-        run: ./tools/test-package.ps1
+        run: ./tools/test-package.ps1 -IncludeEvidence
       - uses: actions/upload-artifact@v7
         with:
           name: nuget-${{ github.sha }}

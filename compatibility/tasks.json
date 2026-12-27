@@ -1,5 +1,75 @@
 [
   {
+    "id": "GRID-STATE-001",
+    "goal": "用相同的行数据和列访问器，核对首屏加载量、范围选择、乐观提交、失败后的行内容和错误。",
+    "source": "src/Reactor.Advanced/Controls/DataGrid/DataGridState.cs",
+    "scope": ["Advanced/Controls/DataGrid/"],
+    "contracts": [
+      "Advanced public types | class DataGridState<T> | LoadDataAsync(CancellationToken cancellationToken = default) → Task",
+      "Advanced public types | class DataGridState<T> | SelectRange(RowKey from, RowKey to, IReadOnlyList<RowKey> visibleOrder) → void",
+      "Advanced public types | class DataGridState<T> | BeginEdit(int rowIndex, int colIndex) → bool",
+      "Advanced public types | class DataGridState<T> | CommitEdit() → ValueTuple<RowKey, T>?",
+      "Advanced public types | class DataGridState<T> | BeginAsyncCommit(RowKey key, T originalItem) → void",
+      "Advanced public types | class DataGridState<T> | FailAsyncCommit(RowKey key, string errorMessage) → void"
+    ],
+    "observations": ["advanced.grid"],
+    "limits": "测试数据表状态模型。原生控件的编辑模板、滚动和焦点需额外测试。"
+  },
+  {
+    "id": "INPUT-FORMATTING-001",
+    "goal": "验证掩码占位符、数字补全、光标跨分隔符、格式化器顺序和截断后的插入点。",
+    "source": "src/Reactor/Controls/MaskedTextBox/MaskEngine.cs",
+    "scope": ["Controls/MaskedTextBox/", "Controls/Formatting/"],
+    "contracts": [
+      "Public types | class MaskEngine | Apply(string input, char placeholder = '_') → string",
+      "Public types | class MaskEngine | GetRawValue(string formatted, char placeholder = '_') → string",
+      "Public types | class MaskEngine | IsComplete(string formatted, char placeholder = '_') → bool",
+      "Public types | class MaskEngine | NextInputPosition(int position) → int",
+      "Public types | class MaskEngine | PreviousInputPosition(int position) → int",
+      "Public types | class FormatterPipeline | Format(string input, int cursorPos) → FormatResult",
+      "Public types | class FormatterPipeline | Parse(string formatted) → string"
+    ],
+    "observations": ["input.formatting"],
+    "limits": "同源检查只比较掩码和格式化算法。WPF 编辑、失焦和卸载单独检查，输入法仍待实测。"
+  },
+  {
+    "id": "MARKDOWN-001",
+    "goal": "对照 Markdown 标题、分隔线和代码块回调的顺序、内容、语言，以及 UTF-8 输入长度边界。",
+    "source": "src/Reactor.Advanced/Markdown/MarkdownBuilder.cs",
+    "scope": ["Advanced/Markdown/", "Factories.Markdown.cs"],
+    "contracts": ["Advanced factories | Markdown(string markdown, MarkdownOptions options) → Element"],
+    "observations": ["advanced.markdown"],
+    "limits": "本场景不涵盖全部 CommonMark 语法、跨块选择与复制、图片下载和链接导航。"
+  },
+  {
+    "id": "DOCK-LAYOUT-001",
+    "goal": "验证布局保存、选中页、持久化状态和活动键的恢复，拒绝截断或空的布局。",
+    "source": "src/Reactor.Advanced/Docking/Persistence/DockLayoutSerializer.cs",
+    "scope": ["Advanced/Docking/Persistence/"],
+    "contracts": [
+      "Advanced public types | static class DockLayoutSerializer | Load(string json) → DockLayoutLoadResult",
+      "Advanced public types | static class DockLayoutSerializer | Save(DockNode root, IReadOnlyList<ToolWindow> leftSide = null, IReadOnlyList<ToolWindow> topSide = null, IReadOnlyList<ToolWindow> rightSide = null, IReadOnlyList<ToolWindow> bottomSide = null, IReadOnlyList<FloatingDockWindow> floating = null, object activeKey = null) → string"
+    ],
+    "observations": ["advanced.docking"],
+    "limits": "覆盖两个文档的布局往返。架构迁移、多窗口和交互另测。"
+  },
+  {
+    "id": "CHART-SCALE-001",
+    "goal": "对照递减值域、正反变换、边界、NaN 替代值，以及副本与原对象间的隔离。",
+    "source": "src/Reactor.Advanced/Charting/D3/Scale/LinearScale.cs",
+    "scope": ["Advanced/Charting/D3/Scale/"],
+    "contracts": [
+      "Advanced public types | class LinearScale | new(double[] domain, double[] range)",
+      "Advanced public types | class LinearScale | Map(double x) → double",
+      "Advanced public types | class LinearScale | Invert(double y) → double",
+      "Advanced public types | class LinearScale | Copy() → LinearScale",
+      "Advanced public types | class LinearScale | SetClamp(bool clamp) → LinearScale",
+      "Advanced public types | class LinearScale | SetUnknown(double? unknown) → LinearScale"
+    ],
+    "observations": ["advanced.scaling"],
+    "limits": "覆盖两点线性比例尺。分段比例尺、刻度格式和屏幕坐标另测。"
+  },
+  {
     "id": "NAV-STACK-001",
     "goal": "同一组件挂载导航宿主，验证入栈、返回、前进、替换、重置和快照还原后的最终页面。",
     "source": "src/Reactor/Core/Navigation/NavigationStack.cs",

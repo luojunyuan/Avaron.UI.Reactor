@@ -12,7 +12,8 @@ try
     if (mode is "inventory" or "wpf" or "full" or "release")
     {
         Directory.CreateDirectory(output);
-        foreach (var file in new[] { "report.json", "index.html", "summary.md", "Wpf.json", "WinUI.json" })
+        foreach (var file in new[] { "report.json", "index.html", "summary.md", "Wpf.json", "WinUI.json",
+            "signature-gaps.csv", "signature-baseline.next.json" })
             File.Delete(Path.Combine(output, file));
     }
     var baseline = Contracts.Read<Baseline>("compatibility/upstream.lock.json");
@@ -89,7 +90,9 @@ try
     // Every preview.19 factory, Hook and theme key must stay present, even where
     // a shared behavioral scenario has not been written. This never grants acceptance.
     var surface = new Surface();
-    foreach (var section in new[] { "Factories", "Hooks", "Theme tokens" })
+    runner.Checks.Add(SignatureBaseline.CheckMatches(baseline.Target, current, surface, output));
+    foreach (var section in new[] { "Factories", "Hooks", "Theme tokens", "Reference builders",
+        "Advanced factories", "Advanced modifiers", "Advanced hooks" })
     {
         var missing = current.Where(e => e.Section == section && surface.Match(e).Shape != "match").ToList();
         foreach (var entry in missing) Console.Error.WriteLine($"Missing signature: {entry.Key}");

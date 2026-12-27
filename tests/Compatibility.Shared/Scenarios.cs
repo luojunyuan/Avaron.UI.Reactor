@@ -73,6 +73,11 @@ internal static class Scenarios
         await ui.SettleAsync();
         return JsonSerializer.Serialize(new Dictionary<string, string[]>
         {
+            ["advanced.docking"] = AdvancedCases.Docking(),
+            ["advanced.grid"] = await AdvancedCases.GridAsync(),
+            ["advanced.scaling"] = AdvancedCases.Scaling(),
+            ["advanced.markdown"] = AdvancedCases.RenderMarkdown(),
+            ["input.formatting"] = AdvancedCases.Formatting(),
             ["navigation.stack"] = [.. routes, SharedNavigation.LastPage],
             ["dsl.named"] = [
                 TextBlock(content: "body").Content, Heading(content: "title").Content,
