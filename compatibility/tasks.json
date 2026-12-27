@@ -309,10 +309,10 @@
   {
     "id": "LAYOUT-FITPARENT-001",
     "goal": "按上游选项在父级尺寸变化时重建内容，覆盖初始测量、去抖、节流和卸载。",
-    "source": "CHANGELOG.md",
+    "source": "src/Reactor/Layout/FitParent.cs",
     "scope": ["Layout/", "Elements/Factories.cs"],
     "contracts": ["Factories | FitParent(Func<double, double, Element> render, FitParentOptions options = null) → Element"],
-    "observations": [],
-    "limits": "需要独立的尺寸变化场景。"
+    "observations": ["layout.fitparent"],
+    "limits": "核对即时、去抖与节流后的最终提交尺寸和卸载。中间测量次数、精确时序和缩放画面另验。"
   }
 ]
