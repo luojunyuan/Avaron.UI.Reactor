@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
+using System.Windows.Media;
+using Avaron.UI.Reactor.Controls;
 using Avaron.UI.Reactor.Data;
 
 namespace Avaron.UI.Reactor;
@@ -57,8 +59,23 @@ public class TypeRegistry
         return this;
     }
 
-    public Func<object, Element>? GetCellRenderer(Type type) =>
-        _cellRenderers.TryGetValue(type, out var renderer) ? renderer : null;
+    public Func<object, Element>? GetCellRenderer(Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        if (_cellRenderers.TryGetValue(type, out var renderer)) return renderer;
+        renderer = type switch
+        {
+            _ when type == typeof(bool) => CellRenderers.CheckMark(),
+            _ when type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly)
+                => CellRenderers.Date(),
+            _ when type == typeof(TimeSpan) || type == typeof(TimeOnly) => CellRenderers.Time(),
+            _ when type == typeof(Uri) => CellRenderers.Hyperlink(),
+            _ when type == typeof(Color) => CellRenderers.ColorSwatch(),
+            _ => null,
+        };
+        if (renderer is not null) _cellRenderers[type] = renderer;
+        return renderer;
+    }
 
     public Func<object?, string>? GetFormatter(Type type) =>
         _formatters.TryGetValue(type, out var formatter) ? formatter : null;
@@ -107,55 +124,26 @@ public class TypeRegistry
             if (inner is not null) return inner;
         }
 
-        if (type == typeof(string))
-            return new() { Editor = (value, changed) => Factories.TextBox(value?.ToString() ?? string.Empty, s => changed(s)) };
+        if (type == typeof(string)) return new() { Editor = Editors.Text() };
         if (type == typeof(bool))
-            return new() { Editor = (value, changed) => Factories.CheckBox(value is true, b => changed(b), "") };
-        if (type == typeof(int)) return Number(type, 0);
-        if (type == typeof(long)) return Number(type, 0L);
-        if (type == typeof(short)) return Number(type, (short)0);
-        if (type == typeof(byte)) return Number(type, (byte)0);
-        if (type == typeof(float)) return Number(type, 0f);
-        if (type == typeof(double)) return Number(type, 0d);
-        if (type == typeof(decimal)) return Number(type, 0m);
-        if (type == typeof(DateTime))
-            return new() { Editor = (value, changed) => Factories.DatePicker(ToDate(value), d => changed(d.DateTime)) };
-        if (type == typeof(DateTimeOffset))
-            return new() { Editor = (value, changed) => Factories.DatePicker(ToDate(value), d => changed(d)) };
-        if (type == typeof(Uri))
-            return new() { Editor = (value, changed) => Factories.TextBox(value?.ToString() ?? string.Empty, s =>
-            {
-                Uri.TryCreate(s, UriKind.Absolute, out var uri);
-                changed(uri!);
-            }) };
+            return new() { Editor = Editors.Toggle(), CompactEditor = Editors.CheckBox() };
+        if (type == typeof(int)) return new() { Editor = Editors.Int() };
+        if (type == typeof(long)) return new() { Editor = Editors.Long() };
+        if (type == typeof(short)) return new() { Editor = Editors.Number(typeof(short)) };
+        if (type == typeof(byte)) return new() { Editor = Editors.Number(typeof(byte)) };
+        if (type == typeof(float)) return new() { Editor = Editors.Float() };
+        if (type == typeof(double)) return new() { Editor = Editors.Double() };
+        if (type == typeof(decimal)) return new() { Editor = Editors.Decimal() };
+        if (type == typeof(DateTime)) return new() { Editor = Editors.Date() };
+        if (type == typeof(DateTimeOffset)) return new() { Editor = Editors.DateOffset() };
+        if (type == typeof(DateOnly)) return new() { Editor = Editors.DateOnly() };
+        if (type == typeof(TimeSpan)) return new() { Editor = Editors.TimeSpanEditor() };
+        if (type == typeof(TimeOnly)) return new() { Editor = Editors.TimeOnlyEditor() };
+        if (type == typeof(Uri)) return new() { Editor = Editors.Uri() };
+        if (type == typeof(Color))
+            return new() { Editor = Editors.Color(), CompactEditor = Editors.ColorCompact() };
         return null;
     }
-
-    private static TypeMetadata Number(Type type, object zero) => new()
-    {
-        Editor = (value, changed) => Factories.NumberBox(ToDouble(value, zero), number => changed(ConvertNumber(number, type))),
-    };
-
-    private static DateTimeOffset ToDate(object? value) => value switch
-    {
-        DateTimeOffset dto => dto,
-        DateTime dt => new DateTimeOffset(dt),
-        _ => DateTimeOffset.Now,
-    };
-
-    private static double ToDouble(object? value, object zero)
-    {
-        try { return Convert.ToDouble(value ?? zero, CultureInfo.InvariantCulture); }
-        catch { return Convert.ToDouble(zero, CultureInfo.InvariantCulture); }
-    }
-
-    private static object ConvertNumber(double value, Type type) =>
-        type == typeof(int) ? (int)Math.Round(value) :
-        type == typeof(long) ? (long)Math.Round(value) :
-        type == typeof(short) ? (short)Math.Round(value) :
-        type == typeof(byte) ? (byte)Math.Round(value) :
-        type == typeof(float) ? (float)value :
-        type == typeof(decimal) ? (decimal)value : value;
 }
 
 public static class ReflectionTypeMetadataProvider
