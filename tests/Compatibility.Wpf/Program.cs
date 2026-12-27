@@ -57,6 +57,7 @@ internal static class Program
                 await FocusValidationChecks.RunAsync(host);
                 await ChartRuntimeChecks.RunAsync(host);
                 await SuggestChecks.RunAsync(host);
+                await EmbeddedHostChecks.RunAsync();
                 await VerifyPresentation(host);
                 File.WriteAllText(args.Single(), json);
                 result = 0;

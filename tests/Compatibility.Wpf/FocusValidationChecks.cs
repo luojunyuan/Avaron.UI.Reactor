@@ -31,23 +31,18 @@ internal static class FocusValidationChecks
         if (context.HasError("name"))
             throw new Exception("Validation verdict survived removal from a rerendered element.");
 
-        host.Mount(new PendingCase());
+        var pending = new PendingCase();
+        host.Mount(pending);
         await Settle();
         if (host.Content is not Panel pendingRoot ||
             Find<TextBlock>(pendingRoot).All(static item => item.Text != "loading"))
             throw new Exception("PendingFactory did not show its fallback while loading.");
-        PendingCase.Complete!();
-        var ready = false;
-        for (var index = 0; index < 50; index++)
-        {
-            await Settle();
-            if (Find<TextBlock>((DependencyObject)host.Content!).Any(static item => item.Text == "ready"))
-            {
-                ready = true;
-                break;
-            }
-        }
-        if (!ready)
+        pending.Complete();
+        // Dispatcher yields alone can finish before the resource continuation
+        // gets a thread. Wait for the actual data commit, then inspect the tree.
+        await pending.DataCommitted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Settle();
+        if (!Find<TextBlock>((DependencyObject)host.Content!).Any(static item => item.Text == "ready"))
             throw new Exception("PendingFactory did not reveal its child after loading.");
     }
 
@@ -133,14 +128,18 @@ internal static class FocusValidationChecks
 
     private sealed class PendingCase : Component
     {
-        internal static Action? Complete;
-        private static readonly TaskCompletionSource<string> Completion =
+        internal void Complete() => Completion.TrySetResult("ready");
+        internal readonly TaskCompletionSource DataCommitted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<string> Completion =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public override Element Render()
         {
-            Complete = () => Completion.TrySetResult("ready");
             var resource = UseResource(_ => Completion.Task, new ResourceOptions(CacheKey: "compat/pending"));
+            UseEffect(() =>
+            {
+                if (resource is AsyncValue<string>.Data) DataCommitted.TrySetResult();
+            }, [resource]);
             var child = resource is AsyncValue<string>.Data data
                 ? Factories.TextBlock(data.Value)
                 : Factories.TextBlock("child");
