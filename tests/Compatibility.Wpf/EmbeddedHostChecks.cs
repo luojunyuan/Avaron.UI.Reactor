@@ -85,6 +85,43 @@ internal static class EmbeddedHostChecks
             "Named reference and source-location arguments failed.");
         CheckBasicDescriptors();
         await CheckHostControl();
+        await CheckConnectedMove();
+    }
+
+    private static async Task CheckConnectedMove()
+    {
+        var window = new Window { Width = 320, Height = 200, Left = -10000, Top = -10000,
+            ShowActivated = false, ShowInTaskbar = false };
+        try
+        {
+            using var host = new ReactorHost(window);
+            Action? advance = null;
+            host.Mount(ctx =>
+            {
+                var (second, setSecond) = ctx.UseState(false);
+                advance = () => setSecond(true);
+                return VStack(0, TextBlock("spacer").Height(second ? 80 : 10),
+                    TextBlock("moving").ConnectedAnimation("item").WithKey(second ? "b" : "a"));
+            });
+            window.Show();
+            await host.WaitForIdleAsync();
+            var panel = (Panel)host.Content;
+            var first = panel.Children[1];
+            advance!();
+            await host.WaitForIdleAsync();
+            var target = (TextBlock)panel.Children[1];
+            Require(first != target, "Connected move did not replace the keyed source.");
+            if (SystemParameters.ClientAreaAnimation)
+            {
+                Require(target.RenderTransform is System.Windows.Media.TransformGroup,
+                    "Matching keys did not schedule a movement after layout.");
+            }
+            host.Reconciler.FlushConnectedAnimations();
+            host.Dispose();
+            Require(target.RenderTransform is not System.Windows.Media.TransformGroup,
+                "Connected motion was not restored when the host was disposed.");
+        }
+        finally { window.Close(); }
     }
 
     private sealed class LabelComponent : Component
