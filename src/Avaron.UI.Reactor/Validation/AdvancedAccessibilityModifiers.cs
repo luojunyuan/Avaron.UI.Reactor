@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using Avaron.UI.Reactor.Core.V1Protocol;
 
 namespace Avaron.UI.Reactor.Elements
 {
@@ -314,6 +315,12 @@ internal sealed class RichToolTipState
 /// <summary>Applies resource, tooltip, and directional focus modifiers to WPF controls.</summary>
 public static partial class ElementExtensions
 {
+    private const int ToolTipPlacementTargetReferenceSlot = 200_020;
+    private const int XyFocusUpReferenceSlot = 200_010;
+    private const int XyFocusDownReferenceSlot = 200_011;
+    private const int XyFocusLeftReferenceSlot = 200_012;
+    private const int XyFocusRightReferenceSlot = 200_013;
+
     private static readonly ConditionalWeakTable<FrameworkElement, ResourceState> ResourceStates = new();
     private static readonly ConditionalWeakTable<FrameworkElement, RichToolTipState> ToolTipStates = new();
 
@@ -377,8 +384,20 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(target);
         return element with
         {
-            Configure = element.Configure + (control => ApplyPlacementTarget(control, target)),
-            OnRemoved = element.OnRemoved.SetItem(ToolTipService.PlacementTargetProperty, control => ClearPlacementTarget(control, target)),
+            Configure = element.Configure + (control => ReferenceEdgeWiring.WireReferenceEdge(
+                control,
+                ToolTipPlacementTargetReferenceSlot,
+                target,
+                static (control, current) =>
+                {
+                    if (current is not null)
+                        ToolTipService.SetPlacementTarget(control, current);
+                    else
+                        control.ClearValue(ToolTipService.PlacementTargetProperty);
+                })),
+            OnRemoved = element.OnRemoved.SetItem(
+                ToolTipPlacementTargetReferenceSlot,
+                control => ReferenceEdgeWiring.ClearReferenceEdge(control, ToolTipPlacementTargetReferenceSlot)),
         };
     }
 
@@ -407,26 +426,37 @@ public static partial class ElementExtensions
 
     /// <summary>Sets the directional focus target above this element.</summary>
     public static T XYFocusUp<T>(this T element, ElementRef target) where T : Element =>
-        SetXYFocus(element, target, XYFocus.SetUp, XYFocus.ClearUp);
+        SetXYFocus(element, target, XYFocus.SetUp, XYFocus.ClearUp, XyFocusUpReferenceSlot);
 
     public static T XYFocusDown<T>(this T element, ElementRef target) where T : Element =>
-        SetXYFocus(element, target, XYFocus.SetDown, XYFocus.ClearDown);
+        SetXYFocus(element, target, XYFocus.SetDown, XYFocus.ClearDown, XyFocusDownReferenceSlot);
 
     public static T XYFocusLeft<T>(this T element, ElementRef target) where T : Element =>
-        SetXYFocus(element, target, XYFocus.SetLeft, XYFocus.ClearLeft);
+        SetXYFocus(element, target, XYFocus.SetLeft, XYFocus.ClearLeft, XyFocusLeftReferenceSlot);
 
     public static T XYFocusRight<T>(this T element, ElementRef target) where T : Element =>
-        SetXYFocus(element, target, XYFocus.SetRight, XYFocus.ClearRight);
+        SetXYFocus(element, target, XYFocus.SetRight, XYFocus.ClearRight, XyFocusRightReferenceSlot);
 
     private static T SetXYFocus<T>(T element, ElementRef target,
-        Action<FrameworkElement, FrameworkElement?> set, Action<FrameworkElement> clear) where T : Element
+        Action<FrameworkElement, FrameworkElement?> set, Action<FrameworkElement> clear,
+        int slot) where T : Element
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(target);
         return element with
         {
-            Configure = element.Configure + (control => set(control, target.Current)),
-            OnRemoved = element.OnRemoved.SetItem(clear, clear),
+            Configure = element.Configure + (control => ReferenceEdgeWiring.WireReferenceEdge(
+                control,
+                slot,
+                target,
+                (native, current) =>
+                {
+                    if (current is null) clear(native);
+                    else set(native, current);
+                })),
+            OnRemoved = element.OnRemoved.SetItem(
+                slot,
+                control => ReferenceEdgeWiring.ClearReferenceEdge(control, slot)),
         };
     }
 

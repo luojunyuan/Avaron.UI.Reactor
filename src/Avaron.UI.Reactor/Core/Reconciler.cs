@@ -1373,6 +1373,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         if (node.Control is { } control)
         {
             node.Element.DetachNative(control);
+            Core.V1Protocol.ReferenceEdgeWiring.TeardownReferenceEdges(control);
             if (node.Element is WpfElement descriptor)
                 descriptor.Release(control);
             node.Element.Modifiers.FocusTrap?.ClearContainer(control);

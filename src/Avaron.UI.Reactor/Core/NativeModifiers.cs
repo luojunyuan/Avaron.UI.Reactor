@@ -117,7 +117,52 @@ public abstract partial record Element
 
 public sealed class ElementRef
 {
-    public FrameworkElement? Current { get; internal set; }
+    private const int MaxCurrentChangedDispatchDepth = 32;
+
+    [ThreadStatic]
+    private static int s_dispatchDepth;
+
+    private FrameworkElement? _current;
+    private bool _dispatching;
+
+    /// <summary>
+    /// Raised after the mounted control changes.  The event is internal because
+    /// reference builders are the supported subscription surface; keeping the
+    /// event out of the public API prevents callers from retaining controls past
+    /// their element lifetime.
+    /// </summary>
+    internal event Action<FrameworkElement?>? CurrentChanged;
+
+    /// <summary>Number of internal reference-edge subscribers.</summary>
+    internal int CurrentChangedSubscriberCount => CurrentChanged?.GetInvocationList().Length ?? 0;
+
+    public FrameworkElement? Current
+    {
+        get => _current;
+        internal set => SetCurrent(value);
+    }
+
+    internal void SetCurrent(FrameworkElement? value)
+    {
+        if (ReferenceEquals(_current, value)) return;
+        _current = value;
+
+        var handler = CurrentChanged;
+        if (handler is null || _dispatching || s_dispatchDepth >= MaxCurrentChangedDispatchDepth)
+            return;
+
+        _dispatching = true;
+        s_dispatchDepth++;
+        try
+        {
+            handler(value);
+        }
+        finally
+        {
+            s_dispatchDepth--;
+            _dispatching = false;
+        }
+    }
 }
 
 public sealed class ElementRef<T> where T : FrameworkElement
