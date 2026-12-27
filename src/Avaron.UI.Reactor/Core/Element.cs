@@ -84,6 +84,10 @@ public sealed record ButtonElement(
     Thickness? Padding = null) : Element
 {
     public string Label { get => Text; init => Text = value; }
+    /// <summary>Optional command bound to the button's click behavior.</summary>
+    public Command? Command { get; init; }
+    /// <summary>Keeps a disabled button reachable by keyboard navigation.</summary>
+    public bool IsDisabledFocusable { get; init; }
     public Element? ContentElement { get; init; }
     public override IReadOnlyList<Element> Children => ContentElement is null ? [] : [ContentElement];
 }

@@ -14,12 +14,7 @@ public static partial class ElementExtensions
         element with { OnSelected = handler ?? throw new ArgumentNullException(nameof(handler)) };
 
     public static ButtonElement IsDisabledFocusable(this ButtonElement element, bool disabled = true) =>
-        // WinUI's IsDisabledFocusable controls whether a disabled button keeps
-        // its tab stop.  WPF uses IsTabStop for the same decision.
-        // An enabled button remains in the tab order regardless of this
-        // disabled-only modifier. A disabled button is tab reachable only
-        // when the modifier is requested.
-        element.Local(KeyboardNavigation.IsTabStopProperty, disabled || element.IsEnabled);
+        element with { IsDisabledFocusable = disabled };
 
     public static GridElement BackgroundTransition(this GridElement element, TimeSpan? duration = null) =>
         element.Local(WpfModifierProperties.BackgroundTransitionDurationProperty, duration ?? TimeSpan.FromMilliseconds(300));

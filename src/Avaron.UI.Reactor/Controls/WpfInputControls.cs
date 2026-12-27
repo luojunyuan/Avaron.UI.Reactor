@@ -756,6 +756,7 @@ public sealed record ExpanderElement(
 /// <summary>WPF RepeatButton equivalent of WinUI's RepeatButtonElement.</summary>
 public sealed record RepeatButtonElement(string Label, Action? OnClick = null) : WpfControlElement<System.Windows.Controls.Primitives.RepeatButton>
 {
+    public Command? Command { get; init; }
     public int Delay { get; init; } = 250;
     public int Interval { get; init; } = 50;
     public Element? ContentElement { get; init; }
@@ -770,7 +771,10 @@ public sealed record RepeatButtonElement(string Label, Action? OnClick = null) :
         {
             if (!state.IsPatching && state.Current is RepeatButtonElement element)
             {
-                element.OnClick?.Invoke();
+                if (element.Command is { } command)
+                    Factories.InvokeCommand(command);
+                else
+                    element.OnClick?.Invoke();
             }
         };
         control.Click += clicked;
@@ -800,6 +804,7 @@ public sealed record ToggleButtonElement(
     bool IsChecked = false,
     Action<bool>? OnIsCheckedChanged = null) : WpfControlElement<System.Windows.Controls.Primitives.ToggleButton>
 {
+    public Command? Command { get; init; }
     public bool IsThreeState { get; init; }
     public bool? CheckedState { get; init; }
     public Action<bool?>? OnCheckedStateChanged { get; init; }
@@ -818,8 +823,13 @@ public sealed record ToggleButtonElement(
                 return;
             }
 
-            element.OnIsCheckedChanged?.Invoke(control.IsChecked ?? false);
-            element.OnCheckedStateChanged?.Invoke(control.IsChecked);
+            if (element.Command is { } command)
+                Factories.InvokeCommand(command);
+            else
+            {
+                element.OnIsCheckedChanged?.Invoke(control.IsChecked ?? false);
+                element.OnCheckedStateChanged?.Invoke(control.IsChecked);
+            }
         };
         control.Checked += changed;
         control.Unchecked += changed;
@@ -1109,6 +1119,7 @@ public sealed record HyperlinkButtonElement(
     Uri? NavigateUri = null,
     Action? OnClick = null) : WpfControlElement<Button>
 {
+    public Command? Command { get; init; }
     public Element? ContentElement { get; init; }
     public bool IsEnabled { get; init; } = true;
 
@@ -1121,7 +1132,10 @@ public sealed record HyperlinkButtonElement(
         {
             if (!state.IsPatching && state.Current is HyperlinkButtonElement element)
             {
-                element.OnClick?.Invoke();
+                if (element.Command is { } command)
+                    Factories.InvokeCommand(command);
+                else
+                    element.OnClick?.Invoke();
             }
         };
         control.Click += clicked;

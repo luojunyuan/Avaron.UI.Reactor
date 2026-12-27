@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Input;
 using LinqExpression = System.Linq.Expressions.Expression;
 
 namespace Avaron.UI.Reactor;
@@ -373,7 +374,12 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             case ButtonElement buttonElement when control is Button button:
                 if (buttonElement.ContentElement is null)
                     SetIfDifferent(button, button.Content, buttonElement.Text, static (target, value) => target.Content = value);
-                SetIfDifferent(button, button.IsEnabled, buttonElement.IsEnabled, static (target, value) => target.IsEnabled = value);
+                var effectiveButtonEnabled = buttonElement.IsDisabledFocusable || buttonElement.IsEnabled;
+                SetIfDifferent(button, button.IsEnabled, effectiveButtonEnabled, static (target, value) => target.IsEnabled = value);
+                SetIfDifferent(button, KeyboardNavigation.GetIsTabStop(button), buttonElement.IsDisabledFocusable || buttonElement.IsEnabled,
+                    static (target, value) => KeyboardNavigation.SetIsTabStop(target, value));
+                SetIfDifferent(button, button.Opacity, buttonElement.IsDisabledFocusable ? 0.4 : 1d,
+                    static (target, value) => target.Opacity = value);
                 SetIfDifferent(button, button.Background, buttonElement.Background ?? SystemColors.ControlBrush, static (target, value) => target.Background = value);
                 SetIfDifferent(button, button.Foreground, buttonElement.Foreground ?? SystemColors.ControlTextBrush, static (target, value) => target.Foreground = value);
                 SetIfDifferent(button, button.Padding, buttonElement.Padding ?? new Thickness(10, 6, 10, 6), static (target, value) => target.Padding = value);
@@ -1310,7 +1316,16 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         switch (control)
         {
             case Button button:
-                button.Click += (_, _) => (state.Current as ButtonElement)?.OnClick?.Invoke();
+                button.Click += (_, _) =>
+                {
+                    if (state.Current is ButtonElement element && !element.IsDisabledFocusable)
+                    {
+                        if (element.Command is { } command)
+                            Factories.InvokeCommand(command);
+                        else
+                            element.OnClick?.Invoke();
+                    }
+                };
                 break;
 
             case TextBox textBox:
