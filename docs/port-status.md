@@ -62,6 +62,8 @@ WPF 已有组件宿主、不可变元素、按 key 协调、基本 Hooks、异�
 
 ## 升级固定版本
 
+日常检查还会逐条保护 `compatibility/signature-baseline.json` 列出的签名。它按上游 API 索引的 Git 对象和行号标识声明。丢失已匹配的重载、参数名或默认值时，即使新增同等数量的匹配项也会失败。该文件不授予行为验收。运行 inventory 或 full 会生成 `artifacts/compatibility/signature-baseline.next.json`，仅供复核。实施任务禁止更新基线。维护者在独立变更中检查差异，并在升级索引时按完整声明重新核对保护范围。
+
 保留主仓库与上游子模块的独立历史。首次运行脚本会拉取锁定的两个 tag，之后复用本地版本。若子模块已初始化却与主仓库记录不一致，先确认无本地工作，再执行 `git submodule update --init -- upstream/Microsoft.UI.Reactor`。
 
 先用 `git -C upstream/Microsoft.UI.Reactor fetch --depth=1 origin tag <新tag>` 获取明确版本，再运行 `.\verify.ps1 upgrade <新tag>`。检查输出的 `artifacts/compatibility/upgrade.json`、上游 CHANGELOG、规格、源码及测试差异，尤其要看没有改 API 的行为变化。

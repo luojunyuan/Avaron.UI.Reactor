@@ -13,7 +13,7 @@ try {
     $package = $Mode -eq 'package'
     if ($package) { $Mode = 'full' }
     if ($Mode -in @('inventory', 'wpf', 'full', 'release')) {
-        foreach ($artifact in @('index.html', 'report.json', 'summary.md', 'Wpf.json', 'WinUI.json', 'signature-gaps.csv')) {
+        foreach ($artifact in @('index.html', 'report.json', 'summary.md', 'Wpf.json', 'WinUI.json', 'signature-gaps.csv', 'signature-baseline.next.json')) {
             $file = Join-Path 'artifacts/compatibility' $artifact
             if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
         }

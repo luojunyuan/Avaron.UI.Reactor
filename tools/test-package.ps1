@@ -115,7 +115,7 @@ try {
         } else {
             $contents += 'index.html','report.json','summary.md','Wpf.json','WinUI.json','signature-gaps.csv' |
                 ForEach-Object { Join-Path $dir $_ }
-            $contents += 'docs/package/README.md','docs/port-status.md','compatibility/upstream.lock.json'
+            $contents += 'docs/package/README.md','docs/port-status.md','compatibility/upstream.lock.json','compatibility/signature-baseline.json'
             $zip = Join-Path $stage 'verified.zip'
             Compress-Archive -LiteralPath $contents -DestinationPath $zip
             Move-Item -LiteralPath $zip -Destination $bundle
