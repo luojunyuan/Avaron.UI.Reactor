@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 
 namespace Avaron.UI.Reactor;
@@ -16,7 +17,10 @@ public sealed record KeyboardAcceleratorData(Key Key, ModifierKeys Modifiers = M
 
 public sealed record MenuBarItemData(string Title, MenuFlyoutItemBase[] Items);
 
-public abstract record MenuFlyoutItemBase;
+public abstract record MenuFlyoutItemBase
+{
+    public Diagnostics.SourceLocation? CallSite { get; init; }
+}
 
 public record MenuFlyoutItemData(string Text, Action? OnClick = null, string? Icon = null) : MenuFlyoutItemBase
 {
@@ -81,44 +85,48 @@ internal sealed record MenuNativeItemElement(MenuFlyoutItemBase Data) : WpfEleme
         if (control is Separator)
             return;
         var item = (MenuItem)control;
+        item.Click -= OnClick;
+        item.Checked -= OnChecked;
+        item.Unchecked -= OnUnchecked;
+        var state = MenuItemStates.Get(item);
+        state.Click = null;
+        state.CheckedChanged = null;
+        state.Suppress = false;
         switch (Data)
         {
             case MenuFlyoutItemData menu:
                 item.Header = menu.Text;
                 item.IsEnabled = menu.IsEnabled;
                 item.IsCheckable = false;
+                item.IsChecked = false;
+                item.Tag = null;
                 item.InputGestureText = menu.KeyboardAccelerators?.FirstOrDefault()?.ToString();
-                var state = MenuItemStates.Get(item);
                 state.Click = menu.OnClick;
-                state.CheckedChanged = null;
-                if (previous is null)
-                    item.Click += OnClick;
+                item.Click += OnClick;
                 break;
 
             case MenuFlyoutSubItemData sub:
                 item.Header = sub.Text;
                 item.IsEnabled = true;
                 item.IsCheckable = false;
-                if (previous is null)
-                    item.Click += OnClick;
-                MenuItemStates.Get(item).Click = null;
+                item.IsChecked = false;
+                item.InputGestureText = null;
+                item.Tag = null;
+                item.Click += OnClick;
                 break;
 
             case ToggleMenuFlyoutItemData toggle:
                 item.Header = toggle.Text;
                 item.IsEnabled = true;
                 item.IsCheckable = true;
-                var toggleState = MenuItemStates.Get(item);
-                toggleState.CheckedChanged = toggle.OnIsCheckedChanged;
-                toggleState.Click = null;
-                toggleState.Suppress = true;
+                item.InputGestureText = null;
+                item.Tag = null;
+                state.CheckedChanged = toggle.OnIsCheckedChanged;
+                state.Suppress = true;
                 item.IsChecked = toggle.IsChecked;
-                toggleState.Suppress = false;
-                if (previous is null)
-                {
-                    item.Checked += OnChecked;
-                    item.Unchecked += OnUnchecked;
-                }
+                state.Suppress = false;
+                item.Checked += OnChecked;
+                item.Unchecked += OnUnchecked;
                 break;
 
             case RadioMenuFlyoutItemData radio:
@@ -127,13 +135,24 @@ internal sealed record MenuNativeItemElement(MenuFlyoutItemBase Data) : WpfEleme
                 item.IsCheckable = true;
                 item.IsChecked = radio.IsChecked;
                 item.Tag = radio.GroupName;
-                var radioState = MenuItemStates.Get(item);
-                radioState.Click = radio.OnClick;
-                radioState.CheckedChanged = null;
-                if (previous is null)
-                    item.Click += OnClick;
+                item.InputGestureText = null;
+                state.Click = radio.OnClick;
+                item.Click += OnClick;
                 break;
         }
+    }
+
+    internal override void Release(FrameworkElement control)
+    {
+        if (control is not MenuItem item)
+            return;
+        item.Click -= OnClick;
+        item.Checked -= OnChecked;
+        item.Unchecked -= OnUnchecked;
+        var state = MenuItemStates.Get(item);
+        state.Click = null;
+        state.CheckedChanged = null;
+        state.Suppress = false;
     }
 
     private static void OnClick(object sender, RoutedEventArgs _)
@@ -198,6 +217,9 @@ public sealed record MenuFlyoutElement : WpfElement
         this.Items = Items ?? throw new ArgumentNullException(nameof(Items));
     }
 
+    public void Deconstruct(out Element Target, out MenuFlyoutItemBase[] Items) =>
+        (Target, Items) = (this.Target, this.Items);
+
     public override IReadOnlyList<Element> Children => [Target];
 
     internal override FrameworkElement Create() => new ContentControl();
@@ -207,31 +229,87 @@ public sealed record MenuFlyoutElement : WpfElement
         // The reconciler assigns Target to ContentControl.Content.  Rebuild the
         // context menu from immutable data so callback updates are immediate.
         var host = (ContentControl)control;
+        if (host.ContextMenu is { } previousMenu)
+            MenuNativeBuilder.ReleaseContextMenu(previousMenu);
         host.ContextMenu = MenuNativeBuilder.CreateContextMenu(Items);
+    }
+
+    internal override void Release(FrameworkElement control)
+    {
+        if (control is ContentControl host && host.ContextMenu is { } menu)
+        {
+            MenuNativeBuilder.ReleaseContextMenu(menu);
+            host.ContextMenu = null;
+        }
     }
 }
 
 /// <summary>Standalone menu item collection, useful as a ContentControl slot.</summary>
 public sealed record MenuFlyoutContentElement(MenuFlyoutItemBase[] Items) : WpfElement
 {
+    public FlyoutPlacementMode Placement { get; init; } = FlyoutPlacementMode.Auto;
     public override IReadOnlyList<Element> Children =>
         Items.Select(item => (Element)new MenuNativeItemElement(item)).ToArray();
 
     internal override FrameworkElement Create() => new ContextMenu();
-    internal override void Patch(FrameworkElement control, Element? previous) { }
+    internal override void Patch(FrameworkElement control, Element? previous) =>
+        ((ContextMenu)control).Placement = Placement switch
+        {
+            FlyoutPlacementMode.Left => PlacementMode.Left,
+            FlyoutPlacementMode.Right => PlacementMode.Right,
+            FlyoutPlacementMode.Top => PlacementMode.Top,
+            _ => PlacementMode.Bottom,
+        };
+
+    internal override void Release(FrameworkElement control)
+    {
+        if (control is ContextMenu menu)
+        {
+            menu.IsOpen = false;
+            menu.Items.Clear();
+        }
+    }
 }
 
 internal static class MenuNativeBuilder
 {
+    private sealed class ContextMenuState
+    {
+        private readonly List<Action> _cleanup = [];
+
+        public void Add(Action cleanup) => _cleanup.Add(cleanup);
+
+        public void Dispose()
+        {
+            for (var i = _cleanup.Count - 1; i >= 0; --i)
+                _cleanup[i]();
+            _cleanup.Clear();
+        }
+    }
+
+    private static readonly ConditionalWeakTable<ContextMenu, ContextMenuState> States = new();
+
     public static ContextMenu CreateContextMenu(IEnumerable<MenuFlyoutItemBase> items)
     {
         var menu = new ContextMenu();
+        var state = States.GetOrCreateValue(menu);
         foreach (var item in items)
-            menu.Items.Add(CreateItem(item));
+            menu.Items.Add(CreateItem(item, state));
         return menu;
     }
 
-    private static object CreateItem(MenuFlyoutItemBase data)
+    public static void ReleaseContextMenu(ContextMenu menu)
+    {
+        if (States.TryGetValue(menu, out var state))
+        {
+            state.Dispose();
+            States.Remove(menu);
+        }
+        menu.IsOpen = false;
+        menu.Items.Clear();
+    }
+
+    private static object CreateItem(MenuFlyoutItemBase data, ContextMenuState state)
     {
         if (data is MenuFlyoutSeparatorData)
             return new Separator();
@@ -242,25 +320,33 @@ internal static class MenuNativeBuilder
             case MenuFlyoutItemData menu:
                 item.Header = menu.Text;
                 item.IsEnabled = menu.IsEnabled;
-                item.Click += (_, _) => menu.OnClick?.Invoke();
+                RoutedEventHandler click = (_, _) => menu.OnClick?.Invoke();
+                item.Click += click;
+                state.Add(() => item.Click -= click);
                 break;
             case MenuFlyoutSubItemData sub:
                 item.Header = sub.Text;
                 foreach (var child in sub.Items)
-                    item.Items.Add(CreateItem(child));
+                    item.Items.Add(CreateItem(child, state));
                 break;
             case ToggleMenuFlyoutItemData toggle:
                 item.Header = toggle.Text;
                 item.IsCheckable = true;
                 item.IsChecked = toggle.IsChecked;
-                item.Checked += (_, _) => toggle.OnIsCheckedChanged?.Invoke(true);
-                item.Unchecked += (_, _) => toggle.OnIsCheckedChanged?.Invoke(false);
+                RoutedEventHandler checkedHandler = (_, _) => toggle.OnIsCheckedChanged?.Invoke(true);
+                RoutedEventHandler uncheckedHandler = (_, _) => toggle.OnIsCheckedChanged?.Invoke(false);
+                item.Checked += checkedHandler;
+                item.Unchecked += uncheckedHandler;
+                state.Add(() => item.Checked -= checkedHandler);
+                state.Add(() => item.Unchecked -= uncheckedHandler);
                 break;
             case RadioMenuFlyoutItemData radio:
                 item.Header = radio.Text;
                 item.IsCheckable = true;
                 item.IsChecked = radio.IsChecked;
-                item.Click += (_, _) => radio.OnClick?.Invoke();
+                RoutedEventHandler radioClick = (_, _) => radio.OnClick?.Invoke();
+                item.Click += radioClick;
+                state.Add(() => item.Click -= radioClick);
                 break;
         }
         return item;
