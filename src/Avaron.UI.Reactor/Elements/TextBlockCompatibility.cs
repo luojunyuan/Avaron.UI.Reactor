@@ -5,10 +5,7 @@ using System.Windows.Media;
 
 namespace Avaron.UI.Reactor;
 
-// These members mirror the preview.19 TextBlock descriptor that WPF does not
-// provide on the primary compatibility constructor.  The legacy constructor
-// keeps its concrete defaults for existing WPF callers; optional descriptor
-// state is applied by the reconciler when present.
+// Optional descriptor state is applied and cleared by the WPF renderer.
 public sealed partial record TextBlockElement
 {
     public FontFamily? FontFamily { get; init; }

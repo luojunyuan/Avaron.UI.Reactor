@@ -144,8 +144,17 @@ public class RelativePanel : Canvas
     }
 }
 
-public sealed record RelativePanelElement(Element[] Items) : WpfElement
+public sealed record RelativePanelElement : WpfElement
 {
+    public Element[] Items { get; init; }
+
+    public RelativePanelElement(Element[] Children)
+    {
+        Items = Children ?? throw new ArgumentNullException(nameof(Children));
+    }
+
+    public void Deconstruct(out Element[] Children) => Children = Items;
+
     public override IReadOnlyList<Element> Children => Items;
     internal override FrameworkElement Create() => new RelativePanel();
     internal override void Patch(FrameworkElement control, Element? previous) => ((RelativePanel)control).CurrentElement = this;

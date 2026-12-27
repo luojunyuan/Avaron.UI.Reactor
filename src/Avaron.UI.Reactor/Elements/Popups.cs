@@ -182,14 +182,25 @@ public sealed record SplitButtonElement(string Label, Action? OnClick = null, El
 public sealed record ToggleSplitButtonElement(string Label, Optional<bool> IsChecked = default,
     Action<bool>? OnIsCheckedChanged = null, Element? Flyout = null) : DropDownButtonElement(Label, Flyout)
 {
+    public Command? Command { get; init; }
     public override IReadOnlyList<Element> Children =>
-        [HStack(0, ToggleButton(ContentElement ?? TextBlock(Label), IsChecked.GetValueOrDefault(), OnIsCheckedChanged),
+        [HStack(0, Command is { } command
+                ? ToggleButton(command, IsChecked.GetValueOrDefault())
+                : ToggleButton(ContentElement ?? TextBlock(Label), IsChecked.GetValueOrDefault(), OnIsCheckedChanged),
             Flyout is null ? null : Factories.Flyout(Button("▾"), Flyout))];
 }
 
-public sealed record CommandBarFlyoutElement(Element Target, AppBarItemBase[]? PrimaryCommands, AppBarItemBase[]? SecondaryCommands) : WpfElement
+public sealed record CommandBarFlyoutElement(Element Target, AppBarItemBase[]? PrimaryCommands = null,
+    AppBarItemBase[]? SecondaryCommands = null) : WpfElement
 {
-    public override IReadOnlyList<Element> Children => [Flyout(Target, CommandBar(PrimaryCommands, SecondaryCommands))];
+    public FlyoutPlacementMode Placement { get; init; } = FlyoutPlacementMode.Auto;
+    public bool IsOpen { get; init; }
+    public override IReadOnlyList<Element> Children =>
+        [Flyout(Target, CommandBar(PrimaryCommands, SecondaryCommands)) with
+        {
+            Placement = Placement,
+            IsOpen = IsOpen,
+        }];
     internal override FrameworkElement Create() => new Border();
     internal override void Patch(FrameworkElement control, Element? previous) => control.SnapsToDevicePixels = true;
 }
@@ -224,7 +235,10 @@ public static partial class Factories
         Action<bool>? onIsCheckedChanged = null, Element? flyout = null) =>
         new("", isChecked, onIsCheckedChanged, flyout) { ContentElement = content };
     public static ToggleSplitButtonElement ToggleSplitButton(Command command, Optional<bool> isChecked = default, Element? flyout = null) =>
-        new ToggleSplitButtonElement(command.Label, isChecked, _ => InvokeCommand(command), flyout).IsEnabled(command.IsEnabled);
+        new ToggleSplitButtonElement(command.Label, isChecked, null, flyout)
+        {
+            Command = command,
+        }.IsEnabled(command.IsEnabled);
 }
 
 public static partial class ElementExtensions

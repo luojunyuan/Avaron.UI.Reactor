@@ -9,8 +9,17 @@ namespace Avaron.UI.Reactor;
 /// A Yoga-backed flex container.  WPF children are reconciled normally and
 /// the native <see cref="FlexPanel"/> performs the actual layout.
 /// </summary>
-public sealed record FlexElement(Element[] Items) : WpfElement
+public sealed record FlexElement : WpfElement
 {
+    public Element[] Items { get; init; }
+
+    public FlexElement(Element[] Children)
+    {
+        Items = Children ?? throw new ArgumentNullException(nameof(Children));
+    }
+
+    public void Deconstruct(out Element[] Children) => Children = Items;
+
     public FlexDirection Direction { get; init; } = FlexDirection.Row;
     public FlexJustify JustifyContent { get; init; } = FlexJustify.FlexStart;
     public FlexAlign AlignItems { get; init; } = FlexAlign.Stretch;

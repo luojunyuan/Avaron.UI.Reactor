@@ -243,8 +243,7 @@ internal static class TextBlockRendering
     {
         if (!StringComparer.Ordinal.Equals(target.Text, element.Text))
             target.Text = element.Text;
-        if (target.FontSize != element.FontSize)
-            target.FontSize = element.FontSize;
+        ApplyNullable(target, TextBlock.FontSizeProperty, element.FontSize, previous?.FontSize);
         var weight = element.Weight ?? FontWeights.Normal;
         if (target.FontWeight != weight)
             target.FontWeight = weight;
@@ -252,8 +251,8 @@ internal static class TextBlockRendering
         ApplyNullable(target, TextBlock.FontFamilyProperty, element.FontFamily, previous?.FontFamily);
         ApplyNullable(target, TextBlock.FontStyleProperty, element.FontStyle, previous?.FontStyle);
         ApplyNullable(target, FrameworkElement.HorizontalAlignmentProperty, element.HorizontalAlignment, previous?.HorizontalAlignment);
-        if (target.TextWrapping != element.TextWrapping)
-            target.TextWrapping = element.TextWrapping;
+        ApplyNullable(target, TextBlock.TextWrappingProperty, element.TextWrapping, previous?.TextWrapping);
+        ApplyNullable(target, TextBlock.TextAlignmentProperty, element.TextAlignment, previous?.TextAlignment);
         ApplyNullable(target, TextBlock.TextTrimmingProperty, element.TextTrimming, previous?.TextTrimming);
         ApplyNullable(target, TextBlock.LineHeightProperty, element.LineHeight, previous?.LineHeight);
         ApplyNullable(target, TextBlock.TextDecorationsProperty, element.TextDecorations, previous?.TextDecorations);

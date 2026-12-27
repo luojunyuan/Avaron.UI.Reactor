@@ -22,18 +22,20 @@ internal static class SuggestChecks
 
     private static async Task CheckSearchManager()
     {
-        var cancelled = false;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         async Task<IReadOnlyList<string>> Search(string query, CancellationToken token)
         {
             if (query == "old")
             {
                 try
                 {
-                    await Task.Delay(250, token);
+                    started.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
                 }
                 catch (OperationCanceledException)
                 {
-                    cancelled = true;
+                    cancelled.TrySetResult();
                     throw;
                 }
             }
@@ -47,11 +49,11 @@ internal static class SuggestChecks
 
         using var manager = new SearchManager<string>(Search, debounceMs: 5);
         manager.Search("old");
-        await Task.Delay(35);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         manager.Search("new");
         await WaitUntil(() => manager.State == SearchState.Results);
         Require(manager.Results is ["new"], "SearchManager published a stale result.");
-        Require(cancelled, "SearchManager did not cancel the superseded query.");
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         manager.Search("empty");
         await WaitUntil(() => manager.State == SearchState.Empty);
@@ -73,7 +75,8 @@ internal static class SuggestChecks
 
     private static async Task CheckMountedComboBox(ReactorHost host)
     {
-        var cancelled = false;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var chosen = string.Empty;
         async Task<IReadOnlyList<string>> Search(string query, CancellationToken token)
         {
@@ -81,11 +84,12 @@ internal static class SuggestChecks
             {
                 try
                 {
-                    await Task.Delay(250, token);
+                    started.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
                 }
                 catch (OperationCanceledException)
                 {
-                    cancelled = true;
+                    cancelled.TrySetResult();
                     throw;
                 }
             }
@@ -121,10 +125,10 @@ internal static class SuggestChecks
         Require(chosen == "a-two", "AutoSuggest did not report the selected suggestion.");
 
         combo.Text = "pending";
-        await Task.Delay(30);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         host.Mount(new SingleElement(TextBlock("replacement")));
         await host.WaitForIdleAsync();
-        Require(cancelled, "AutoSuggest did not cancel its query when unmounted.");
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     private static async Task WaitUntil(Func<bool> condition)

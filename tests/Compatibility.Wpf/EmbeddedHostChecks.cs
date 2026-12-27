@@ -83,5 +83,28 @@ internal static class EmbeddedHostChecks
         var source = new SourceLocation(FilePath: "test.cs", LineNumber: 5, ColumnNumber: 7);
         Require(source.Line == 5 && source.Column == 7 && new Ref<int>(initial: 4).Current == 4,
             "Named reference and source-location arguments failed.");
+        CheckBasicDescriptors();
+    }
+
+    private static void CheckBasicDescriptors()
+    {
+        using var engine = new Reconciler();
+        var text = new TextBlockElement(Content: "first");
+        var styled = text with { FontSize = 31, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        var first = new BorderElement(Child: styled) { CornerRadius = 4, BorderThickness = 3 };
+        var native = (Border)engine.Mount(first, static () => { })!;
+        var label = (TextBlock)native.Child;
+        Require(label.FontSize == 31 && label.TextWrapping == TextWrapping.Wrap &&
+            label.TextAlignment == TextAlignment.Center && native.CornerRadius == new CornerRadius(4) &&
+            native.BorderThickness == new Thickness(3), "Text and border record properties were not applied.");
+        var next = Border(text, borderThickness: new Thickness(1, 2, 3, 4), cornerRadius: new CornerRadius(4, 3, 2, 1));
+        engine.Reconcile(first, next, native, static () => { });
+        Require(native.Child == label && label.ReadLocalValue(System.Windows.Controls.TextBlock.FontSizeProperty) == DependencyProperty.UnsetValue &&
+            label.TextWrapping == TextWrapping.NoWrap && label.TextAlignment == TextAlignment.Left &&
+            native.BorderThickness == new Thickness(1, 2, 3, 4) && native.CornerRadius == new CornerRadius(4, 3, 2, 1),
+            "Reconciliation must clear removed text values and retain per-edge WPF dimensions.");
+        var (caption, click) = new ButtonElement(Label: "continue", OnClick: null);
+        Require(caption == "continue" && click is null && ThreeStateCheckBox(true).CheckedState is true,
+            "Button deconstruction or three-state initialization changed.");
     }
 }

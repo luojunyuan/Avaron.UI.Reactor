@@ -62,7 +62,12 @@ public static partial class Factories
 
     public static CheckBoxElement ThreeStateCheckBox(Optional<bool?> checkedState = default,
         Action<bool?>? onCheckedStateChanged = null, string? label = null) =>
-        new(checkedState, Label: label) { IsThreeState = true, OnCheckedStateChanged = onCheckedStateChanged };
+        new(checkedState, Label: label)
+        {
+            IsThreeState = true,
+            CheckedState = checkedState.GetValueOrDefault(),
+            OnCheckedStateChanged = onCheckedStateChanged
+        };
 
     public static CheckBoxElement ThreeStateCheckBox(Optional<bool?> checkedState,
         Action<bool?>? onCheckedStateChanged, Element content) =>

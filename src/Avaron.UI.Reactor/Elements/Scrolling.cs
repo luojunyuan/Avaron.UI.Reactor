@@ -175,7 +175,7 @@ public static partial class ElementExtensions
     public static PopupElement Offset(this PopupElement el, double horizontal, double vertical) =>
         el with { HorizontalOffset = horizontal, VerticalOffset = vertical };
     public static PasswordBoxElement PasswordChar(this PasswordBoxElement el, string passwordChar) =>
-        passwordChar is { Length: 1 } ? el.Local(PasswordBox.PasswordCharProperty, passwordChar[0])
+        passwordChar is { Length: 1 } ? el with { PasswordChar = passwordChar }
             : throw new ArgumentException("WPF supports one masking character.", nameof(passwordChar));
     public static NumberBoxElement Focus(this NumberBoxElement el, FocusManager fm, string fieldName, bool autoFocus = false) =>
         el.FocusMeta(fm, fieldName, autoFocus);

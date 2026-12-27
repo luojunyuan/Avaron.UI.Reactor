@@ -275,15 +275,18 @@ internal static class ModifierRuntime
 
     internal static void AfterLocalValues(FrameworkElement control, Element element)
     {
-        if (control is PasswordBox passwordBox &&
-            element.LocalValues.TryGetValue(WpfModifierProperties.PasswordRevealModeProperty, out var reveal) &&
-            reveal is PasswordRevealMode mode)
+        if (control is PasswordBox passwordBox)
         {
-            ApplyPasswordReveal(passwordBox, mode);
-        }
-        else if (control is PasswordBox resetPassword)
-        {
-            ApplyPasswordReveal(resetPassword, PasswordRevealMode.Hidden);
+            var mode = element is PasswordBoxElement passwordElement
+                ? passwordElement.PasswordRevealMode
+                : element.LocalValues.TryGetValue(WpfModifierProperties.PasswordRevealModeProperty, out var reveal) &&
+                  reveal is PasswordRevealMode localMode
+                    ? localMode
+                    : PasswordRevealMode.Hidden;
+            var mask = element is PasswordBoxElement { PasswordChar: { Length: 1 } passwordChar }
+                ? passwordChar[0]
+                : '\u25CF';
+            ApplyPasswordReveal(passwordBox, mode, mask);
         }
 
         if (control is TextBox textBox && element is NumberBoxElement number &&
@@ -475,9 +478,9 @@ internal static class ModifierRuntime
         }
     }
 
-    private static void ApplyPasswordReveal(PasswordBox passwordBox, PasswordRevealMode mode)
+    private static void ApplyPasswordReveal(PasswordBox passwordBox, PasswordRevealMode mode, char mask)
     {
-        passwordBox.PasswordChar = '\u25CF';
+        passwordBox.PasswordChar = mask;
         if (mode != PasswordRevealMode.Peek)
         {
             ClearPasswordReveal(passwordBox);
@@ -519,7 +522,6 @@ internal static class ModifierRuntime
         if (state.PasswordChanged is not null)
             passwordBox.PasswordChanged -= state.PasswordChanged;
         RemovePasswordRevealAdorner(passwordBox, state);
-        passwordBox.PasswordChar = '\u25CF';
         PasswordReveals.Remove(passwordBox);
     }
 

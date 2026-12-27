@@ -5,13 +5,20 @@ using Path = System.Windows.Shapes.Path;
 
 namespace Avaron.UI.Reactor;
 
-public sealed record RectangleElement : WpfElement
+public sealed record RectangleElement(
+    Brush? Fill = null,
+    double? RadiusX = null,
+    double? RadiusY = null,
+    Brush? Stroke = null,
+    double? StrokeThickness = null) : WpfElement
 {
-    public Brush? Fill { get; init; }
-    public Brush? Stroke { get; init; }
-    public double? StrokeThickness { get; init; }
-    public double? RadiusX { get; init; }
-    public double? RadiusY { get; init; }
+    public Action<Rectangle>[] Setters { get; init; } = [];
+    public RectangleElement Set(Action<Rectangle> configure) => this with { Setters = [.. Setters, configure] };
+    public static RectangleElement Rectangle(Brush? fill = null, double? radiusX = null,
+        double? radiusY = null, Brush? stroke = null, double? strokeThickness = null) =>
+        new(fill, radiusX, radiusY, stroke, strokeThickness);
+
+    public RectangleElement() : this(null, null, null, null, null) { }
 
     internal override FrameworkElement Create() => new Rectangle();
     internal override void Patch(FrameworkElement control, Element? previous)
@@ -22,14 +29,21 @@ public sealed record RectangleElement : WpfElement
         shape.StrokeThickness = StrokeThickness ?? 1;
         shape.RadiusX = RadiusX ?? 0;
         shape.RadiusY = RadiusY ?? 0;
+        Reconciler.ApplySetters(Setters, shape);
     }
 }
 
-public sealed record EllipseElement : WpfElement
+public sealed record EllipseElement(
+    Brush? Fill = null,
+    Brush? Stroke = null,
+    double? StrokeThickness = null) : WpfElement
 {
-    public Brush? Fill { get; init; }
-    public Brush? Stroke { get; init; }
-    public double? StrokeThickness { get; init; }
+    public Action<Ellipse>[] Setters { get; init; } = [];
+    public EllipseElement Set(Action<Ellipse> configure) => this with { Setters = [.. Setters, configure] };
+    public static EllipseElement Ellipse(Brush? fill = null, Brush? stroke = null,
+        double? strokeThickness = null) => new(fill, stroke, strokeThickness);
+
+    public EllipseElement() : this(null, null, null) { }
 
     internal override FrameworkElement Create() => new Ellipse();
     internal override void Patch(FrameworkElement control, Element? previous)
@@ -38,6 +52,7 @@ public sealed record EllipseElement : WpfElement
         shape.Fill = Fill;
         shape.Stroke = Stroke;
         shape.StrokeThickness = StrokeThickness ?? 1;
+        Reconciler.ApplySetters(Setters, shape);
     }
 }
 
@@ -124,7 +139,7 @@ public static partial class Factories
 public static partial class ElementExtensions
 {
     public static RectangleElement Set(this RectangleElement el, Action<Rectangle> configure) =>
-        el.ConfigureNative(c => configure((Rectangle)c));
+        el.Set(configure);
     public static RectangleElement Fill(this RectangleElement el, Brush brush) => el with { Fill = brush };
     public static RectangleElement Stroke(this RectangleElement el, Brush brush) => el with { Stroke = brush };
     public static RectangleElement StrokeThickness(this RectangleElement el, double thickness) => el with { StrokeThickness = thickness };
@@ -132,7 +147,7 @@ public static partial class ElementExtensions
     public static RectangleElement RadiusY(this RectangleElement el, double radiusY) => el with { RadiusY = radiusY };
 
     public static EllipseElement Set(this EllipseElement el, Action<Ellipse> configure) =>
-        el.ConfigureNative(c => configure((Ellipse)c));
+        el.Set(configure);
     public static EllipseElement Fill(this EllipseElement el, Brush brush) => el with { Fill = brush };
     public static EllipseElement Stroke(this EllipseElement el, Brush brush) => el with { Stroke = brush };
     public static EllipseElement StrokeThickness(this EllipseElement el, double thickness) => el with { StrokeThickness = thickness };

@@ -80,27 +80,45 @@ public abstract partial record Element
     public virtual IReadOnlyList<Element> Children => Array.Empty<Element>();
 }
 
-public sealed partial record TextBlockElement(
-    string Text,
-    double FontSize = 14,
-    FontWeight? Weight = null,
-    Brush? Foreground = null,
-    TextWrapping TextWrapping = TextWrapping.NoWrap,
-    TextAlignment TextAlignment = TextAlignment.Left) : Element
+public sealed partial record TextBlockElement(string Content) : Element
 {
-    public string Content { get => Text; init => Text = value; }
+    public TextBlockElement(string Text, double? FontSize = null, FontWeight? Weight = null,
+        Brush? Foreground = null, TextWrapping? TextWrapping = null, TextAlignment? TextAlignment = null)
+        : this(Text)
+    {
+        this.FontSize = FontSize;
+        this.Weight = Weight;
+        this.Foreground = Foreground;
+        this.TextWrapping = TextWrapping;
+        this.TextAlignment = TextAlignment;
+    }
+
+    public string Text { get => Content; init => Content = value; }
+    public double? FontSize { get; init; }
+    public FontWeight? Weight { get; init; }
+    public Brush? Foreground { get; init; }
+    public TextWrapping? TextWrapping { get; init; }
+    public TextAlignment? TextAlignment { get; init; }
     internal AutomationHeadingLevel HeadingLevel { get; init; }
 }
 
-public sealed record ButtonElement(
-    string Text,
-    Action? OnClick = null,
-    bool IsEnabled = true,
-    Brush? Background = null,
-    Brush? Foreground = null,
-    Thickness? Padding = null) : Element(Padding)
+public sealed record ButtonElement(string Label, Action? OnClick = null) : Element
 {
-    public string Label { get => Text; init => Text = value; }
+    public ButtonElement(string Label) : this(Label, null) { }
+
+    public ButtonElement(string Text, Action? OnClick = null, bool IsEnabled = true,
+        Brush? Background = null, Brush? Foreground = null, Thickness? Padding = null) : this(Text, OnClick)
+    {
+        this.IsEnabled = IsEnabled;
+        this.Background = Background;
+        this.Foreground = Foreground;
+        if (Padding is not null) this.Padding = Padding;
+    }
+
+    public string Text { get => Label; init => Label = value; }
+    public bool IsEnabled { get; init; } = true;
+    public Brush? Background { get; init; }
+    public Brush? Foreground { get; init; }
     /// <summary>Optional command bound to the button's click behavior.</summary>
     public Command? Command { get; init; }
     /// <summary>Keeps a disabled button reachable by keyboard navigation.</summary>
@@ -211,7 +229,7 @@ public sealed record CheckBoxElement(
     }
     public bool IsEnabled { get; init; } = true;
     public bool IsThreeState { get; init; }
-    public bool? CheckedState => IsChecked.GetValueOrDefault();
+    public bool? CheckedState { get; init; }
     public Action<bool?>? OnCheckedStateChanged { get; init; }
     public Element? ContentElement { get; init; }
     public override IReadOnlyList<Element> Children => ContentElement is null ? [] : [ContentElement];
@@ -255,10 +273,19 @@ public record StackPanelElement(
     public override IReadOnlyList<Element> Children => Items;
 }
 
-public sealed record StackElement(Orientation Orientation, IReadOnlyList<Element> Items, double Spacing = 8)
-    : StackPanelElement(Orientation, Items, Spacing)
+public sealed record StackElement : StackPanelElement
 {
-    public StackElement(Orientation Orientation, Element[] Children) : this(Orientation, Children, 8) { }
+    public StackElement(Orientation Orientation, Element[] Children)
+        : this(Orientation, Children, 8) { }
+
+    public StackElement(Orientation Orientation, Element[] Children, double Spacing = 8)
+        : base(Orientation, Children ?? throw new ArgumentNullException(nameof(Children)), Spacing) { }
+
+    public StackElement(Orientation Orientation, IReadOnlyList<Element> Items, double Spacing = 8)
+        : base(Orientation, Items ?? throw new ArgumentNullException(nameof(Items)), Spacing) { }
+
+    public void Deconstruct(out Orientation Orientation, out Element[] Children) =>
+        (Orientation, Children) = (this.Orientation, Items as Element[] ?? Items.ToArray());
 
     public HorizontalAlignment? HorizontalAlignment
     {
@@ -272,8 +299,6 @@ public sealed record StackElement(Orientation Orientation, IReadOnlyList<Element
         init => Modifiers = Modifiers with { VerticalAlignment = value };
     }
 
-    public void Deconstruct(out Orientation Orientation, out Element[] Children) =>
-        (Orientation, Children) = (this.Orientation, Items as Element[] ?? Items.ToArray());
 }
 
 public sealed record GridElement(
@@ -281,6 +306,12 @@ public sealed record GridElement(
     IReadOnlyList<GridLength> Columns,
     IReadOnlyList<GridLength> Rows) : Element
 {
+    public GridElement(
+        Element[] Children,
+        IReadOnlyList<GridLength> Columns,
+        IReadOnlyList<GridLength> Rows)
+        : this((IReadOnlyList<Element>)(Children ?? throw new ArgumentNullException(nameof(Children))), Columns, Rows) { }
+
     public GridElement(GridDefinition Definition, Element[] Children)
         : this(Children, Array.ConvertAll(Definition.Columns, static track => (GridLength)track),
             Array.ConvertAll(Definition.Rows, static track => (GridLength)track)) => this.Definition = Definition;
@@ -301,14 +332,32 @@ public sealed record GridElement(
     public override IReadOnlyList<Element> Children => Items;
 }
 
-public sealed record BorderElement(
-    Element? Child,
-    Brush? Background = null,
-    Brush? BorderBrush = null,
-    Thickness? BorderThickness = null,
-    CornerRadius? CornerRadius = null,
-    Thickness? Padding = null) : Element(Padding)
+public sealed record BorderElement(Element? Child) : Element
 {
+    public BorderElement(Element? Child, Brush? Background = null, Brush? BorderBrush = null,
+        Thickness? BorderThickness = null, CornerRadius? CornerRadius = null, Thickness? Padding = null) : this(Child)
+    {
+        this.Background = Background;
+        this.BorderBrush = BorderBrush;
+        if (BorderThickness is { } t)
+        {
+            if (t.Left == t.Top && t.Left == t.Right && t.Left == t.Bottom) this.BorderThickness = t.Left;
+            else NativeThickness = t;
+        }
+        if (CornerRadius is { } r)
+        {
+            if (r.TopLeft == r.TopRight && r.TopLeft == r.BottomLeft && r.TopLeft == r.BottomRight) this.CornerRadius = r.TopLeft;
+            else NativeRadius = r;
+        }
+        if (Padding is not null) this.Padding = Padding;
+    }
+
+    public Brush? Background { get; init; }
+    public Brush? BorderBrush { get; init; }
+    public double? BorderThickness { get; init; }
+    public double? CornerRadius { get; init; }
+    internal Thickness? NativeThickness { get; init; }
+    internal CornerRadius? NativeRadius { get; init; }
     public override IReadOnlyList<Element> Children => Child is null ? Array.Empty<Element>() : [Child];
 }
 
