@@ -6,6 +6,7 @@
 /tests/ @luojunyuan
 /tools/ @luojunyuan
 /verify.ps1 @luojunyuan
+/verify.cmd @luojunyuan
 /global.json @luojunyuan
 /*.slnx @luojunyuan
 **/*.csproj @luojunyuan

@@ -27,9 +27,11 @@ public sealed class Counter : Component
 在 Windows x64 或 ARM64 上安装 .NET 11 SDK 和 .NET 10 运行时。在仓库根目录运行下列命令。首次运行会取回微软子模块和两个固定 tag，并还原 NuGet 包。
 
 ```powershell
-.\verify.ps1 full
+.\verify.cmd full
 Start-Process .\artifacts\compatibility\index.html
 ```
+
+Windows 默认禁止直接执行脚本时，以下命令均可用 `verify.cmd` 代替 `verify.ps1`。启动器仅为这一次运行设置 PowerShell 执行策略。
 
 [GitHub Actions](https://github.com/luojunyuan/Avaron.UI.Reactor/actions/workflows/verify.yml) 的每次检查也会提供可下载的离线报告。展开任务查看测试范围，选择任一接口查看对应上游声明、WPF 候选签名和验收状态。切到两版差异可以检查新增与移除，行为变化还要查看源码和变更记录。
 

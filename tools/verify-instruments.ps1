@@ -30,3 +30,5 @@ try {
 finally {
     if (Test-Path -LiteralPath $corrupt) { Remove-Item -LiteralPath $corrupt }
 }
+# GitHub's pwsh wrapper otherwise forwards the last expected rejection.
+exit 0
