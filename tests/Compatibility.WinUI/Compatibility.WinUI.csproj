@@ -32,6 +32,9 @@
     <Using Include="Microsoft.UI.Reactor.Advanced.Factories" Static="true" />
     <Using Include="Microsoft.UI.Reactor.Docking" />
     <Using Include="Microsoft.UI.Reactor.Docking.Persistence" />
+    <Using Include="Microsoft.UI.Reactor.Input.DragData" Alias="DragData" />
+    <Using Include="Microsoft.UI.Reactor.Input.DragOperations" Alias="DragOperations" />
+    <Using Include="Microsoft.UI.Reactor.Input.DragOperationNegotiation" Alias="DragOperationNegotiation" />
     <Compile Include="../Compatibility.Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <Using Include="Microsoft.UI.Reactor" />
     <Using Include="Microsoft.UI.Reactor.Core" />
