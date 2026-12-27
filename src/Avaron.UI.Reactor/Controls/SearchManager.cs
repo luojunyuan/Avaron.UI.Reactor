@@ -58,7 +58,6 @@ public sealed class SearchManager<T> : IDisposable
             reset = query.Length == 0;
             if (!reset)
             {
-
                 _cts = new CancellationTokenSource();
                 token = _cts.Token;
                 _debounceTimer = new Timer(
@@ -75,7 +74,6 @@ public sealed class SearchManager<T> : IDisposable
             {
                 State = SearchState.Idle;
                 Results = Array.Empty<T>();
-
             }
         }
 
@@ -88,7 +86,6 @@ public sealed class SearchManager<T> : IDisposable
     /// <summary>Cancels current work and returns to the idle state.</summary>
     public void Cancel()
     {
-
         lock (_lock)
         {
             if (_disposed)
@@ -98,10 +95,8 @@ public sealed class SearchManager<T> : IDisposable
 
             CancelCurrent_NoLock();
             ++_generation;
-
             State = SearchState.Idle;
             Results = Array.Empty<T>();
-
         }
     }
 
@@ -150,7 +145,6 @@ public sealed class SearchManager<T> : IDisposable
             }
 
             State = SearchState.Loading;
-
         }
         RaiseStateChanged();
 
@@ -186,7 +180,6 @@ public sealed class SearchManager<T> : IDisposable
             else
             {
                 Results = results ?? Array.Empty<T>();
-
                 State = Results.Count == 0 ? SearchState.Empty : SearchState.Results;
             }
         }

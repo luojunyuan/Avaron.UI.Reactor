@@ -33,14 +33,58 @@ public sealed record ImageElement(string Source) : WpfElement
     public double? Width { get; init; }
     public double? Height { get; init; }
     public string? Stretch { get; init; }
-    /// <summary>Optional nine-grid metadata. WPF has no Image nine-slice property;
-    /// the value is retained on the native image for adapters that provide one.</summary>
+    /// <summary>Fixed image edges in device-independent units. The center fills the remaining area.</summary>
     public Thickness? NineGrid { get; init; }
     public Action? OnImageOpened { get; init; }
     public Action<string>? OnImageFailed { get; init; }
     private sealed class Picture : Image
     {
         internal ImageElement? Current;
+
+        protected override void OnRender(DrawingContext context)
+        {
+            if (Source is not { Width: > 0, Height: > 0 } source ||
+                GetValue(WpfModifierProperties.NineGridProperty) is not Thickness grid || grid == default)
+            {
+                base.OnRender(context);
+                return;
+            }
+
+            Span<double> sx = stackalloc double[4], sy = stackalloc double[4];
+            Span<double> dx = stackalloc double[4], dy = stackalloc double[4];
+            Edges(sx, source.Width, grid.Left, grid.Right);
+            Edges(sy, source.Height, grid.Top, grid.Bottom);
+            Edges(dx, RenderSize.Width, sx[1], source.Width - sx[2]);
+            Edges(dy, RenderSize.Height, sy[1], source.Height - sy[2]);
+            for (var y = 0; y < 3; y++)
+            for (var x = 0; x < 3; x++)
+            {
+                var width = sx[x + 1] - sx[x];
+                var height = sy[y + 1] - sy[y];
+                var destinationWidth = dx[x + 1] - dx[x];
+                var destinationHeight = dy[y + 1] - dy[y];
+                if (width <= 0 || height <= 0 || destinationWidth <= 0 || destinationHeight <= 0) continue;
+                var brush = new ImageBrush(source)
+                {
+                    ViewboxUnits = BrushMappingMode.Absolute,
+                    Viewbox = new Rect(sx[x], sy[y], width, height),
+                    Stretch = System.Windows.Media.Stretch.Fill
+                };
+                context.DrawRectangle(brush, null, new Rect(dx[x], dy[y], destinationWidth, destinationHeight));
+            }
+        }
+
+        private static void Edges(Span<double> edges, double length, double first, double last)
+        {
+            first = double.IsFinite(first) ? Math.Clamp(first, 0, length) : 0;
+            last = double.IsFinite(last) ? Math.Clamp(last, 0, length) : 0;
+            var scale = first + last > length ? length / (first + last) : 1;
+            edges[0] = 0;
+            edges[1] = first * scale;
+            edges[2] = Math.Max(edges[1], length - last * scale);
+            edges[3] = length;
+        }
+
         internal void Completed(object? sender, EventArgs e)
         {
             if (ReferenceEquals(sender, Source)) Current?.OnImageOpened?.Invoke();
@@ -67,7 +111,8 @@ public sealed record ImageElement(string Source) : WpfElement
         picture.Current = this;
         picture.Width = Width ?? double.NaN;
         picture.Height = Height ?? double.NaN;
-        picture.Stretch = ParseStretch(Stretch);
+        picture.Stretch = NineGrid is { } edges && edges != default ? System.Windows.Media.Stretch.Fill : ParseStretch(Stretch);
+        if (NineGrid != (previous as ImageElement)?.NineGrid) picture.InvalidateVisual();
         if (NineGrid is { } nineGrid)
             picture.SetValue(WpfModifierProperties.NineGridProperty, nineGrid);
         else
@@ -139,6 +184,7 @@ public sealed record MediaPlayerElementElement(string? Source = null) : WpfEleme
         var player = (MediaElement)control;
         var old = previous as MediaPlayerElementElement;
         old?.Detach(player);
+        MediaTransport.SetEnabled(player, AreTransportControlsEnabled);
         player.MediaOpened += Opened;
         player.MediaEnded += Ended;
         player.MediaFailed += Failed;
@@ -159,7 +205,7 @@ public sealed record MediaPlayerElementElement(string? Source = null) : WpfEleme
             }
         }
 
-        if (AutoPlay && Source is not null)
+        if (AutoPlay && Source is not null && (old?.AutoPlay != true || old.Source != Source))
             TryPlay(player);
         else if (old?.AutoPlay == true && !AutoPlay)
             TryPause(player);
@@ -168,6 +214,7 @@ public sealed record MediaPlayerElementElement(string? Source = null) : WpfEleme
     {
         var player = (MediaElement)control;
         Detach(player);
+        MediaTransport.SetEnabled(player, false);
         TryStop(player);
         player.Close();
         player.Source = null;

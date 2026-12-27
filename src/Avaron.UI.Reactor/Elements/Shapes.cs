@@ -12,9 +12,11 @@ public sealed record RectangleElement(
     Brush? Stroke = null,
     double? StrokeThickness = null) : WpfElement
 {
-    // Kept as an immutable setter list for parity with the upstream record.
-    // WPF callers use ConfigureNative through the Set extension below.
-    internal Action<Rectangle>[] Setters { get; init; } = [];
+    public Action<Rectangle>[] Setters { get; init; } = [];
+    public RectangleElement Set(Action<Rectangle> configure) => this with { Setters = [.. Setters, configure] };
+    public static RectangleElement Rectangle(Brush? fill = null, double? radiusX = null,
+        double? radiusY = null, Brush? stroke = null, double? strokeThickness = null) =>
+        new(fill, radiusX, radiusY, stroke, strokeThickness);
 
     public RectangleElement() : this(null, null, null, null, null) { }
 
@@ -27,6 +29,7 @@ public sealed record RectangleElement(
         shape.StrokeThickness = StrokeThickness ?? 1;
         shape.RadiusX = RadiusX ?? 0;
         shape.RadiusY = RadiusY ?? 0;
+        Reconciler.ApplySetters(Setters, shape);
     }
 }
 
@@ -35,9 +38,10 @@ public sealed record EllipseElement(
     Brush? Stroke = null,
     double? StrokeThickness = null) : WpfElement
 {
-    // Kept as an immutable setter list for parity with the upstream record.
-    // WPF callers use ConfigureNative through the Set extension below.
-    internal Action<Ellipse>[] Setters { get; init; } = [];
+    public Action<Ellipse>[] Setters { get; init; } = [];
+    public EllipseElement Set(Action<Ellipse> configure) => this with { Setters = [.. Setters, configure] };
+    public static EllipseElement Ellipse(Brush? fill = null, Brush? stroke = null,
+        double? strokeThickness = null) => new(fill, stroke, strokeThickness);
 
     public EllipseElement() : this(null, null, null) { }
 
@@ -48,6 +52,7 @@ public sealed record EllipseElement(
         shape.Fill = Fill;
         shape.Stroke = Stroke;
         shape.StrokeThickness = StrokeThickness ?? 1;
+        Reconciler.ApplySetters(Setters, shape);
     }
 }
 
@@ -134,7 +139,7 @@ public static partial class Factories
 public static partial class ElementExtensions
 {
     public static RectangleElement Set(this RectangleElement el, Action<Rectangle> configure) =>
-        el.ConfigureNative(c => configure((Rectangle)c));
+        el.Set(configure);
     public static RectangleElement Fill(this RectangleElement el, Brush brush) => el with { Fill = brush };
     public static RectangleElement Stroke(this RectangleElement el, Brush brush) => el with { Stroke = brush };
     public static RectangleElement StrokeThickness(this RectangleElement el, double thickness) => el with { StrokeThickness = thickness };
@@ -142,7 +147,7 @@ public static partial class ElementExtensions
     public static RectangleElement RadiusY(this RectangleElement el, double radiusY) => el with { RadiusY = radiusY };
 
     public static EllipseElement Set(this EllipseElement el, Action<Ellipse> configure) =>
-        el.ConfigureNative(c => configure((Ellipse)c));
+        el.Set(configure);
     public static EllipseElement Fill(this EllipseElement el, Brush brush) => el with { Fill = brush };
     public static EllipseElement Stroke(this EllipseElement el, Brush brush) => el with { Stroke = brush };
     public static EllipseElement StrokeThickness(this EllipseElement el, double thickness) => el with { StrokeThickness = thickness };
