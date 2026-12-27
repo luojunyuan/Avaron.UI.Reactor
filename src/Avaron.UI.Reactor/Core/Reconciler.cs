@@ -299,6 +299,15 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
     private FrameworkElement CreateControl(Element element)
     {
+        if (Core.V1Protocol.Descriptor.ControlRegistry.TryGet(element, out var registered))
+        {
+            // A registration change affects future mounts. Existing controls
+            // must be updated and released by the descriptor that created them.
+            var custom = registered.Create();
+            _eventStates.GetValue(custom, static _ => new EventState()).Descriptor = registered;
+            return custom;
+        }
+
         FrameworkElement control = element switch
         {
             WpfElement descriptor => descriptor.Create(),
@@ -336,6 +345,15 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
     private void PatchControl(FrameworkElement control, Element element, Element? previousElement)
     {
+        if (_eventStates.TryGetValue(control, out var lifecycle) && lifecycle.Descriptor is { } registered)
+        {
+            if (previousElement is not null && previousElement.GetType() == element.GetType())
+                registered.Update(control, previousElement, element);
+            else
+                registered.Mount(control, element);
+            return;
+        }
+
         switch (element)
         {
             case WpfElement descriptor:
@@ -1373,6 +1391,8 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         if (node.Control is { } control)
         {
             node.Element.DetachNative(control);
+            if (_eventStates.TryGetValue(control, out var lifecycle) && lifecycle.Descriptor is { } registered)
+                registered.Unmount(control);
             Core.V1Protocol.ReferenceEdgeWiring.TeardownReferenceEdges(control);
             if (node.Element is WpfElement descriptor)
                 descriptor.Release(control);
@@ -1592,6 +1612,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
     private sealed class EventState
     {
+        public Core.V1Protocol.Descriptor.IControlDescriptorLifecycle? Descriptor { get; set; }
         public Element? Current { get; set; }
         public bool IsPatching { get; set; }
         public HashSet<EventInfo> NativeEventsAttached { get; } = [];

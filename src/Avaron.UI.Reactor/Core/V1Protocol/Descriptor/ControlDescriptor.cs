@@ -104,6 +104,25 @@ public sealed class ControlDescriptor<TElement, TControl>
         ReferenceEdgeWiring.TeardownReferenceEdges(control);
     }
 
+    internal Type ElementType => typeof(TElement);
+
+    internal FrameworkElement CreateRegisteredControl() => Factory?.Invoke() ?? new TControl();
+
+    internal void MountRegisteredControl(FrameworkElement control, Element element)
+    {
+        Mount((TControl)control, (TElement)element);
+    }
+
+    internal void UpdateRegisteredControl(FrameworkElement control, Element previous, Element next)
+    {
+        Update((TControl)control, (TElement)previous, (TElement)next);
+    }
+
+    internal void UnmountRegisteredControl(FrameworkElement control)
+    {
+        Unmount((TControl)control);
+    }
+
     private interface IReferenceEntry<in TRecord, in TNative>
         where TRecord : Element
         where TNative : FrameworkElement
@@ -189,6 +208,72 @@ public sealed class ControlDescriptor<TElement, TControl>
                 },
                 clearTarget: native => apply((TNative)native, Array.Empty<TTarget>()));
         }
+    }
+}
+
+/// <summary>Internal non-generic lifecycle used by the WPF reconciler registry.</summary>
+internal interface IControlDescriptorLifecycle
+{
+    Type ElementType { get; }
+    FrameworkElement Create();
+    void Mount(FrameworkElement control, Element element);
+    void Update(FrameworkElement control, Element previous, Element next);
+    void Unmount(FrameworkElement control);
+}
+
+internal sealed class ControlDescriptorLifecycle<TElement, TControl>(
+    ControlDescriptor<TElement, TControl> descriptor) : IControlDescriptorLifecycle
+    where TElement : Element
+    where TControl : FrameworkElement, new()
+{
+    public Type ElementType => typeof(TElement);
+    public FrameworkElement Create() => descriptor.CreateRegisteredControl();
+    public void Mount(FrameworkElement control, Element element) => descriptor.MountRegisteredControl(control, element);
+    public void Update(FrameworkElement control, Element previous, Element next) =>
+        descriptor.UpdateRegisteredControl(control, previous, next);
+    public void Unmount(FrameworkElement control) => descriptor.UnmountRegisteredControl(control);
+}
+
+/// <summary>
+/// Registry that connects application-defined element records to WPF control
+/// descriptors.  Registration is process-wide, matching the static control
+/// catalog used by the upstream handler protocol.
+/// </summary>
+public static class ControlRegistry
+{
+    private static readonly object s_gate = new();
+    private static readonly Dictionary<Type, IControlDescriptorLifecycle> s_descriptors = [];
+
+    /// <summary>Registers or replaces the descriptor for an element record type.</summary>
+    public static void Register<TElement, TControl>(ControlDescriptor<TElement, TControl> descriptor)
+        where TElement : Element
+        where TControl : FrameworkElement, new()
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        lock (s_gate)
+            s_descriptors[typeof(TElement)] = new ControlDescriptorLifecycle<TElement, TControl>(descriptor);
+    }
+
+    /// <summary>Builds and registers a descriptor for future mounts.</summary>
+    public static void Register<TElement, TControl>(Func<ControlDescriptor<TElement, TControl>> factory)
+        where TElement : Element
+        where TControl : FrameworkElement, new()
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        Register(factory());
+    }
+
+    /// <summary>Removes a descriptor from the registry.</summary>
+    public static bool Unregister<TElement>() where TElement : Element
+    {
+        lock (s_gate)
+            return s_descriptors.Remove(typeof(TElement));
+    }
+
+    internal static bool TryGet(Element element, out IControlDescriptorLifecycle descriptor)
+    {
+        lock (s_gate)
+            return s_descriptors.TryGetValue(element.GetType(), out descriptor!);
     }
 }
 

@@ -16,6 +16,7 @@ internal static class ReferenceChecks
     {
         await VerifyForwardReplacementAndUnmount(host);
         await VerifyDescriptorReferences(host);
+        await VerifyRegisteredDescriptor(host);
     }
 
     private static async Task VerifyForwardReplacementAndUnmount(ReactorHost host)
@@ -63,6 +64,12 @@ internal static class ReferenceChecks
     private sealed record ScalarElement(ElementRef<Button> Target) : Element;
 
     private sealed record ListElement(IReadOnlyList<ElementRef<Button>> Targets) : Element;
+
+    private sealed record RegisteredElement(ElementRef Target, int Generation) : Element
+    {
+        public override IReadOnlyList<Element> Children =>
+            [Button($"registered-{Generation}").WithKey($"registered-{Generation}").Ref(Target)];
+    }
 
     private sealed class ScalarSink : FrameworkElement
     {
@@ -121,5 +128,39 @@ internal static class ReferenceChecks
         host.Mount(_ => Button("after-unmount").Ref(first));
         await host.WaitForIdleAsync();
         Check(listControl.Targets.Count == 0, "Descriptor list edge remained subscribed after unmount.");
+    }
+
+    private static async Task VerifyRegisteredDescriptor(ReactorHost host)
+    {
+        var target = new ElementRef();
+        var descriptor = new ControlDescriptor<RegisteredElement, StackPanel>()
+            .Reference(element => element.Target, (control, value) => control.Tag = value);
+        ControlRegistry.Register(descriptor);
+
+        Action<int> setGeneration = null!;
+        host.Mount(ctx =>
+        {
+            var (generation, set) = ctx.UseState(0);
+            setGeneration = set;
+            return new RegisteredElement(target, generation);
+        });
+        await host.WaitForIdleAsync();
+        var panel = host.Content as StackPanel ?? throw new InvalidOperationException("Missing registered panel.");
+        var first = target.Current ?? throw new InvalidOperationException("Registered target did not mount.");
+        Check(panel.Tag is Button && ReferenceEquals(panel.Tag, first),
+            "The registered descriptor did not mount its reference property through ReactorHost.");
+        Check(ControlRegistry.Unregister<RegisteredElement>(), "Registered descriptor could not be removed.");
+
+        setGeneration(1);
+        await host.WaitForIdleAsync();
+        var replacement = target.Current ?? throw new InvalidOperationException("Registered replacement did not mount.");
+        Check(ReferenceEquals(panel, host.Content) && !ReferenceEquals(first, replacement) &&
+            ReferenceEquals(panel.Tag, replacement),
+            "The registered descriptor did not update in place when its element changed.");
+
+        host.Mount(_ => TextBlock("registered-unmounted"));
+        await host.WaitForIdleAsync();
+        Check(panel.Tag is null && target.Current is null,
+            "The registered descriptor did not clear its reference on unmount.");
     }
 }
