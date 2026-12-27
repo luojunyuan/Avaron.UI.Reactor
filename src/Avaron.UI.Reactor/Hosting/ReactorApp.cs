@@ -1,4 +1,5 @@
 using System.Windows;
+using Avaron.UI.Reactor.Hosting.Persistence;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -10,6 +11,7 @@ namespace Avaron.UI.Reactor.Hosting;
 public sealed partial class ReactorWindow : IDisposable
 {
     private bool _closed;
+    private bool _specApplied;
     private bool _closing;
     private bool _adjusting;
     private double? _aspect;
@@ -19,13 +21,19 @@ public sealed partial class ReactorWindow : IDisposable
         spec.Validate();
         Spec = spec;
         NativeWindow = new Window();
-        NativeWindow.SourceInitialized += (_, _) => WatchZOrder();
+        NativeWindow.SourceInitialized += (_, _) => InitializePlatformWindow();
+        TaskbarItem = new(NativeWindow);
         Host = new ReactorHost(NativeWindow) { OwningWindow = this };
         Update(spec);
         NativeWindow.Activated += (_, _) => Activated?.Invoke(this, EventArgs.Empty);
         NativeWindow.Deactivated += (_, _) => Deactivated?.Invoke(this, EventArgs.Empty);
         NativeWindow.LocationChanged += (_, _) => PositionChanged?.Invoke(this, new(Position));
-        NativeWindow.StateChanged += (_, _) => StateChanged?.Invoke(this, State);
+        NativeWindow.StateChanged += (_, _) =>
+        {
+            if (NativeWindow.WindowState != NativeState.Minimized)
+                _lastNonMinimizedState = NativeWindow.WindowState;
+            StateChanged?.Invoke(this, State);
+        };
         NativeWindow.DpiChanged += (_, _) => DpiChanged?.Invoke(this, Dpi);
         NativeWindow.MouseLeftButtonDown += (_, e) =>
         {
@@ -38,8 +46,10 @@ public sealed partial class ReactorWindow : IDisposable
                 _adjusting = true;
                 try
                 {
-                    if (e.WidthChanged) NativeWindow.Height = e.NewSize.Width / ratio;
-                    else NativeWindow.Width = e.NewSize.Height * ratio;
+                    var clientWidth = Spec.AspectRatioBasis == AspectRatioBasis.Client ? e.NewSize.Width - Host.ActualWidth : 0;
+                    var clientHeight = Spec.AspectRatioBasis == AspectRatioBasis.Client ? e.NewSize.Height - Host.ActualHeight : 0;
+                    if (e.WidthChanged) NativeWindow.Height = Math.Max(1, (e.NewSize.Width - clientWidth) / ratio + clientHeight);
+                    else NativeWindow.Width = Math.Max(1, (e.NewSize.Height - clientHeight) * ratio + clientWidth);
                 }
                 finally { _adjusting = false; }
             }
@@ -50,10 +60,14 @@ public sealed partial class ReactorWindow : IDisposable
             var args = new WindowClosingEventArgs(_closing ? WindowCloseReason.AppClosed : WindowCloseReason.UserClosed);
             Closing?.Invoke(this, args);
             e.Cancel |= args.Cancel;
+            if (!e.Cancel) CapturePlacement();
         };
         NativeWindow.Closed += (_, _) =>
         {
             _closed = true;
+            SaveCapturedPlacement();
+            ClosePlatformWindow();
+            TaskbarItem.Close();
             ReactorApp.Remove(this);
             Closed?.Invoke(this, EventArgs.Empty);
         };
@@ -62,6 +76,7 @@ public sealed partial class ReactorWindow : IDisposable
     public WindowSpec Spec { get; private set; }
     public Window NativeWindow { get; }
     public ReactorHost Host { get; }
+    public TaskbarItem TaskbarItem { get; }
     public WindowKey? Key => Spec.Key;
     public WindowPersistedScope PersistedScope => Host.WindowScope;
     public string Id { get; } = Guid.NewGuid().ToString("N");
@@ -88,8 +103,18 @@ public sealed partial class ReactorWindow : IDisposable
     public event EventHandler<WindowState>? StateChanged;
     public event EventHandler<uint>? DpiChanged;
 
-    public void Activate() => NativeWindow.Activate();
-    public void Show() => NativeWindow.Show();
+    public void Activate() { if (!Spec.NoActivate) NativeWindow.Activate(); }
+    public void Show()
+    {
+        if (!_placementInitialized) ApplyInitialPlacement();
+        NativeWindow.Show();
+    }
+
+    internal void Open()
+    {
+        if (Spec.Embed is not { InitialVisibility: false }) Show();
+        else new System.Windows.Interop.WindowInteropHelper(NativeWindow).EnsureHandle();
+    }
     public void Hide() => NativeWindow.Hide();
     public void Close()
     {
@@ -99,11 +124,17 @@ public sealed partial class ReactorWindow : IDisposable
         finally { _closing = false; }
     }
     public void Dispose() => Close();
+
+    internal void CloseFailedOpen()
+    {
+        Closing = null;
+        Close();
+    }
     public void SetSize(double width, double height) => (NativeWindow.Width, NativeWindow.Height) = (width, height);
     public void SetPosition(double x, double y) => (NativeWindow.Left, NativeWindow.Top) = (x, y);
-    public void SetOpacity(double opacity) => NativeWindow.Opacity = opacity;
-    public void SetNoActivate(bool noActivate) => NativeWindow.ShowActivated = !noActivate;
-    public void SetIgnorePointerInput(bool ignore) => NativeWindow.IsHitTestVisible = !ignore;
+    public void SetOpacity(double opacity) => Update(Spec with { Opacity = opacity });
+    public void SetNoActivate(bool noActivate) => Update(Spec with { NoActivate = noActivate });
+    public void SetIgnorePointerInput(bool ignore) => Update(Spec with { IgnorePointerInput = ignore });
     public void SetAspectRatio(double? ratio)
     {
         if (ratio is double r && (!double.IsFinite(r) || r <= 0)) throw new ArgumentOutOfRangeException(nameof(ratio));
@@ -126,29 +157,28 @@ public sealed partial class ReactorWindow : IDisposable
     {
         next.Validate();
         if (Spec.Key != next.Key) throw new ArgumentException("A live window cannot change its key.");
+        if (Spec.Embed != next.Embed) throw new ArgumentException("A live window cannot change its embedding configuration.");
+        NativeWindow.Dispatcher.VerifyAccess();
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_specApplied && Spec == next) return;
         var window = NativeWindow;
         if (next.Owner?.NativeWindow != window.Owner) window.Owner = next.Owner?.NativeWindow;
         window.Title = next.Title;
-        window.ShowInTaskbar = next.ShowInTaskbar;
+        window.ShowInTaskbar = next.Embed is null && (next.ShowInTaskbarExplicit ? next.ShowInTaskbar : next.Style != WindowStyle.ToolWindow);
         window.ShowActivated = next.ActivateOnOpen && !next.NoActivate;
         window.Icon = next.Icon?.Image;
         window.Opacity = next.Opacity;
-        SetIgnorePointerInput(next.IgnorePointerInput);
+        window.IsHitTestVisible = !next.IgnorePointerInput;
         SetAspectRatio(next.AspectRatio);
         window.MinWidth = next.MinWidth ?? 0;
         window.MinHeight = next.MinHeight ?? 0;
         window.MaxWidth = next.MaxWidth ?? double.PositiveInfinity;
         window.MaxHeight = next.MaxHeight ?? double.PositiveInfinity;
-        if (next.Width.HasValue) window.Width = next.Width.Value;
-        if (next.Height.HasValue) window.Height = next.Height.Value;
+        if ((!_specApplied || Spec.Width != next.Width) && next.Width is { } width) window.Width = width;
+        if ((!_specApplied || Spec.Height != next.Height) && next.Height is { } height) window.Height = height;
         window.SizeToContent = (SizeToContent)next.SizeToContent;
-        window.WindowStartupLocation = next.StartPosition switch
-        {
-            WindowStartPosition.CenterOnCurrent or WindowStartPosition.CenterOnPrimary => WindowStartupLocation.CenterScreen,
-            WindowStartPosition.CenterOnOwner => WindowStartupLocation.CenterOwner,
-            _ => WindowStartupLocation.Manual
-        };
-        if (next.ManualPosition is { } p) SetPosition(p.X, p.Y);
+        if (_placementInitialized && Spec.ManualPosition != next.ManualPosition && next.ManualPosition is { } p)
+            SetPosition(p.X, p.Y);
         var full = next.Presenter == PresenterKind.FullScreen;
         window.Topmost = next.Level != WindowLevel.Normal || next.Presenter == PresenterKind.CompactOverlay;
         window.WindowStyle = full || next.Style == WindowStyle.None ? NativeStyle.None
@@ -157,20 +187,57 @@ public sealed partial class ReactorWindow : IDisposable
             : next.ResizeMode == WindowResizeMode.CanMinimize ? ResizeMode.CanMinimize : ResizeMode.CanResize;
         if (full) window.WindowState = NativeState.Maximized;
         else if (Spec.Presenter == PresenterKind.FullScreen) window.WindowState = NativeState.Normal;
+        _specApplied = true;
+        Host.RenderErrorHandler = next.RenderErrorHandler;
         Spec = next;
+        ApplyWindowChrome();
+        ApplyPlatformWindow();
     }
 }
 
 public static partial class ReactorApp
 {
     private static readonly List<ReactorWindow> Open = [];
-    public static IReadOnlyList<ReactorWindow> Windows { get; } = Open.AsReadOnly();
-    public static ReactorWindow? PrimaryWindow => Open.FirstOrDefault();
+    private static readonly object StoreGate = new();
+    private static IWindowPersistenceStore? _windowPersistenceStore;
+    private static bool _storeLocked;
+    private static ReactorApplication? _ownedApplication;
+    private static ReactorWindow? _primaryWindow;
+    private static int _shutdownPolicy;
+    private static bool _starting;
+
+    public static IWindowPersistenceStore? WindowPersistenceStore
+    {
+        get { lock (StoreGate) return _windowPersistenceStore; }
+        set
+        {
+            lock (StoreGate)
+            {
+                if (_storeLocked) throw new InvalidOperationException("Set the persistence store before opening the first window.");
+                _windowPersistenceStore = value;
+            }
+        }
+    }
+
+    internal static IWindowPersistenceStore ResolveWindowPersistenceStore()
+    {
+        lock (StoreGate)
+            return _windowPersistenceStore ??= PackagedSettingsStore.IsAvailable()
+                ? new PackagedSettingsStore()
+                : new JsonFileStore();
+    }
+    private static IReadOnlyList<ReactorWindow> _windows = Array.Empty<ReactorWindow>();
+    public static IReadOnlyList<ReactorWindow> Windows => Volatile.Read(ref _windows);
+    public static ReactorWindow? PrimaryWindow => _primaryWindow;
     public static Dispatcher? UIDispatcher => Application.Current?.Dispatcher;
     public static event EventHandler<ReactorWindow>? WindowOpened;
     public static event EventHandler<ReactorWindow>? WindowClosed;
-    public static ShutdownPolicy ShutdownPolicy { get; set; } = ShutdownPolicy.OnLastSurfaceClosed;
-    public static ReactorWindow? FindWindow(WindowKey key) => Open.FirstOrDefault(w => w.Key == key);
+    public static ShutdownPolicy ShutdownPolicy
+    {
+        get => (ShutdownPolicy)Volatile.Read(ref _shutdownPolicy);
+        set => Volatile.Write(ref _shutdownPolicy, (int)value);
+    }
+    public static ReactorWindow? FindWindow(WindowKey key) => Windows.FirstOrDefault(w => w.Key == key);
 
     public static ReactorWindow OpenWindow(WindowSpec spec, Func<Component> root, Action<ReactorHost>? configure = null)
     {
@@ -182,37 +249,65 @@ public static partial class ReactorApp
 
     private static ReactorWindow OpenCore(WindowSpec spec, Action<ReactorHost> mount, Action<ReactorHost>? configure)
     {
+        ArgumentNullException.ThrowIfNull(spec);
         Application.Current?.Dispatcher.VerifyAccess();
+        spec.Validate();
+        lock (StoreGate) _storeLocked = true;
         if (spec.Key is { } key && FindWindow(key) is { } existing)
         {
             existing.Update(spec);
-            existing.Show();
+            existing.Open();
             if (spec.ActivateOnOpen && !spec.NoActivate) existing.Activate();
             return existing;
         }
 
         var window = new ReactorWindow(spec);
         Open.Add(window);
+        PublishWindows();
+        if (_primaryWindow is null) _primaryWindow = window;
         try
         {
             configure?.Invoke(window.Host);
             mount(window.Host);
-            window.Show();
+            window.Open();
             WindowOpened?.Invoke(null, window);
             return window;
         }
         catch
         {
-            window.Dispose();
+            Open.Remove(window);
+            PublishWindows();
+            if (_primaryWindow == window) _primaryWindow = null;
+            window.CloseFailedOpen();
             throw;
         }
     }
 
+    private static void PublishWindows() => Volatile.Write(ref _windows, Array.AsReadOnly(Open.ToArray()));
+
     internal static void Remove(ReactorWindow window)
     {
-        if (Open.Remove(window)) WindowClosed?.Invoke(null, window);
+        if (!Open.Remove(window)) return;
+        PublishWindows();
+        var primary = _primaryWindow == window;
+        if (primary) _primaryWindow = null;
+        try { WindowClosed?.Invoke(null, window); }
+        finally { EvaluateShutdown(primary); }
     }
-    public static void Exit(int exitCode = 0) => Application.Current?.Shutdown(exitCode);
+    public static void Exit(int exitCode = 0)
+    {
+        if (Application.Current is not { } application) return;
+        if (application.Dispatcher.CheckAccess()) application.Shutdown(exitCode);
+        else application.Dispatcher.InvokeAsync(() => application.Shutdown(exitCode));
+    }
+
+    private static void EvaluateShutdown(bool primaryClosed = false)
+    {
+        if (_starting || _ownedApplication is not { } application || application.Dispatcher.HasShutdownStarted) return;
+        if (ShutdownPolicy == ShutdownPolicy.OnPrimaryWindowClosed && primaryClosed ||
+            ShutdownPolicy == ShutdownPolicy.OnLastSurfaceClosed && Open.Count == 0 && TrayIcons.Count == 0)
+            application.Shutdown();
+    }
 
     public static void Run<TRoot>(string title = "Reactor App", double? width = null, double? height = null,
         bool fullScreen = false, WindowIcon? icon = null, Action<ReactorHost>? configure = null)
@@ -232,20 +327,56 @@ public static partial class ReactorApp
         new() { Title = title, Width = width, Height = height, Icon = icon,
             Presenter = full ? PresenterKind.FullScreen : PresenterKind.Overlapped };
 
-    private static void RunCore(Func<ReactorWindow> create)
+    private static void RunCore(Func<ReactorWindow> create) => Run(_ => create());
+
+    public static void Run(Action<ReactorAppContext> startup)
     {
+        ArgumentNullException.ThrowIfNull(startup);
         if (Application.Current is not null)
             throw new InvalidOperationException("Use OpenWindow in an existing WPF application.");
-        var app = new Application
+
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
         {
-            ShutdownMode = ShutdownPolicy switch
+            RunApplication(startup);
+            return;
+        }
+
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? startupError = null;
+        var dispatcherThread = new Thread(() =>
+        {
+            try { RunApplication(startup); }
+            catch (Exception exception)
             {
-                ShutdownPolicy.OnPrimaryWindowClosed => ShutdownMode.OnMainWindowClose,
-                ShutdownPolicy.Explicit => ShutdownMode.OnExplicitShutdown,
-                _ => ShutdownMode.OnLastWindowClose
+                startupError = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception);
             }
+        });
+        dispatcherThread.SetApartmentState(ApartmentState.STA);
+        dispatcherThread.Start();
+        dispatcherThread.Join();
+        startupError?.Throw();
+    }
+
+    private static void RunApplication(Action<ReactorAppContext> startup)
+    {
+        var application = new ReactorApplication { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        _ownedApplication = application;
+        void TrayClosed(object? sender, ReactorTrayIcon icon) => EvaluateShutdown();
+        TrayIconClosed += TrayClosed;
+        application.Startup += (_, args) =>
+        {
+            _starting = true;
+            try { startup(new ReactorAppContext(LaunchActivation.FromCommandLine(args.Args))); }
+            finally { _starting = false; }
+            if (ShutdownPolicy != ShutdownPolicy.Explicit && Open.Count == 0 && TrayIcons.Count == 0)
+                application.Shutdown();
         };
-        app.Startup += (_, _) => app.MainWindow = create().NativeWindow;
-        Environment.ExitCode = app.Run();
+
+        try { Environment.ExitCode = application.Run(); }
+        finally
+        {
+            _ownedApplication = null;
+            TrayIconClosed -= TrayClosed;
+            foreach (var icon in TrayIcons.ToArray()) icon.Dispose();
+        }
     }
 }

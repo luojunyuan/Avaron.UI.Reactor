@@ -7,9 +7,13 @@ namespace Avaron.UI.Reactor.Hosting;
 public enum WindowLevel { Normal, Floating, AlwaysOnTop }
 public enum WindowResizeMode { CanResize, NoResize, CanMinimize }
 public enum WindowSizeToContent { Manual, Width, Height, WidthAndHeight }
-public enum WindowStartPosition { Default, CenterOnPrimary, CenterOnOwner, Manual, CenterOnCurrent }
+public enum WindowStartPosition { Default, CenterOnPrimary, CenterOnOwner, Manual = 4, CenterOnCurrent }
 public enum WindowState { Normal, Minimized, Maximized, FullScreen, CompactOverlay }
 public enum WindowStyle { Default, None, ToolWindow }
+public enum AspectRatioBasis { Window, Client }
+public enum WindowCornerStyle { Default, Square, Rounded, RoundedSmall }
+public enum WindowTitleBarHeight { Standard, Tall, Collapsed }
+public enum WindowTitleBarTheme { Legacy, UseDefaultAppMode, Light, Dark }
 public enum WindowCloseReason { UserClosed, AppClosed, OwnerClosed }
 public enum WindowIconKind { Path, Resource, Binary }
 public enum PresenterKind { Overlapped, FullScreen, CompactOverlay }
@@ -58,6 +62,7 @@ public sealed class WindowIcon
 
 public sealed record WindowSpec
 {
+    public Core.RenderErrorHandler? RenderErrorHandler { get; init; }
     public WindowKey? Key { get; init; }
     public string Title { get; init; } = "Reactor App";
     public double? Width { get; init; }
@@ -68,7 +73,35 @@ public sealed record WindowSpec
     public double? MaxHeight { get; init; }
     public double? AspectRatio { get; init; }
     public double Opacity { get; init; } = 1;
-    public bool ShowInTaskbar { get; init; } = true;
+    private readonly bool _showInTaskbar = true;
+    private readonly bool _showInTaskbarExplicit;
+    internal bool ShowInTaskbarExplicit => _showInTaskbarExplicit;
+
+    public bool ShowInTaskbar
+    {
+        get => _showInTaskbar;
+        init { _showInTaskbar = value; _showInTaskbarExplicit = true; }
+    }
+    public bool ShowInSwitcher { get; init; } = true;
+    public bool IsMinimizable { get; init; } = true;
+    public bool IsMaximizable { get; init; } = true;
+    public bool? ExtendsContentIntoTitleBar { get; init; }
+    public WindowTitleBarHeight? TitleBarHeight { get; init; }
+    public WindowTitleBarTheme? TitleBarTheme { get; init; }
+    public WindowCornerStyle CornerStyle { get; init; }
+    public AspectRatioBasis AspectRatioBasis { get; init; }
+    public BackdropChoice? Backdrop { get; init; }
+
+    public EmbedRequest? Embed { get; init; }
+    public string? PersistenceId { get; init; }
+    public bool PersistPlacement { get; init; }
+    public WindowStartPosition PersistenceFallback { get; init; }
+
+    public WindowSpec WithPersistence(string id, WindowStartPosition fallback = WindowStartPosition.Default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        return this with { PersistPlacement = true, PersistenceId = id, PersistenceFallback = fallback };
+    }
     public bool ActivateOnOpen { get; init; } = true;
     public bool NoActivate { get; init; }
     public bool IgnorePointerInput { get; init; }
@@ -87,14 +120,25 @@ public sealed record WindowSpec
     {
         foreach (var value in new[] { Width, Height, MaxHeight, MaxWidth, AspectRatio })
             if (value is double n && (!double.IsFinite(n) || n <= 0)) throw new ArgumentOutOfRangeException(nameof(value));
-        if (MinWidth < 0 || MinHeight < 0 || MinWidth > MaxWidth || MinHeight > MaxHeight ||
+        if (MinWidth <= 0 || MinHeight <= 0 || MinWidth > MaxWidth || MinHeight > MaxHeight ||
             !double.IsFinite(MinWidth ?? 0) || !double.IsFinite(MinHeight ?? 0))
             throw new ArgumentException("Invalid window size constraints.");
         if (!double.IsFinite(Opacity) || Opacity is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(Opacity));
         if (ManualPosition is { } p && (!double.IsFinite(p.X) || !double.IsFinite(p.Y)))
             throw new ArgumentException("Invalid window coordinates.", nameof(ManualPosition));
+        if (PersistPlacement && string.IsNullOrWhiteSpace(PersistenceId))
+            throw new ArgumentException("Placement persistence requires an ID.", nameof(PersistenceId));
+        if (Embed is { } embed && (embed.HostPid <= 0 || PersistPlacement ||
+            embed.Style == WindowEmbedStyle.Child && Owner is not null))
+            throw new ArgumentException("Invalid embedded window configuration.", nameof(Embed));
+        if (AspectRatio is not null && (ResizeMode == WindowResizeMode.NoResize || SizeToContent != WindowSizeToContent.Manual))
+            throw new ArgumentException("Aspect ratio requires manually sized, resizable windows.", nameof(AspectRatio));
+        if (IgnorePointerInput && Opacity >= 1)
+            throw new ArgumentException("Click-through requires opacity below one.", nameof(Opacity));
         if (StartPosition == WindowStartPosition.Manual && ManualPosition == null)
             throw new ArgumentException("Manual positioning requires coordinates.", nameof(ManualPosition));
+        if (StartPosition != WindowStartPosition.Manual && ManualPosition != null)
+            throw new ArgumentException("Coordinates require manual positioning.", nameof(ManualPosition));
     }
 }
 
