@@ -13,9 +13,9 @@ public static class Win2DCanvasModifiers
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fps);
         return element with { TargetElapsedTime = TimeSpan.FromSeconds(1 / fps) };
     }
-    public static Win2DCanvasElement UseSharedDevice(this Win2DCanvasElement element, bool use = true) => element with { UseSharedDevice = use };
-    public static Win2DAnimatedCanvasElement UseSharedDevice(this Win2DAnimatedCanvasElement element, bool use = true) => element with { UseSharedDevice = use };
-    public static Win2DVirtualCanvasElement UseSharedDevice(this Win2DVirtualCanvasElement element, bool use = true) => element with { UseSharedDevice = use };
+    public static Win2DCanvasElement UseSharedDevice(this Win2DCanvasElement element, bool useSharedDevice = true) => element with { UseSharedDevice = useSharedDevice };
+    public static Win2DAnimatedCanvasElement UseSharedDevice(this Win2DAnimatedCanvasElement element, bool useSharedDevice = true) => element with { UseSharedDevice = useSharedDevice };
+    public static Win2DVirtualCanvasElement UseSharedDevice(this Win2DVirtualCanvasElement element, bool useSharedDevice = true) => element with { UseSharedDevice = useSharedDevice };
     public static Win2DCanvasElement Set(this Win2DCanvasElement element, Action<CanvasControl> setter) => element with { Setters = [.. element.Setters, setter] };
     public static Win2DAnimatedCanvasElement Set(this Win2DAnimatedCanvasElement element, Action<CanvasAnimatedControl> setter) => element with { Setters = [.. element.Setters, setter] };
     public static Win2DVirtualCanvasElement Set(this Win2DVirtualCanvasElement element, Action<CanvasVirtualControl> setter) => element with { Setters = [.. element.Setters, setter] };
