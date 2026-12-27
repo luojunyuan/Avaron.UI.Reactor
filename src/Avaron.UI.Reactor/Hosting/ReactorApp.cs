@@ -3,6 +3,7 @@ using Avaron.UI.Reactor.Hosting.Persistence;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Avaron.UI.Reactor.Hosting.Devtools;
 using NativeState = System.Windows.WindowState;
 using NativeStyle = System.Windows.WindowStyle;
 
@@ -238,6 +239,8 @@ public static partial class ReactorApp
         set => Volatile.Write(ref _shutdownPolicy, (int)value);
     }
     public static ReactorWindow? FindWindow(WindowKey key) => Windows.FirstOrDefault(w => w.Key == key);
+    /// <summary>True when a registered developer tools host handles startup.</summary>
+    public static bool DevtoolsEnabled { get; private set; }
 
     public static ReactorWindow OpenWindow(WindowSpec spec, Func<Component> root, Action<ReactorHost>? configure = null)
     {
@@ -311,21 +314,41 @@ public static partial class ReactorApp
 
     public static void Run<TRoot>(string title = "Reactor App", double? width = null, double? height = null,
         bool fullScreen = false, WindowIcon? icon = null, Action<ReactorHost>? configure = null)
-        where TRoot : Component, new() => Run<TRoot>(Spec(title, width, height, fullScreen, icon), configure);
-
-    public static void Run<TRoot>(WindowSpec spec, Action<ReactorHost>? configure = null) where TRoot : Component, new() =>
+        where TRoot : Component, new()
+    {
+        var spec = Spec(title, width, height, fullScreen, icon);
+        if (TryRunDevtools(title, width, height, fullScreen, configure,
+            typeof(TRoot), static () => new TRoot(), null)) return;
         RunCore(() => OpenWindow(spec, static () => new TRoot(), configure));
+    }
+
+    public static void Run<TRoot>(WindowSpec spec, Action<ReactorHost>? configure = null) where TRoot : Component, new()
+    {
+        if (TryRunDevtools(spec.Title, spec.Width, spec.Height,
+            spec.Presenter == PresenterKind.FullScreen, configure,
+            typeof(TRoot), static () => new TRoot(), null)) return;
+        RunCore(() => OpenWindow(spec, static () => new TRoot(), configure));
+    }
 
     public static void Run(string title, Func<RenderContext, Element> rootRender, double? width = null, double? height = null,
         bool fullScreen = false, WindowIcon? icon = null, Action<ReactorHost>? configure = null) =>
-        Run(Spec(title, width, height, fullScreen, icon), rootRender, configure);
+        RunCoreOrDevtools(Spec(title, width, height, fullScreen, icon), rootRender, configure);
 
     public static void Run(WindowSpec spec, Func<RenderContext, Element> rootRender, Action<ReactorHost>? configure = null) =>
-        RunCore(() => OpenWindow(spec, rootRender, configure));
+        RunCoreOrDevtools(spec, rootRender, configure);
 
     private static WindowSpec Spec(string title, double? width, double? height, bool full, WindowIcon? icon) =>
         new() { Title = title, Width = width, Height = height, Icon = icon,
             Presenter = full ? PresenterKind.FullScreen : PresenterKind.Overlapped };
+
+    private static void RunCoreOrDevtools(WindowSpec spec, Func<RenderContext, Element> rootRender,
+        Action<ReactorHost>? configure)
+    {
+        ArgumentNullException.ThrowIfNull(rootRender);
+        if (TryRunDevtools(spec.Title, spec.Width, spec.Height,
+            spec.Presenter == PresenterKind.FullScreen, configure, null, null, rootRender)) return;
+        RunCore(() => OpenWindow(spec, rootRender, configure));
+    }
 
     private static void RunCore(Func<ReactorWindow> create) => Run(_ => create());
 

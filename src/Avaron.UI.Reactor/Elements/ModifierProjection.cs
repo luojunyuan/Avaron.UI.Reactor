@@ -62,6 +62,16 @@ public static partial class ElementExtensions
         if (m.MarginInlineEnd is not null) Set(WpfModifierProperties.MarginInlineEndProperty, m.MarginInlineEnd);
         if (m.PaddingInlineStart is not null) Set(WpfModifierProperties.PaddingInlineStartProperty, m.PaddingInlineStart);
         if (m.PaddingInlineEnd is not null) Set(WpfModifierProperties.PaddingInlineEndProperty, m.PaddingInlineEnd);
+        if (m.Accessibility is { } a11y)
+        {
+            if (a11y.LiveSetting is not null) Set(AutomationProperties.LiveSettingProperty, a11y.LiveSetting);
+            if (a11y.TabFocusNavigation is not null) Set(KeyboardNavigation.TabNavigationProperty, a11y.TabFocusNavigation);
+            if (a11y.IsRequiredForForm is not null) Set(AutomationProperties.IsRequiredForFormProperty, a11y.IsRequiredForForm);
+            if (a11y.PositionInSet is not null) Set(AutomationProperties.PositionInSetProperty, a11y.PositionInSet);
+            if (a11y.SizeOfSet is not null) Set(AutomationProperties.SizeOfSetProperty, a11y.SizeOfSet);
+            if (a11y.HelpText is not null) Set(AutomationProperties.HelpTextProperty, a11y.HelpText);
+            if (a11y.ItemStatus is not null) Set(AutomationProperties.ItemStatusProperty, a11y.ItemStatus);
+        }
         if (element.ImplicitTransitions?.Background is { } background)
             Set(WpfModifierProperties.BackgroundTransitionDurationProperty, background.Duration);
         if (element.ThemeTransitions?.ItemContainer is { } items)

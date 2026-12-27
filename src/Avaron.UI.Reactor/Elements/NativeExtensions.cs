@@ -44,7 +44,7 @@ public static partial class ElementExtensions
     public static T TabIndex<T>(this T el, int index) where T : Element =>
         el with { Modifiers = el.Modifiers with { TabIndex = index } };
     public static T TabNavigation<T>(this T el, KeyboardNavigationMode mode) where T : Element =>
-        el.Local(KeyboardNavigation.TabNavigationProperty, mode);
+        el with { Accessibility = el.Accessibility with { TabFocusNavigation = mode } };
     public static T Opacity<T>(this T el, double opacity) where T : Element =>
         el with { Modifiers = el.Modifiers with { Opacity = opacity } };
     public static T Background<T>(this T el, Brush brush) where T : Element =>
@@ -74,15 +74,15 @@ public static partial class ElementExtensions
     public static T AutomationName<T>(this T el, string name) where T : Element =>
         el with { Modifiers = el.Modifiers with { AutomationName = name } };
     public static T HelpText<T>(this T el, string text) where T : Element =>
-        el.Local(AutomationProperties.HelpTextProperty, text);
+        el with { Accessibility = el.Accessibility with { HelpText = text } };
     public static T HeadingLevel<T>(this T el, AutomationHeadingLevel level) where T : Element =>
         el with { Modifiers = el.Modifiers with { HeadingLevel = level } };
     public static T LiveRegion<T>(this T el, AutomationLiveSetting mode = AutomationLiveSetting.Polite) where T : Element =>
-        el.Local(AutomationProperties.LiveSettingProperty, mode);
+        el with { Accessibility = el.Accessibility with { LiveSetting = mode } };
     public static T ItemStatus<T>(this T el, string status) where T : Element =>
-        el.Local(AutomationProperties.ItemStatusProperty, status);
+        el with { Accessibility = el.Accessibility with { ItemStatus = status } };
     public static T Required<T>(this T el) where T : Element =>
-        el.Local(AutomationProperties.IsRequiredForFormProperty, true);
+        el with { Accessibility = el.Accessibility with { IsRequiredForForm = true } };
     public static T AccessKey<T>(this T el, string key) where T : Element =>
         el with { Modifiers = el.Modifiers with { AccessKey = key } };
     public static T ToolTip<T>(this T el, string tip) where T : Element =>
@@ -93,7 +93,7 @@ public static partial class ElementExtensions
         el with { Modifiers = el.Modifiers with { TransformOrigin = new(x, y) } };
 
     public static T PositionInSet<T>(this T el, int position, int size) where T : Element =>
-        el.Local(AutomationProperties.PositionInSetProperty, position).Local(AutomationProperties.SizeOfSetProperty, size);
+        el with { Accessibility = el.Accessibility with { PositionInSet = position, SizeOfSet = size } };
     public static T ApplyStyle<T>(this T el, string styleName) where T : Element =>
         el.ConfigureNative(c => c.SetResourceReference(FrameworkElement.StyleProperty, styleName));
     public static T CornerRadius<T>(this T el, double radius) where T : Element => el.CornerRadius(new CornerRadius(radius));
