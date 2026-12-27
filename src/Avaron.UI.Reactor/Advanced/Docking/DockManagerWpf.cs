@@ -1,7 +1,9 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Avaron.UI.Reactor.Docking.Native;
 
 namespace Avaron.UI.Reactor.Docking;
@@ -50,29 +52,44 @@ internal static class DockManagerWpf
         internal DockHostModel? Model;
         private DockHostRecord? _registryRecord;
         private readonly Dictionary<FrameworkElement, Reconciler> _childRenderers = new();
+        private DockNode? _layoutOverride;
+        private DockNode? _lastExternalLayout;
+        private DockableContent? _activeOverride;
+        private readonly Dictionary<string, double[]> _splitRatios = new(StringComparer.Ordinal);
 
         internal void Render(DockManager manager)
         {
             if (Host is null) return;
             Manager = manager;
+            // A manager is controlled by its Layout prop. Keep a local override only while the
+            // parent keeps passing the same layout shape; once the parent supplies a different
+            // tree, its value wins and the old override is discarded.
+            if (_lastExternalLayout is not null && !SameLayout(_lastExternalLayout, manager.Layout))
+            {
+                _layoutOverride = null;
+                _activeOverride = null;
+            }
+            _lastExternalLayout = manager.Layout;
             Model ??= new DockHostModel();
             Model.LayoutStrategy = manager.LayoutStrategy;
-            Model.Root = manager.Layout;
+            Model.Root = _layoutOverride ?? manager.Layout;
             Model.LeftSide = AsTools(manager.LeftSide);
             Model.TopSide = AsTools(manager.TopSide);
             Model.RightSide = AsTools(manager.RightSide);
             Model.BottomSide = AsTools(manager.BottomSide);
-            Model.ActiveContent = manager.ActiveDocument ?? FindFirst(manager.Layout);
-            Model.OnMutationQueued = () => Host.Dispatcher.BeginInvoke(new Action(() => Render(manager)));
+            Model.ActiveContent = _activeOverride ?? manager.ActiveDocument ?? FindFirst(Model.Root);
+            Model.OnMutationQueued = () => QueueRender(manager);
 
             DrainPending(manager);
+            foreach (var renderer in _childRenderers.Values) renderer.Reset();
+            _childRenderers.Clear();
             Host.Children.Clear();
             var shell = new DockPanel();
             AddSideStrip(shell, Model.LeftSide, Dock.Left);
             AddSideStrip(shell, Model.TopSide, Dock.Top);
             AddSideStrip(shell, Model.RightSide, Dock.Right);
             AddSideStrip(shell, Model.BottomSide, Dock.Bottom);
-            var root = BuildNode(Model.Root);
+            var root = BuildNode(Model.Root, "0");
             if (root is not null) shell.Children.Add(root);
             Host.Children.Add(shell);
             if (manager.ShowDropTargets)
@@ -91,6 +108,30 @@ internal static class DockManagerWpf
             Host.ToolTip = manager.PersistenceId;
             _registryRecord ??= DockHostRegistry.Register(manager);
             _registryRecord._ref.SetTarget(manager);
+        }
+
+        private void QueueRender(DockManager manager)
+        {
+            if (Host is null) return;
+            Host.Dispatcher.BeginInvoke(new Action(() => Render(manager)), DispatcherPriority.DataBind);
+        }
+
+        private static bool SameLayout(DockNode? a, DockNode? b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a is null || b is null || a.GetType() != b.GetType()) return false;
+            return (a, b) switch
+            {
+                (DockableContent x, DockableContent y) =>
+                    Equals(x.Key, y.Key) && x.Title == y.Title,
+                (DockSplit x, DockSplit y) => x.Orientation == y.Orientation
+                    && x.Children.Count == y.Children.Count
+                    && x.Children.Zip(y.Children).All(pair => SameLayout(pair.First, pair.Second)),
+                (DockTabGroup x, DockTabGroup y) => x.SelectedIndex == y.SelectedIndex
+                    && x.Documents.Count == y.Documents.Count
+                    && x.Documents.Zip(y.Documents).All(pair => SameLayout(pair.First, pair.Second)),
+                _ => false,
+            };
         }
 
         private static IReadOnlyList<ToolWindow> AsTools(IReadOnlyList<DockableContent>? values) =>
@@ -123,6 +164,8 @@ internal static class DockManagerWpf
                             Contents = [floating.Content], Width = floating.Content.Width ?? 480,
                             Height = floating.Content.Height ?? 320
                         }];
+                        StoreLayout(Model.Root);
+                        PublishLayoutChanged(manager);
                         manager.OnContentFloated?.Invoke(new DockContentFloatedEventArgs { Content = floating.Content });
                         break;
                     case PendingMutation.HideOp hidden:
@@ -131,6 +174,8 @@ internal static class DockManagerWpf
                         if (hidingArgs.Cancel) break;
                         if (Model.Root is not null)
                             (Model.Root, _) = DockLayoutOps.RemovePane(Model.Root, hidden.ToolWindow);
+                        StoreLayout(Model.Root);
+                        PublishLayoutChanged(manager);
                         manager.OnToolWindowHidden?.Invoke(new DockToolWindowHiddenEventArgs { ToolWindow = hidden.ToolWindow });
                         break;
                     case PendingMutation.ShowOp shown:
@@ -143,6 +188,8 @@ internal static class DockManagerWpf
                             manager.OnToolWindowClosing?.Invoke(closingTool);
                             if (closingTool.Cancel) break;
                             if (Model.Root is not null) (Model.Root, _) = DockLayoutOps.RemovePane(Model.Root, tw);
+                            StoreLayout(Model.Root);
+                            PublishLayoutChanged(manager);
                             manager.OnToolWindowClosed?.Invoke(new DockToolWindowClosedEventArgs { ToolWindow = tw });
                         }
                         else if (Model.Root is not null)
@@ -151,12 +198,15 @@ internal static class DockManagerWpf
                             manager.OnDocumentClosing?.Invoke(closingDoc);
                             if (closingDoc.Cancel) break;
                             (Model.Root, _) = DockLayoutOps.RemovePane(Model.Root, close.Content);
+                            StoreLayout(Model.Root);
+                            PublishLayoutChanged(manager);
                             manager.OnDocumentClosed?.Invoke(new DockDocumentClosedEventArgs { Document = close.Content });
                         }
                         break;
                     case PendingMutation.ActivateOp active:
                         var old = Model.ActiveContent;
                         Model.ActiveContent = active.Content;
+                        _activeOverride = active.Content;
                         if (!ReferenceEquals(old, active.Content))
                             manager.OnActiveContentChanged?.Invoke(new DockActiveContentChangedEventArgs
                             {
@@ -166,6 +216,8 @@ internal static class DockManagerWpf
                     case PendingMutation.PinToSideOp pin:
                         if (Model.Root is not null) (Model.Root, _) = DockLayoutOps.RemovePane(Model.Root, pin.ToolWindow);
                         AddSide(pin.ToolWindow, pin.Side);
+                        StoreLayout(Model.Root);
+                        PublishLayoutChanged(manager);
                         break;
                 }
             }
@@ -182,9 +234,9 @@ internal static class DockManagerWpf
             if (changing.Cancel) return;
             if (Model.Root is not null) (Model.Root, _) = DockLayoutOps.RemovePane(Model.Root, content);
             Model.Root = DockLayoutOps.InsertPaneAtTarget(Model.Root, content, target);
+            StoreLayout(Model.Root);
             Manager?.OnContentDocked?.Invoke(new DockContentDockedEventArgs { Content = content, Target = target });
-            Manager?.OnLayoutChanged?.Invoke(new DockLayoutChangedEventArgs());
-            Manager?.OnLiveLayoutChanged?.Invoke(Model.Root);
+            PublishLayoutChanged(Manager);
         }
 
         private void ApplyDockToGroup(DockableContent content, DockTabGroup targetGroup, DockTarget target)
@@ -192,7 +244,22 @@ internal static class DockManagerWpf
             if (Model is null) return;
             if (Model.Root is not null) (Model.Root, _) = DockLayoutOps.RemovePane(Model.Root, content);
             Model.Root = DockLayoutOps.InsertPaneAtTarget(Model.Root, content, target);
+            StoreLayout(Model.Root);
             Manager?.OnContentDocked?.Invoke(new DockContentDockedEventArgs { Content = content, Target = target });
+            PublishLayoutChanged(Manager);
+        }
+
+        private void StoreLayout(DockNode? root)
+        {
+            _layoutOverride = root;
+            if (Model is not null) Model.Root = root;
+        }
+
+        private void PublishLayoutChanged(DockManager? manager, DockNode? root = null)
+        {
+            if (manager is null) return;
+            manager.OnLayoutChanged?.Invoke(new DockLayoutChangedEventArgs());
+            manager.OnLiveLayoutChanged?.Invoke(root ?? Model?.Root);
         }
 
         private void AddSide(ToolWindow tool, DockSide side)
@@ -211,33 +278,103 @@ internal static class DockManagerWpf
             Model.BottomSide = side == DockSide.Bottom ? list.Append(tool).ToArray() : Model.BottomSide;
         }
 
-        private FrameworkElement? BuildNode(DockNode? node)
+        private FrameworkElement? BuildNode(DockNode? node, string path)
         {
             return node switch
             {
                 null => null,
-                DockSplit split => BuildSplit(split),
+                DockSplit split => BuildSplit(split, path),
                 DockTabGroup group => BuildTabs(group),
                 DockableContent pane => BuildPane(pane),
                 _ => null,
             };
         }
 
-        private FrameworkElement BuildSplit(DockSplit split)
+        private FrameworkElement BuildSplit(DockSplit split, string path)
         {
             var grid = new Grid();
             bool horizontal = split.Orientation == Orientation.Horizontal;
-            foreach (var _ in split.Children)
-                if (horizontal) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                else grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            var ratios = GetRatios(path, split.Children.Count);
+            for (var i = 0; i < split.Children.Count; i++)
+            {
+                var definition = new GridLength(ratios[i], GridUnitType.Star);
+                if (horizontal) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = definition });
+                else grid.RowDefinitions.Add(new RowDefinition { Height = definition });
+                if (i + 1 < split.Children.Count)
+                {
+                    if (horizontal) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
+                    else grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(6) });
+                }
+            }
             for (int i = 0; i < split.Children.Count; i++)
             {
-                var child = BuildNode(split.Children[i]);
+                var child = BuildNode(split.Children[i], path + "/" + i);
                 if (child is null) continue;
-                if (horizontal) Grid.SetColumn(child, i); else Grid.SetRow(child, i);
+                var slot = i * 2;
+                if (horizontal) Grid.SetColumn(child, slot); else Grid.SetRow(child, slot);
                 grid.Children.Add(child);
+                if (i + 1 < split.Children.Count)
+                {
+                    var splitter = new GridSplitter
+                    {
+                        Background = Brushes.Transparent,
+                        ShowsPreview = false,
+                        ResizeDirection = horizontal ? GridResizeDirection.Columns : GridResizeDirection.Rows,
+                        ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        VerticalAlignment = VerticalAlignment.Stretch,
+                        Tag = new SplitterTag(path, i, horizontal, split.Children.Count),
+                    };
+                    if (horizontal)
+                    {
+                        Grid.SetColumn(splitter, slot + 1);
+                        splitter.Cursor = System.Windows.Input.Cursors.SizeWE;
+                    }
+                    else
+                    {
+                        Grid.SetRow(splitter, slot + 1);
+                        splitter.Cursor = System.Windows.Input.Cursors.SizeNS;
+                    }
+                    splitter.DragCompleted += (_, _) => CommitSplitter(grid, splitter);
+                    grid.Children.Add(splitter);
+                }
             }
             return grid;
+        }
+
+        private sealed record SplitterTag(string Path, int Index, bool Horizontal, int Count);
+
+        private double[] GetRatios(string path, int count)
+        {
+            var source = Manager?.SplitRatios?.GetValueOrDefault(path)
+                ?? _splitRatios.GetValueOrDefault(path);
+            if (source is null || source.Length != count || source.Sum() <= 0)
+                return Enumerable.Repeat(1d / Math.Max(1, count), count).ToArray();
+            var normalized = source.Select(value => Math.Max(0, value)).ToArray();
+            var sum = normalized.Sum();
+            for (var i = 0; i < normalized.Length; i++) normalized[i] /= sum;
+            return normalized;
+        }
+
+        private void CommitSplitter(Grid grid, GridSplitter splitter)
+        {
+            if (splitter.Tag is not SplitterTag tag || tag.Count < 2) return;
+            var sizes = new double[tag.Count];
+            for (var i = 0; i < tag.Count; i++)
+            {
+                var index = i * 2;
+                sizes[i] = tag.Horizontal
+                    ? grid.ColumnDefinitions[index].ActualWidth
+                    : grid.RowDefinitions[index].ActualHeight;
+            }
+            var total = sizes.Sum();
+            if (!(total > 0)) return;
+            var ratios = sizes.Select(size => size / total).ToArray();
+            if (Manager?.SplitRatios is { } external)
+                external[tag.Path] = ratios;
+            else
+                _splitRatios[tag.Path] = ratios;
+            Manager?.OnSplitterDragCompleted?.Invoke();
         }
 
         private FrameworkElement BuildTabs(DockTabGroup group)
@@ -265,9 +402,11 @@ internal static class DockManagerWpf
                 {
                     var active = group.Documents[tabs.SelectedIndex];
                     var previous = Model?.ActiveContent;
+                    _activeOverride = active;
                     if (Model is not null) Model.ActiveContent = active;
                     if (!ReferenceEquals(previous, active))
                         manager.OnActiveContentChanged?.Invoke(new DockActiveContentChangedEventArgs { PreviousContent = previous, ActiveContent = active });
+                    QueueRender(manager);
                 }
             };
             return tabs;
@@ -328,11 +467,25 @@ internal static class DockManagerWpf
         {
             foreach (var renderer in _childRenderers.Values) renderer.Reset();
             _childRenderers.Clear();
-            if (Model is not null) Model.OnMutationQueued = null;
+            if (Host is not null)
+            {
+                Host.Children.Clear();
+                Host.ToolTip = null;
+            }
+            if (Model is not null)
+            {
+                Model.OnMutationQueued = null;
+                Model.OnExternalCrossWindowDrop = null;
+            }
             if (_registryRecord?.Manager is { } manager) DockHostRegistry.Unregister(manager);
             _registryRecord = null;
             Model = null;
             Host = null;
+            Manager = null;
+            _layoutOverride = null;
+            _lastExternalLayout = null;
+            _activeOverride = null;
+            _splitRatios.Clear();
         }
     }
 }
