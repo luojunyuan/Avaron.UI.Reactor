@@ -39,7 +39,7 @@ public sealed partial class Reconciler
                 foreach (var hooks in PageHooks(child)) yield return hooks;
     }
 
-    private sealed class NavigationBinding(MountedNode host, INavigationHandle handle)
+    internal sealed class NavigationBinding(MountedNode host, INavigationHandle handle)
     {
         internal NavigationMode Mode = NavigationMode.Push;
         internal void Attach() => handle.LifecycleGuard = Leave;

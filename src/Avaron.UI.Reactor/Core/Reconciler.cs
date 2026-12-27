@@ -24,10 +24,7 @@ public sealed partial class Reconciler
         this.dispatch = dispatch;
         this.scheduleComponentRender = scheduleComponentRender;
     }
-}
 
-public sealed partial class Reconciler
-{
     private readonly ConditionalWeakTable<FrameworkElement, EventState> _eventStates = new();
     private readonly ConditionalWeakTable<FrameworkElement, Dictionary<PropertyInfo, object?>> _clrPropertyDefaults = new();
     private readonly ConditionalWeakTable<FrameworkElement, NameScopeState> _nameScopes = new();
@@ -118,7 +115,11 @@ public sealed partial class Reconciler
         }
 
         bool isNew = previous is null;
-        var node = previous ?? new MountedNode(CreateControl(element), element);
+        var handler = isNew ? ResolveProtocolHandler(element.GetType()) : previous!.ProtocolHandler;
+        var node = previous ?? new MountedNode(null, element) { ProtocolHandler = handler };
+        var mountContext = new Core.V1Protocol.MountContext(this, scheduleComponentRender, parentContext, node.ProtocolChildren);
+        if (isNew)
+            node.Control = handler is null ? CreateControl(element) : handler.Mount(mountContext, element);
         var previousElement = node.Element;
         node.Element = element;
         element.BeforePatch(node.Control, isNew ? null : previousElement);
@@ -126,12 +127,14 @@ public sealed partial class Reconciler
         UpdateFocusTrap(node.Control, previousElement.Modifiers.FocusTrap, element.Modifiers.FocusTrap, isNew);
         var eventState = _eventStates.GetValue(node.Control, static _ => new EventState());
         eventState.Current = element;
+        if (handler is not null)
+            Core.V1Protocol.ProtocolState.SetCurrent(node.Control, element);
         if (element is NativeControlElement nativeElement)
         {
             AttachNativeEvents(node.Control, nativeElement, eventState);
         }
 
-        if (element is WpfNativeInstanceElement or XamlHostElement or XamlPageElement)
+        if (handler is not null || element is WpfNativeInstanceElement or XamlHostElement or XamlPageElement)
         {
             ApplyInstanceModifiers(node.Control, element.Modifiers);
         }
@@ -139,6 +142,32 @@ public sealed partial class Reconciler
         {
             ApplyModifiers(node.Control, element.Modifiers);
         }
+        if (handler is not null)
+        {
+            if (!isNew)
+            {
+                var updateContext = new Core.V1Protocol.UpdateContext(this, scheduleComponentRender, parentContext, node.ProtocolChildren);
+                var control = handler.Update(updateContext, previousElement, element, node.Control);
+                if (!ReferenceEquals(control, node.Control))
+                {
+                    previousElement.DetachNative(node.Control);
+                    if (element.FrameworkElementRef is { } reference)
+                        reference.Current = control;
+                    node.Control = control;
+                    GetEventState(control).Current = element;
+                }
+            }
+            if (handler.HandlesChildren)
+                handler.ReconcileChildren(mountContext, isNew ? null : previousElement, element, node.Control);
+            else
+                ReconcileChildren(node, parentContext);
+            if (isNew)
+                handler.AfterChildrenMount(mountContext, element, node.Control);
+            element.FinishPatch(node.Control, isNew);
+            RecordDiff(node.Control, element, isNew ? null : previousElement);
+            return node;
+        }
+
         PatchControl(node.Control, element, isNew ? null : previousElement);
         if (element is ErrorBoundaryElement boundary)
         {
@@ -311,6 +340,7 @@ public sealed partial class Reconciler
     private void RefreshChildren(MountedNode node)
     {
         bool changed = false;
+        node.ProtocolChildren.Refresh(this);
         foreach (var child in node.Children)
         {
             var previous = child.Control;
@@ -324,15 +354,6 @@ public sealed partial class Reconciler
 
     private FrameworkElement CreateControl(Element element)
     {
-        if (Core.V1Protocol.Descriptor.ControlRegistry.TryGet(element, out var registered))
-        {
-            // A registration change affects future mounts. Existing controls
-            // must be updated and released by the descriptor that created them.
-            var custom = registered.Create();
-            _eventStates.GetValue(custom, static _ => new EventState()).Descriptor = registered;
-            return custom;
-        }
-
         FrameworkElement control = element switch
         {
             WpfElement descriptor => descriptor.Create(),
@@ -370,15 +391,6 @@ public sealed partial class Reconciler
 
     private void PatchControl(FrameworkElement control, Element element, Element? previousElement)
     {
-        if (_eventStates.TryGetValue(control, out var lifecycle) && lifecycle.Descriptor is { } registered)
-        {
-            if (previousElement is not null && previousElement.GetType() == element.GetType())
-                registered.Update(control, previousElement, element);
-            else
-                registered.Mount(control, element);
-            return;
-        }
-
         switch (element)
         {
             case WpfElement descriptor:
@@ -1436,8 +1448,8 @@ public sealed partial class Reconciler
         {
             ReactorDiagnostics.Release(control);
             node.Element.DetachNative(control);
-            if (_eventStates.TryGetValue(control, out var lifecycle) && lifecycle.Descriptor is { } registered)
-                registered.Unmount(control);
+            node.ProtocolHandler?.Unmount(new Core.V1Protocol.UnmountContext(this), node.Element, control);
+            Core.V1Protocol.ProtocolState.Detach(control);
             Core.V1Protocol.ReferenceEdgeWiring.TeardownReferenceEdges(control);
             if (node.Element is WpfElement descriptor)
                 descriptor.Release(control);
@@ -1462,6 +1474,7 @@ public sealed partial class Reconciler
         if (node.Control is TextBox releasedTextBox)
             TextInputFormattingRuntime.Clear(releasedTextBox);
 
+        node.ProtocolChildren.Release(this);
         node.Children.Clear();
         if (node.Control is { } releasedControl && _eventStates.TryGetValue(releasedControl, out var state))
         {
@@ -1642,11 +1655,13 @@ public sealed partial class Reconciler
         }
     }
 
-    private sealed class MountedNode(FrameworkElement? control, Element element)
+    internal sealed class MountedNode(FrameworkElement? control, Element element)
     {
         // During the first render a component has no visual until its child mounts.
         public FrameworkElement Control { get; set; } = control!;
         public Element Element { get; set; } = element;
+        internal Core.V1Protocol.IHandlerEntry? ProtocolHandler { get; init; }
+        internal ProtocolChildScope ProtocolChildren { get; } = new();
         public List<MountedNode> Children { get; set; } = [];
         public Component? Component { get; set; }
         public RenderContext? ComponentContext { get; set; }
@@ -1657,7 +1672,7 @@ public sealed partial class Reconciler
 
     private sealed class EventState
     {
-        public Core.V1Protocol.Descriptor.IControlDescriptorLifecycle? Descriptor { get; set; }
+
         public Element? Current { get; set; }
         public bool IsPatching { get; set; }
         public HashSet<EventInfo> NativeEventsAttached { get; } = [];
