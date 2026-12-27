@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -11,7 +12,11 @@ namespace Avaron.UI.Reactor;
 public static partial class ElementExtensions
 {
     public static T Provide<T, TValue>(this T el, Context<TValue> context, TValue value) where T : Element =>
-        el with { Providers = el.Providers.SetItem(context, value) };
+        el with
+        {
+            ContextValues = (el.ContextValues?.ToImmutableDictionary((IEqualityComparer<ContextBase>)ReferenceEqualityComparer.Instance)
+                ?? ImmutableDictionary.Create<ContextBase, object?>(ReferenceEqualityComparer.Instance)).SetItem(context, value)
+        };
     internal static T Local<T>(this T el, DependencyProperty property, object? value) where T : Element =>
         el with { LocalValues = el.LocalValues.SetItem(property, value) };
     internal static T ConfigureNative<T>(this T el, Action<FrameworkElement> action) where T : Element =>
@@ -31,47 +36,47 @@ public static partial class ElementExtensions
     public static T OnUnmountAdd<T>(this T el, Action<FrameworkElement> action) where T : Element => el with { Unmounted = el.Unmounted + action };
 
     public static T IsEnabled<T>(this T el, bool enabled = true) where T : Element =>
-        el.Local(UIElement.IsEnabledProperty, enabled);
+        el with { Modifiers = el.Modifiers with { IsEnabled = enabled } };
     public static T IsHitTestVisible<T>(this T el, bool isHitTestVisible = true) where T : Element =>
-        el.Local(UIElement.IsHitTestVisibleProperty, isHitTestVisible);
+        el with { Modifiers = el.Modifiers with { IsHitTestVisible = isHitTestVisible } };
     public static T IsTabStop<T>(this T el, bool isTabStop = true) where T : Element =>
-        el.Local(KeyboardNavigation.IsTabStopProperty, isTabStop);
+        el with { Modifiers = el.Modifiers with { IsTabStop = isTabStop } };
     public static T TabIndex<T>(this T el, int index) where T : Element =>
-        el.Local(KeyboardNavigation.TabIndexProperty, index);
+        el with { Modifiers = el.Modifiers with { TabIndex = index } };
     public static T TabNavigation<T>(this T el, KeyboardNavigationMode mode) where T : Element =>
         el.Local(KeyboardNavigation.TabNavigationProperty, mode);
     public static T Opacity<T>(this T el, double opacity) where T : Element =>
-        el.Local(UIElement.OpacityProperty, opacity);
+        el with { Modifiers = el.Modifiers with { Opacity = opacity } };
     public static T Background<T>(this T el, Brush brush) where T : Element =>
-        el.Local(Control.BackgroundProperty, brush);
+        el with { Modifiers = el.Modifiers with { Background = brush }, ThemeBindings = el.WithoutTheme(nameof(ElementModifiers.Background)) };
     public static T Foreground<T>(this T el, Brush brush) where T : Element =>
-        el.Local(TextElement.ForegroundProperty, brush);
+        el with { Modifiers = el.Modifiers with { Foreground = brush }, ThemeBindings = el.WithoutTheme(nameof(ElementModifiers.Foreground)) };
     public static T FontWeight<T>(this T el, FontWeight weight) where T : Element =>
-        el.Local(TextElement.FontWeightProperty, weight);
+        el with { Modifiers = el.Modifiers with { FontWeight = weight } };
     public static T FontSize<T>(this T el, double size) where T : Element =>
-        el.Local(TextElement.FontSizeProperty, size);
+        el with { Modifiers = el.Modifiers with { FontSize = size } };
     public static T FontFamily<T>(this T el, FontFamily family) where T : Element =>
-        el.Local(TextElement.FontFamilyProperty, family);
+        el with { Modifiers = el.Modifiers with { FontFamily = family } };
     public static T BorderBrush<T>(this T el, Brush brush) where T : Element =>
-        el.Local(Control.BorderBrushProperty, brush);
+        el with { Modifiers = el.Modifiers with { BorderBrush = brush }, ThemeBindings = el.WithoutTheme(nameof(ElementModifiers.BorderBrush)) };
     public static T BorderThickness<T>(this T el, Thickness thickness) where T : Element =>
-        el.Local(Control.BorderThicknessProperty, thickness);
+        el with { Modifiers = el.Modifiers with { BorderThickness = thickness } };
     public static T Padding<T>(this T el, Thickness thickness) where T : Element =>
-        el.Local(Control.PaddingProperty, thickness);
+        el with { Modifiers = el.Modifiers with { Padding = thickness } };
     public static T CornerRadius<T>(this T el, CornerRadius radius) where T : Element =>
-        el.Local(Border.CornerRadiusProperty, radius);
+        el with { Modifiers = el.Modifiers with { CornerRadius = radius } };
     public static T HorizontalContentAlignment<T>(this T el, HorizontalAlignment alignment) where T : Element =>
-        el.Local(Control.HorizontalContentAlignmentProperty, alignment);
+        el with { Modifiers = el.Modifiers with { HorizontalContentAlignment = alignment } };
     public static T VerticalContentAlignment<T>(this T el, VerticalAlignment alignment) where T : Element =>
-        el.Local(Control.VerticalContentAlignmentProperty, alignment);
+        el with { Modifiers = el.Modifiers with { VerticalContentAlignment = alignment } };
     public static T AutomationId<T>(this T el, string id) where T : Element =>
-        el.Local(AutomationProperties.AutomationIdProperty, id);
+        el with { Modifiers = el.Modifiers with { AutomationId = id } };
     public static T AutomationName<T>(this T el, string name) where T : Element =>
-        el.Local(AutomationProperties.NameProperty, name);
+        el with { Modifiers = el.Modifiers with { AutomationName = name } };
     public static T HelpText<T>(this T el, string text) where T : Element =>
         el.Local(AutomationProperties.HelpTextProperty, text);
     public static T HeadingLevel<T>(this T el, AutomationHeadingLevel level) where T : Element =>
-        el.Local(AutomationProperties.HeadingLevelProperty, level);
+        el with { Modifiers = el.Modifiers with { HeadingLevel = level } };
     public static T LiveRegion<T>(this T el, AutomationLiveSetting mode = AutomationLiveSetting.Polite) where T : Element =>
         el.Local(AutomationProperties.LiveSettingProperty, mode);
     public static T ItemStatus<T>(this T el, string status) where T : Element =>
@@ -79,13 +84,13 @@ public static partial class ElementExtensions
     public static T Required<T>(this T el) where T : Element =>
         el.Local(AutomationProperties.IsRequiredForFormProperty, true);
     public static T AccessKey<T>(this T el, string key) where T : Element =>
-        el.Local(AutomationProperties.AccessKeyProperty, key);
+        el with { Modifiers = el.Modifiers with { AccessKey = key } };
     public static T ToolTip<T>(this T el, string tip) where T : Element =>
-        el.Local(ToolTipService.ToolTipProperty, tip);
+        el with { Modifiers = el.Modifiers with { ToolTip = tip, RichToolTip = null } };
     public static T ToolTipPlacement<T>(this T el, PlacementMode placement) where T : Element =>
-        el.Local(ToolTipService.PlacementProperty, placement);
+        el with { Modifiers = el.Modifiers with { ToolTipPlacement = placement } };
     public static T TransformOrigin<T>(this T el, float x, float y) where T : Element =>
-        el.Local(UIElement.RenderTransformOriginProperty, new Point(x, y));
+        el with { Modifiers = el.Modifiers with { TransformOrigin = new(x, y) } };
 
     public static T PositionInSet<T>(this T el, int position, int size) where T : Element =>
         el.Local(AutomationProperties.PositionInSetProperty, position).Local(AutomationProperties.SizeOfSetProperty, size);
@@ -113,39 +118,39 @@ public static partial class ElementExtensions
     public static T BorderBrush<T>(this T el, string color) where T : Element => el.BorderBrush(ParseBrush(color));
 
     public static T OnSizeChanged<T>(this T el, Action<object, SizeChangedEventArgs> handler) where T : Element =>
-        el.Listen(FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnSizeChanged = handler } };
     public static T OnGotFocus<T>(this T el, Action<object, RoutedEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.GotFocusEvent, new RoutedEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnGotFocus = handler } };
     public static T OnLostFocus<T>(this T el, Action<object, RoutedEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.LostFocusEvent, new RoutedEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnLostFocus = handler } };
     public static T OnKeyDown<T>(this T el, Action<object, KeyEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.KeyDownEvent, new KeyEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnKeyDown = handler } };
     public static T OnKeyUp<T>(this T el, Action<object, KeyEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.KeyUpEvent, new KeyEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnKeyUp = handler } };
     public static T OnPreviewKeyDown<T>(this T el, Action<object, KeyEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.PreviewKeyDownEvent, new KeyEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnPreviewKeyDown = handler } };
     public static T OnPreviewKeyUp<T>(this T el, Action<object, KeyEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.PreviewKeyUpEvent, new KeyEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnPreviewKeyUp = handler } };
     public static T OnPointerPressed<T>(this T el, Action<object, MouseButtonEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.MouseDownEvent, new MouseButtonEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnPointerPressed = handler } };
     public static T OnPointerReleased<T>(this T el, Action<object, MouseButtonEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.MouseUpEvent, new MouseButtonEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnPointerReleased = handler } };
     public static T OnPointerEntered<T>(this T el, Action<object, MouseEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.MouseEnterEvent, new MouseEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnPointerEntered = handler } };
     public static T OnPointerExited<T>(this T el, Action<object, MouseEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.MouseLeaveEvent, new MouseEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnPointerExited = handler } };
     public static T OnPointerMoved<T>(this T el, Action<object, MouseEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.MouseMoveEvent, new MouseEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnPointerMoved = handler } };
     public static T OnPointerWheelChanged<T>(this T el, Action<object, MouseWheelEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.MouseWheelEvent, new MouseWheelEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnPointerWheelChanged = handler } };
     public static T OnPointerCaptureLost<T>(this T el, Action<object, MouseEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.LostMouseCaptureEvent, new MouseEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnPointerCaptureLost = handler } };
     public static T OnTapped<T>(this T el, Action<object, MouseButtonEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnTapped = handler } };
     public static T OnRightTapped<T>(this T el, Action<object, MouseButtonEventArgs> handler) where T : Element =>
-        el.Listen(UIElement.MouseRightButtonUpEvent, new MouseButtonEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnRightTapped = handler } };
     public static T OnDoubleTapped<T>(this T el, Action<object, MouseButtonEventArgs> handler) where T : Element =>
-        el.Listen(Control.MouseDoubleClickEvent, new MouseButtonEventHandler((sender, args) => handler(sender, args)));
+        el with { Modifiers = el.Modifiers with { OnDoubleTapped = handler } };
 
     public static T OnDoubleTap<T>(this T el, Action handler) where T : Element =>
         el.OnDoubleTapped((_, _) => handler());

@@ -87,33 +87,10 @@ public sealed record WrapGridAttached(int RowSpan = 1, int ColumnSpan = 1);
 
 internal static class CollectionAttached
 {
-    private sealed class FlexBox(FlexAttached value) { public FlexAttached Value { get; } = value; }
-    private sealed class WrapGridBox(WrapGridAttached value) { public WrapGridAttached Value { get; } = value; }
-
-    private static readonly ConditionalWeakTable<Element, FlexBox> s_flex = new();
-    private static readonly ConditionalWeakTable<Element, WrapGridBox> s_wrapGrid = new();
-
-    public static Element SetFlex(Element element, FlexAttached value)
-    {
-        var copy = element;
-        s_flex.Remove(copy);
-        s_flex.Add(copy, new FlexBox(value));
-        return copy;
-    }
-
-    public static FlexAttached? GetFlex(Element element) =>
-        s_flex.TryGetValue(element, out var box) ? box.Value : null;
-
-    public static Element SetWrapGrid(Element element, WrapGridAttached value)
-    {
-        var copy = element;
-        s_wrapGrid.Remove(copy);
-        s_wrapGrid.Add(copy, new WrapGridBox(value));
-        return copy;
-    }
-
-    public static WrapGridAttached? GetWrapGrid(Element element) =>
-        s_wrapGrid.TryGetValue(element, out var box) ? box.Value : null;
+    public static Element SetFlex(Element element, FlexAttached value) => element.SetAttached(value);
+    public static FlexAttached? GetFlex(Element element) => element.GetAttached<FlexAttached>();
+    public static Element SetWrapGrid(Element element, WrapGridAttached value) => element.SetAttached(value);
+    public static WrapGridAttached? GetWrapGrid(Element element) => element.GetAttached<WrapGridAttached>();
 }
 
 /// <summary>Flex and WrapGrid child modifiers used by the WPF collection panels.</summary>

@@ -46,9 +46,12 @@ public static partial class ElementExtensions
     public static T GridCell<T>(this T el, int row, int column, int rowSpan = 1, int columnSpan = 1) where T : Element =>
         el.Grid(row, column, rowSpan, columnSpan);
     public static T Grid<T>(this T el, int row = 0, int column = 0, int rowSpan = 1, int columnSpan = 1) where T : Element =>
-        el with { GridRow = row, GridColumn = column, RowSpan = rowSpan, ColumnSpan = columnSpan };
+        (T)el.SetAttached(new GridAttached(row, column, rowSpan, columnSpan));
     public static T CanvasPosition<T>(this T el, double left, double top) where T : Element => el.Canvas(left, top);
-    public static T Canvas<T>(this T el, double left = 0, double top = 0) where T : Element => el with { CanvasLeft = left, CanvasTop = top };
+    public static T Canvas<T>(this T el, double left = 0, double top = 0) where T : Element =>
+        (T)el.SetAttached(new CanvasAttached(left, top));
+    public static T Canvas<T>(this T el, double left, double top, double anchorX, double anchorY) where T : Element =>
+        (T)el.SetAttached(new CanvasAttached(left, top) { AnchorX = anchorX, AnchorY = anchorY });
     public static StackElement Spacing(this StackElement el, double spacing) => el with { Spacing = spacing };
     public static T Margin<T>(this T el, Thickness thickness) where T : Element =>
         el with { Modifiers = el.Modifiers with { Margin = thickness } };

@@ -196,12 +196,9 @@ internal static class ModifierRuntime
     private static readonly ConditionalWeakTable<FrameworkElement, CenterState> Centers = new();
     private static readonly ConditionalWeakTable<PasswordBox, PasswordRevealState> PasswordReveals = new();
     private static readonly object FlyoutClickKey = new();
-    internal static readonly object CenterAtKey = new();
-
     private sealed class CenterState
     {
-        public SizeChangedEventHandler? Handler;
-        public RoutedEventHandler? Loaded;
+        public required CanvasAttached Placement;
     }
 
     private sealed class PasswordRevealState
@@ -653,48 +650,43 @@ internal static class ModifierRuntime
         }
     }
 
-    internal static void CenterAt(FrameworkElement control, double x, double y)
+    internal static void PlaceOnCanvas(FrameworkElement control, Element element)
     {
-        var state = Centers.GetValue(control, static _ => new CenterState());
-        if (state.Handler is null)
+        var placement = element.GetAttached<CanvasAttached>();
+        if (placement is null || (placement.AnchorX == 0 && placement.AnchorY == 0))
         {
-            state.Handler = (_, _) =>
-            {
-                if (control.Parent is Canvas)
-                {
-                    Canvas.SetLeft(control, x - control.ActualWidth / 2d);
-                    Canvas.SetTop(control, y - control.ActualHeight / 2d);
-                }
-            };
-            state.Loaded = (_, _) =>
-            {
-                if (control.Parent is Canvas)
-                {
-                    Canvas.SetLeft(control, x - control.ActualWidth / 2d);
-                    Canvas.SetTop(control, y - control.ActualHeight / 2d);
-                }
-            };
-            control.SizeChanged += state.Handler;
-            control.Loaded += state.Loaded;
+            ClearCenterAt(control);
+            Canvas.SetLeft(control, element.CanvasLeft ?? double.NaN);
+            Canvas.SetTop(control, element.CanvasTop ?? double.NaN);
+            return;
         }
-        if (control.Parent is Canvas)
+
+        if (Centers.TryGetValue(control, out var entry))
+            entry.Placement = placement;
+        else
         {
-            Canvas.SetLeft(control, x - control.ActualWidth / 2d);
-            Canvas.SetTop(control, y - control.ActualHeight / 2d);
+            Centers.Add(control, new CenterState { Placement = placement });
+            control.SizeChanged += AnchorSizeChanged;
         }
+        Position(control, placement);
     }
 
-    internal static void ClearCenterAt(FrameworkElement control)
+    private static void AnchorSizeChanged(object sender, SizeChangedEventArgs args)
     {
-        if (!Centers.TryGetValue(control, out var state))
-            return;
-        if (state.Handler is not null)
-        {
-            control.SizeChanged -= state.Handler;
-            if (state.Loaded is not null)
-                control.Loaded -= state.Loaded;
-        }
-        Centers.Remove(control);
+        if (sender is FrameworkElement control && Centers.TryGetValue(control, out var entry))
+            Position(control, entry.Placement);
+    }
+
+    private static void Position(FrameworkElement control, CanvasAttached placement)
+    {
+        Canvas.SetLeft(control, placement.Left - control.ActualWidth * placement.AnchorX);
+        Canvas.SetTop(control, placement.Top - control.ActualHeight * placement.AnchorY);
+    }
+
+    private static void ClearCenterAt(FrameworkElement control)
+    {
+        if (Centers.Remove(control))
+            control.SizeChanged -= AnchorSizeChanged;
     }
 
     private static void ApplyAccessibility(FrameworkElement control, AccessibilityModifiers modifiers)

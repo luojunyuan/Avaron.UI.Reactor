@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -13,11 +14,21 @@ namespace Avaron.UI.Reactor;
 /// </summary>
 public abstract partial record Element
 {
+    protected Element() { }
+    protected Element(Thickness? padding)
+    {
+        if (padding is not null) Padding = padding;
+    }
+
     /// <summary>Optional stable identity used when reconciling a list of children.</summary>
     public string? Key { get; init; }
 
     /// <summary>Source call site recorded by generated factories for diagnostics and tooling.</summary>
-    public Diagnostics.SourceLocation? Source { get; init; }
+    public Diagnostics.SourceLocation? Source
+    {
+        get => Extensions?.CallSite;
+        init => Extensions = (Extensions ?? new()) with { CallSite = value };
+    }
 
     /// <summary>Optional reference that receives this element's mounted native WPF control.</summary>
     public Ref<FrameworkElement?>? FrameworkElementRef { get; init; }
@@ -25,42 +36,41 @@ public abstract partial record Element
     /// <summary>Properties shared by all WPF elements.</summary>
     public ElementModifiers Modifiers { get; init; } = new();
 
-    /// <summary>Grid position for this element when it is a child of a Grid.</summary>
-    public int GridRow { get; init; }
+    public ElementExtras? Extensions { get; init; }
+    public Thickness? Margin { get => Modifiers.Margin; init => Modifiers = Modifiers with { Margin = value }; }
+    public Thickness? Padding { get => Modifiers.Padding; init => Modifiers = Modifiers with { Padding = value }; }
 
-    /// <summary>Grid position for this element when it is a child of a Grid.</summary>
-    public int GridColumn { get; init; }
+    // The record copy retains attached values through subsequent fluent calls.
+    // All writes are copy-on-write, including the original WPF property names.
+    public IReadOnlyDictionary<Type, object>? Attached
+    {
+        get => Extensions?.Attached;
+        init => Extensions = (Extensions ?? new ElementExtras()) with { Attached = value };
+    }
+    internal T? GetAttached<T>() where T : class => Attached?.GetValueOrDefault(typeof(T)) as T;
+    internal Element SetAttached<T>(T value) where T : class => this with { Attached = WithAttached(value) };
+    private IReadOnlyDictionary<Type, object> WithAttached<T>(T value) where T : class =>
+        (Attached?.ToImmutableDictionary() ?? ImmutableDictionary<Type, object>.Empty).SetItem(typeof(T), value);
 
-    /// <summary>Number of grid rows occupied by this element.</summary>
-    public int RowSpan { get; init; } = 1;
+    private GridAttached Cell => GetAttached<GridAttached>() ?? new();
+    public int GridRow { get => Cell.Row; init => Attached = WithAttached(Cell with { Row = value }); }
+    public int GridColumn { get => Cell.Column; init => Attached = WithAttached(Cell with { Column = value }); }
+    public int RowSpan { get => Cell.RowSpan; init => Attached = WithAttached(Cell with { RowSpan = value }); }
+    public int ColumnSpan { get => Cell.ColumnSpan; init => Attached = WithAttached(Cell with { ColumnSpan = value }); }
 
-    /// <summary>Number of grid columns occupied by this element.</summary>
-    public int ColumnSpan { get; init; } = 1;
-
-    /// <summary>Optional Canvas.Left attached value when this element is in a Canvas.</summary>
-    public double? CanvasLeft { get; init; }
-
-    /// <summary>Optional Canvas.Top attached value when this element is in a Canvas.</summary>
-    public double? CanvasTop { get; init; }
+    public double? CanvasLeft
+    {
+        get => GetAttached<CanvasAttached>()?.Left is double v && !double.IsNaN(v) ? v : null;
+        init => Attached = WithAttached((GetAttached<CanvasAttached>() ?? new(double.NaN, double.NaN)) with { Left = value ?? double.NaN });
+    }
+    public double? CanvasTop
+    {
+        get => GetAttached<CanvasAttached>()?.Top is double v && !double.IsNaN(v) ? v : null;
+        init => Attached = WithAttached((GetAttached<CanvasAttached>() ?? new(double.NaN, double.NaN)) with { Top = value ?? double.NaN });
+    }
 
     /// <summary>Child elements rendered inside this element.</summary>
     public virtual IReadOnlyList<Element> Children => Array.Empty<Element>();
-}
-
-/// <summary>Layout properties shared by all element records.</summary>
-public sealed record ElementModifiers
-{
-    public Thickness? Margin { get; init; }
-    public double? Width { get; init; }
-    public double? Height { get; init; }
-    public double? MinWidth { get; init; }
-    public double? MinHeight { get; init; }
-    public double? MaxWidth { get; init; }
-    public double? MaxHeight { get; init; }
-    public HorizontalAlignment? HorizontalAlignment { get; init; }
-    public VerticalAlignment? VerticalAlignment { get; init; }
-    public Visibility? Visibility { get; init; }
-    public FocusTrapHandle? FocusTrap { get; init; }
 }
 
 public sealed record TextBlockElement(
@@ -81,7 +91,7 @@ public sealed record ButtonElement(
     bool IsEnabled = true,
     Brush? Background = null,
     Brush? Foreground = null,
-    Thickness? Padding = null) : Element
+    Thickness? Padding = null) : Element(Padding)
 {
     public string Label { get => Text; init => Text = value; }
     /// <summary>Optional command bound to the button's click behavior.</summary>
@@ -111,7 +121,7 @@ public sealed record TextBoxElement(
     bool IsReadOnly = false,
     Brush? Background = null,
     Brush? Foreground = null,
-    Thickness? Padding = null) : Element
+    Thickness? Padding = null) : Element(Padding)
 {
     /// <summary>Optional format-as-you-type pipeline applied to native edits.</summary>
     public FormatterPipeline? FormatterPipeline { get; init; }
@@ -224,7 +234,7 @@ public sealed record BorderElement(
     Brush? BorderBrush = null,
     Thickness? BorderThickness = null,
     CornerRadius? CornerRadius = null,
-    Thickness? Padding = null) : Element
+    Thickness? Padding = null) : Element(Padding)
 {
     public override IReadOnlyList<Element> Children => Child is null ? Array.Empty<Element>() : [Child];
 }

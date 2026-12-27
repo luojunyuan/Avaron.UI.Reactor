@@ -125,6 +125,19 @@ public sealed record AccessibilityModifiers
     public IReadOnlyList<ElementRef>? DescribedByRefs { get; init; }
     public IReadOnlyList<ElementRef>? FlowsToRefs { get; init; }
     public IReadOnlyList<ElementRef>? FlowsFromRefs { get; init; }
+
+    public AccessibilityModifiers Merge(AccessibilityModifiers other) => this with
+    {
+        FullDescription = other.FullDescription ?? FullDescription,
+        LandmarkType = other.LandmarkType ?? LandmarkType,
+        AccessibilityView = other.AccessibilityView ?? AccessibilityView,
+        Level = other.Level ?? Level,
+        LabeledBy = other.LabeledBy ?? LabeledBy,
+        LabeledByRef = other.LabeledByRef ?? LabeledByRef,
+        DescribedByRefs = other.DescribedByRefs ?? DescribedByRefs,
+        FlowsToRefs = other.FlowsToRefs ?? FlowsToRefs,
+        FlowsFromRefs = other.FlowsFromRefs ?? FlowsFromRefs,
+    };
 }
 
 /// <summary>Portable event argument shims for modifier callbacks whose WinUI

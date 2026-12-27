@@ -121,9 +121,12 @@ internal static class ThemeSettings
 
 public static partial class ElementExtensions
 {
-    public static T Background<T>(this T el, ThemeRef theme) where T : Element => el.Local(Control.BackgroundProperty, theme);
-    public static T Foreground<T>(this T el, ThemeRef theme) where T : Element => el.Local(TextElement.ForegroundProperty, theme);
-    public static T BorderBrush<T>(this T el, ThemeRef theme) where T : Element => el.Local(Control.BorderBrushProperty, theme);
+    public static T Background<T>(this T el, ThemeRef theme) where T : Element =>
+        el with { Modifiers = el.Modifiers with { Background = null }, ThemeBindings = el.WithTheme(nameof(ElementModifiers.Background), theme) };
+    public static T Foreground<T>(this T el, ThemeRef theme) where T : Element =>
+        el with { Modifiers = el.Modifiers with { Foreground = null }, ThemeBindings = el.WithTheme(nameof(ElementModifiers.Foreground), theme) };
+    public static T BorderBrush<T>(this T el, ThemeRef theme) where T : Element =>
+        el with { Modifiers = el.Modifiers with { BorderBrush = null }, ThemeBindings = el.WithTheme(nameof(ElementModifiers.BorderBrush), theme) };
     public static T WithBorder<T>(this T el, ThemeRef theme, double thickness = 1) where T : Element =>
         el.BorderBrush(theme).BorderThickness(thickness);
 }

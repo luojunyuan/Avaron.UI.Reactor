@@ -72,15 +72,15 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
                 Spacing = lazy.Spacing, EstimatedItemHeight = lazy.EstimatedItemSize, Axis = lazy.Orientation
             }) with
             {
-                Key = lazy.Key, Modifiers = lazy.Modifiers, Providers = lazy.Providers, ReferenceTarget = lazy.ReferenceTarget,
+                Key = lazy.Key, Modifiers = lazy.Modifiers,
                 FrameworkElementRef = lazy.FrameworkElementRef, Handlers = lazy.Handlers, LocalValues = lazy.LocalValues,
-                Configure = lazy.Configure, Mounted = lazy.Mounted, Unmounted = lazy.Unmounted, OnRemoved = lazy.OnRemoved,
-                GridRow = lazy.GridRow, GridColumn = lazy.GridColumn, ColumnSpan = lazy.ColumnSpan, RowSpan = lazy.RowSpan,
-                CanvasLeft = lazy.CanvasLeft, CanvasTop = lazy.CanvasTop
+                Configure = lazy.Configure, OnRemoved = lazy.OnRemoved,
+                Extensions = lazy.Extensions
             };
         }
+        element = ElementExtensions.ResolveModifiers(element);
         parentContext = parentContext?.WithProviders(element);
-        using var renderScope = !element.Providers.IsEmpty
+        using var renderScope = element.ContextValues is { Count: > 0 }
             ? parentContext?.EnterRenderScope() : null;
         if (element is ComponentElement componentElement)
         {
@@ -701,8 +701,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             }
             else if (panel is Canvas)
             {
-                Canvas.SetLeft(control, child.Element.CanvasLeft ?? double.NaN);
-                Canvas.SetTop(control, child.Element.CanvasTop ?? double.NaN);
+                ModifierRuntime.PlaceOnCanvas(control, child.Element);
             }
 
             ApplyChildMargin(node.Element, child.Element, control, i, node.Children.Count);
