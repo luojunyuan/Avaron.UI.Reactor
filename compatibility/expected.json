@@ -1,0 +1,16 @@
+{
+  "input.optional": ["unset", ""],
+  "dsl.named": ["body", "title", "section", "note", "new", "identity"],
+  "key.immutable": ["unset", "a", "b", "retained", "replaced"],
+  "input.values": ["", "initial", "abc", "edited", "abc", "", "中文", "local", "中文", "final"],
+  "input.identity": ["retained", "retained", "retained", "retained", "retained"],
+  "input.callbacks": ["a0=abc", "b0=edited", "a1=中文", "b2=local"],
+  "hooks.effects": ["start-0", "stop-0", "start-1", "stop-1", "start-2", "stop-2", "start-3"],
+  "component.lifecycle": [
+    "root:0", "family:0", "a:0", "b:0", "commit:0", "mount:a", "mount:b", "root-commit:0",
+    "root:1", "root-commit:1", "root:2", "root-commit:2", "root:3", "root-commit:3",
+    "a:1", "family:1", "commit:1", "a:2", "b:1",
+    "family:2", "B:1", "unmount:a", "commit:2",
+    "family:3", "a:0", "commit:3", "mount:a", "a:1"
+  ]
+}

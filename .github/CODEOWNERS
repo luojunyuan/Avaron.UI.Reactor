@@ -1,0 +1,12 @@
+# Port baselines, evidence and the machinery that produces it.
+/.github/ @luojunyuan
+/.gitmodules @luojunyuan
+/upstream/ @luojunyuan
+/compatibility/ @luojunyuan
+/tests/ @luojunyuan
+/tools/ @luojunyuan
+/verify.ps1 @luojunyuan
+/verify.cmd @luojunyuan
+/global.json @luojunyuan
+/*.slnx @luojunyuan
+**/*.csproj @luojunyuan

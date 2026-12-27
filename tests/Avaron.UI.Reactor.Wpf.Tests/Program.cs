@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Diagnostics;
 using System.Reflection;
 using System.Windows;
@@ -7,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Avaron.UI.Reactor;
 
@@ -214,27 +216,28 @@ internal static class Program
                 FindVisualChildren<Button>(window).Any(button =>
                     StringComparer.Ordinal.Equals(AutomationProperties.GetName(button), "Home")) &&
                 FindVisualChildren<TextBlock>(window).Any(textBlock =>
-                    StringComparer.Ordinal.Equals(textBlock.Text, "WPF Gallery Reactor")),
+                    StringComparer.Ordinal.Equals(textBlock.Text, "WPF Gallery")),
                 TimeSpan.FromSeconds(5));
             window.UpdateLayout();
 
             var title = FindVisualChildren<TextBlock>(window).Single(textBlock =>
-                StringComparer.Ordinal.Equals(textBlock.Text, "WPF Gallery Reactor"));
-            var logo = FindVisualChildren<Border>(window).Single(border =>
-                Math.Abs(border.Width - 38d) < 0.01 &&
-                Math.Abs(border.Height - 38d) < 0.01 &&
-                Math.Abs(border.CornerRadius.TopLeft - 10d) < 0.01);
+                StringComparer.Ordinal.Equals(textBlock.Text, "WPF Gallery") &&
+                textBlock.TranslatePoint(new Point(0, 0), window).Y < 44);
+            var logo = FindVisualChildren<Image>(window).Single(image =>
+                image.TranslatePoint(new Point(0, 0), window).Y < 44);
+            Require(Math.Abs(logo.ActualWidth - 20d) < 1d && Math.Abs(logo.ActualHeight - 20d) < 1d,
+                "the title bar uses the 20-DIP Gallery mark");
+            Require(logo.Source is BitmapImage { UriSource: { } uri } &&
+                    uri.AbsolutePath.EndsWith("/Assets/AppIcons/WPFGallery_48px.png", StringComparison.OrdinalIgnoreCase),
+                "the title bar loads the local Gallery mark asset");
             var logoRight = logo.TranslatePoint(new Point(0, 0), window).X + logo.ActualWidth;
             var titleLeft = title.TranslatePoint(new Point(0, 0), window).X;
-            Require(Math.Abs((titleLeft - logoRight) - 12d) < 1d,
-                $"the Gallery title keeps a 12-DIP gap after its Reactor mark (actual {titleLeft - logoRight:0.00})");
+            Require(Math.Abs((titleLeft - logoRight) - 16d) < 1d,
+                $"the Gallery title keeps a 16-DIP gap after its mark (actual {titleLeft - logoRight:0.00})");
 
             Require(FindVisualChildren<TextBlock>(window).Any(textBlock =>
-                    StringComparer.Ordinal.Equals(textBlock.Text, "Avaron.UI.Reactor")),
-                "the Home page is branded Avaron.UI.Reactor");
-            Require(FindVisualChildren<TextBlock>(window).Any(textBlock =>
-                    StringComparer.Ordinal.Equals(textBlock.Text, ".NET 11")),
-                "the Home page advertises .NET 11");
+                    StringComparer.Ordinal.Equals(textBlock.Text, "Avaron.UI.Reactor · .NET 11")),
+                "the Home page identifies Avaron.UI.Reactor and its .NET 11 target");
 
             var navigationItems = new[] { "Home", "What's New", "Design Guidance", "Samples", "All Controls", "Basic Input" };
             foreach (var name in navigationItems)
@@ -254,7 +257,7 @@ internal static class Program
                     StringComparer.Ordinal.Equals(textBlock.FontFamily.Source, "Segoe Fluent Icons"));
                 var glyphCenter = glyph.TranslatePoint(new Point(0, glyph.ActualHeight / 2), window).Y;
                 Require(Math.Abs(glyphCenter - buttonCenter) < 1d,
-                    $"the '{name}' navigation icon is vertically centered in its row");
+                    $"the '{name}' navigation icon is vertically centered in its row (offset {glyphCenter - buttonCenter:0.##} DIP)");
             }
 
             Click(FindNamedButton(window, "Expand Basic Input"));
@@ -263,21 +266,26 @@ internal static class Program
                 TimeSpan.FromSeconds(5));
             Click(FindNamedButton(window, "RadioButton"));
             PumpUntil(() => FindVisualChildren<RadioButton>(window).Count() >= 2 &&
-                FindVisualChildren<TextBox>(window).Any(textBox =>
-                    textBox.Text.Contains("using Avaron.UI.Reactor;", StringComparison.Ordinal)),
+                FindVisualChildren<Expander>(window).Any(expander =>
+                    AutomationProperties.GetName(expander)?.StartsWith("View Source Code for ", StringComparison.Ordinal) == true),
                 TimeSpan.FromSeconds(5));
             window.UpdateLayout();
 
             var radioButtons = FindVisualChildren<RadioButton>(window).ToArray();
             Require(radioButtons.Length >= 2,
                 $"the RadioButton gallery preview is rendered from Reactor elements (found {radioButtons.Length})");
-            var codeSample = FindVisualChildren<TextBox>(window).First(textBox =>
-                textBox.Text.Contains("using Avaron.UI.Reactor;", StringComparison.Ordinal));
-            Require(codeSample.IsReadOnly && codeSample.Text.Contains(": Component", StringComparison.Ordinal),
+            var sourceExpander = FindVisualChildren<Expander>(window).First(expander =>
+                AutomationProperties.GetName(expander)?.StartsWith("View Source Code for ", StringComparison.Ordinal) == true);
+            Require(!sourceExpander.IsExpanded,
+                "the live Gallery source panel starts collapsed");
+            sourceExpander.IsExpanded = true;
+            PumpUntil(() => FindVisualChildren<TextBox>(sourceExpander).Count() == 1,
+                TimeSpan.FromSeconds(5));
+            var codeSample = FindVisualChildren<TextBox>(sourceExpander).Single();
+            Require(codeSample.IsReadOnly,
                 "the live Gallery code panel displays a copyable Reactor C# component");
-            Require(!codeSample.Text.Contains(".xaml", StringComparison.OrdinalIgnoreCase) &&
-                !codeSample.Text.Contains("xmlns:", StringComparison.OrdinalIgnoreCase),
-                "the live Gallery example contains C# only, not XAML markup");
+            Require(IsEmbeddedGalleryCodeSample(codeSample.Text),
+                "the live Gallery code panel displays an executable catalogued C# sample");
         }
         finally
         {
@@ -290,6 +298,18 @@ internal static class Program
         FindVisualChildren<Button>(root).SingleOrDefault(button =>
             StringComparer.Ordinal.Equals(AutomationProperties.GetName(button), name)) ??
         throw new InvalidOperationException($"Button '{name}' was not found.");
+
+    private static bool IsEmbeddedGalleryCodeSample(string code)
+    {
+        var catalogType = typeof(Avaron.UI.Reactor.Gallery.Program).Assembly
+            .GetType("Avaron.UI.Reactor.Gallery.GalleryCodeSampleCatalog") ??
+            throw new InvalidOperationException("GalleryCodeSampleCatalog was not found.");
+        var all = catalogType.GetProperty("All", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) as IEnumerable ??
+            throw new InvalidOperationException("GalleryCodeSampleCatalog.All was not found.");
+        return all.Cast<object>().Any(sample =>
+            sample.GetType().GetProperty("Code", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(sample) is string expected &&
+            StringComparer.Ordinal.Equals(code.TrimEnd(), expected.TrimEnd()));
+    }
 
     private static void Click(Button button) =>
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

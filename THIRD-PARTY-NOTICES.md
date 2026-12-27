@@ -2,7 +2,7 @@
 
 ## Microsoft.UI.Reactor
 
-The source reference in `upstream/Microsoft.UI.Reactor` is Microsoft.UI.Reactor `v0.1.0-preview.18`. Its MIT license is included at [third-party-licenses/Microsoft.UI.Reactor.MIT.txt](third-party-licenses/Microsoft.UI.Reactor.MIT.txt).
+The source reference in `upstream/Microsoft.UI.Reactor` is Microsoft.UI.Reactor `v0.1.0-preview.19`. Its MIT license is included at [third-party-licenses/Microsoft.UI.Reactor.MIT.txt](third-party-licenses/Microsoft.UI.Reactor.MIT.txt). The generated compatibility inventory also compares the official preview.18 and preview.19 API indexes.
 
 ## Microsoft WPF-Samples
 

@@ -1,0 +1,96 @@
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+
+namespace PortVerifier;
+
+internal record Row(Entry Entry, string Delta, string Shape, string[] Candidates, string? Native,
+    string? TaskId, string Status);
+
+internal static class Report
+{
+    // Multiset diff: an identical line on a different declaring type is a different contract.
+    private static IEnumerable<(Entry Entry, bool New)> TagChanges(List<Entry> current, List<Entry> old)
+    {
+        var counts = old.CountBy(x => x.Key).ToDictionary();
+        foreach (var row in current)
+        {
+            int remaining = counts.GetValueOrDefault(row.Key);
+            if (remaining > 0) counts[row.Key] = remaining - 1;
+            yield return (row, remaining == 0);
+        }
+    }
+
+    internal static List<Row> Build(List<Entry> current, List<Entry> old, WorkItem[] tasks,
+        ExceptionDecision[] exceptions, Observation[] observations, bool checksPassed)
+    {
+        var byContract = tasks.SelectMany(t => t.Contracts.Select(c => (c, t))).ToDictionary(x => x.c, x => x.t);
+        var excluded = exceptions.Select(x => x.Contract).ToHashSet();
+        var observed = observations.ToDictionary(x => x.Id, x => x.Status);
+        var surface = new Surface();
+        var result = new List<Row>();
+        foreach (var (entry, added) in TagChanges(current, old))
+        {
+            var (shape, matches, native) = surface.Match(entry);
+            var task = byContract.GetValueOrDefault(entry.Key);
+            string status = "unassigned";
+            if (excluded.Contains(entry.Key))
+                status = "exception";
+            else if (task != null)
+            {
+                var states = task.Observations.Select(id => observed[id]).ToArray();
+                status = states.Length == 0 ? "needs-scenario"
+                    : states.Contains("failed") || shape is "missing" or "different" ? "failed"
+                    : states.Contains("pending") ? "pending"
+                    : states.Contains("wpf") ? "wpf"
+                    : task.Review != null && checksPassed && shape == "match" ? "accepted" : "both";
+            }
+            result.Add(new(entry, added ? "added" : "same", shape, matches, native, task?.Id, status));
+        }
+        foreach (var (entry, removed) in TagChanges(old, current))
+            if (removed) result.Add(new(entry, "removed", "unassessed", [], null, null, "removed"));
+        return result;
+    }
+
+    internal static void Write(string output, Baseline baseline, string mode, List<Row> rows,
+        WorkItem[] tasks, ExceptionDecision[] exceptions, List<Check> checks, Observation[] observations)
+    {
+        var current = rows.Where(r => r.Delta != "removed").ToList();
+        int pending = current.Count(r => r.Status is not ("accepted" or "exception"));
+        var commit = Baseline.Git("rev-parse", "HEAD");
+        var dirty = Baseline.Git("status", "--porcelain").Length > 0;
+        var changedFiles = baseline.Changes();
+        var result = new
+        {
+            baseline, mode, commit, dirty, generated = DateTimeOffset.UtcNow, pending,
+            checks, observations, tasks, exceptions, rows, changedFiles
+        };
+        string json = JsonSerializer.Serialize(result, Contracts.Json);
+        File.WriteAllText(Path.Combine(output, "report.json"), json);
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("PortVerifier.Dashboard.html")!;
+        using var reader = new StreamReader(stream);
+        var page = reader.ReadToEnd().Replace("<!--REPORT-->", json)
+            .Replace("<!--LICENSE-->", System.Net.WebUtility.HtmlEncode(File.ReadAllText("third-party-licenses/Microsoft.UI.Reactor.MIT.txt")));
+        File.WriteAllText(Path.Combine(output, "index.html"), page);
+
+        var summary = new StringBuilder();
+        summary.AppendLine($"## Avaron · {baseline.Target.Tag} · {mode}");
+        summary.AppendLine();
+        summary.AppendLine($"Source `{commit[..10]}`{(dirty ? " (working tree)" : "")} · upstream `{baseline.Target.Commit[..10]}`");
+        summary.AppendLine();
+        summary.AppendLine($"Open entries: **{pending}** / {current.Count}. Exceptions: {exceptions.Length}. Files changed upstream: {changedFiles.Length}.");
+        summary.AppendLine();
+        summary.AppendLine("| Check | Result |");
+        summary.AppendLine("| --- | --- |");
+        foreach (var check in checks) summary.AppendLine($"| {check.Name} | {(check.Passed ? "pass" : check.Detail)} |");
+        foreach (var check in observations) summary.AppendLine($"| {check.Id} | {check.Status} |");
+        summary.AppendLine();
+        summary.AppendLine("| Section | Entries | Added | Removed | Accepted |");
+        summary.AppendLine("| --- | ---: | ---: | ---: | ---: |");
+        foreach (var group in rows.GroupBy(r => r.Entry.Section))
+            summary.AppendLine($"| {group.Key} | {group.Count(r => r.Delta != "removed")} | {group.Count(r => r.Delta == "added")} | {group.Count(r => r.Delta == "removed")} | {group.Count(r => r.Status == "accepted")} |");
+        File.WriteAllText(Path.Combine(output, "summary.md"), summary.ToString());
+        Console.WriteLine($"{current.Count} entries, {pending} open, {exceptions.Length} exceptions. Report: {output}/index.html");
+    }
+}

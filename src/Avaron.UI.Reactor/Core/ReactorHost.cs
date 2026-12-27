@@ -11,13 +11,13 @@ namespace Avaron.UI.Reactor;
 /// </summary>
 public sealed class ReactorHost : ContentControl, IDisposable
 {
-    private readonly Reconciler _reconciler = new();
+    private readonly Reconciler _reconciler;
     private readonly Dictionary<object, object?> _providedContextValues = new(ReferenceEqualityComparer.Instance);
     private Component? _component;
     private RenderContext? _context;
-    private int _renderQueued;
+    private bool _rootPending;
+    private bool _renderQueued;
     private bool _isRendering;
-    private bool _renderAgain;
     private bool _isDisposed;
 
     public ReactorHost()
@@ -25,6 +25,7 @@ public sealed class ReactorHost : ContentControl, IDisposable
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         Background = Brushes.Transparent;
+        _reconciler = new Reconciler(Dispatch, () => QueueRender(root: false));
     }
 
     public ReactorHost(Component component) : this() => Mount(component);
@@ -41,6 +42,7 @@ public sealed class ReactorHost : ContentControl, IDisposable
 
         _providedContextValues[context] = value;
         _context?.SetContextValue(context, value);
+        _reconciler.UpdateContext(context, value, remove: false);
         if (_component is not null)
         {
             RequestRender();
@@ -59,6 +61,7 @@ public sealed class ReactorHost : ContentControl, IDisposable
         }
 
         _context?.RemoveContextValue(context);
+        _reconciler.UpdateContext(context, value: null, remove: true);
         if (_component is not null)
         {
             RequestRender();
@@ -82,7 +85,7 @@ public sealed class ReactorHost : ContentControl, IDisposable
             _context.SetContextValue(context, value);
         }
         component.Attach(_context);
-        RenderNow();
+        RenderNow(root: true);
     }
 
     public void Dispose()
@@ -114,58 +117,55 @@ public sealed class ReactorHost : ContentControl, IDisposable
         }
     }
 
-    private void RequestRender()
+    private void RequestRender() => QueueRender(root: true);
+
+    private void QueueRender(bool root)
     {
-        if (_isDisposed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished ||
-            Interlocked.Exchange(ref _renderQueued, 1) != 0)
+        // Requests from hooks are dispatched to this UI thread. Root and child
+        // state changes in the same turn should share a single commit.
+        if (!Dispatcher.CheckAccess())
         {
+            Dispatch(() => QueueRender(root));
             return;
         }
-
+        if (_isDisposed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            return;
+        _rootPending |= root;
+        if (_renderQueued)
+            return;
+        _renderQueued = true;
+        var mounted = _context;
         Dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() =>
         {
-            Interlocked.Exchange(ref _renderQueued, 0);
-            if (_isDisposed || _component is null)
-            {
+            if (mounted != _context || _isDisposed)
                 return;
-            }
-
-            if (_isRendering)
-            {
-                _renderAgain = true;
-                return;
-            }
-
-            RenderNow();
+            _renderQueued = false;
+            var renderRoot = _rootPending;
+            _rootPending = false;
+            RenderNow(renderRoot);
         }));
     }
 
-    private void RenderNow()
+    private void RenderNow(bool root)
     {
         if (_component is null || _context is null || _isDisposed)
-        {
             return;
-        }
-
         if (_isRendering)
         {
-            _renderAgain = true;
+            QueueRender(root);
             return;
         }
-
         _isRendering = true;
         try
         {
-            do
+            if (root)
             {
-                _renderAgain = false;
                 _context.BeginRender();
                 try
                 {
                     var element = _component.Render();
                     _context.EndRender();
-                    Content = _reconciler.Reconcile(element);
-                    _context.CommitEffects();
+                    Content = _reconciler.Reconcile(element, _context);
                 }
                 catch
                 {
@@ -173,7 +173,12 @@ public sealed class ReactorHost : ContentControl, IDisposable
                     throw;
                 }
             }
-            while (_renderAgain);
+            else
+            {
+                Content = _reconciler.ReconcileDirty();
+            }
+            _reconciler.CommitEffects();
+            if (root) _context.CommitEffects();
         }
         finally
         {
@@ -183,11 +188,14 @@ public sealed class ReactorHost : ContentControl, IDisposable
 
     private void UnmountCurrent()
     {
+        _renderQueued = _rootPending = false;
         Content = null;
+        // Release nested component contexts before the root context so child
+        // cleanups run before the host's final root cleanup.
+        _reconciler.Reset();
         _context?.Dispose();
         _component?.Detach();
         _context = null;
         _component = null;
-        _reconciler.Reset();
     }
 }

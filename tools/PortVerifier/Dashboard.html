@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reactor 移植核对</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 'Segoe UI','Microsoft YaHei',sans-serif;background:#f2f5f6;color:#192f37}
+main{max-width:1280px;margin:auto;padding:32px 26px}h1,h2,p{margin:0 0 8px}h1{font-size:30px;letter-spacing:-.04em}h2{font-size:19px}
+a,summary{color:#00665b}small,.sub{color:#506878;font-size:13px}.top{font-weight:600;color:#00665b;letter-spacing:.12em;font-size:12px}
+section,.tile{background:white;box-shadow:0 0 0 1px #dce4e6;border-radius:12px;padding:20px;margin-top:15px}
+#metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.tile{font-size:14px;padding:15px 18px}.tile b{display:block;font-size:29px;line-height:1.3}
+code,pre,.sig{font:14px/1.55 Consolas,monospace;overflow-wrap:anywhere}pre{white-space:pre-wrap;background:#f1f5f6;border-radius:6px;padding:12px}
+.tag{font-size:12px;padding:3px 7px;display:inline-block;background:#edf1f4;color:#415669;border-radius:5px;margin:0 4px 4px 0}
+.bad{background:#ffece3;color:#9c3116}.good{background:#dcf3ea;color:#00634f}.blue{background:#e7edfd;color:#244c94}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:9px 0}.bar input{flex:1;min-width:120px}button,input,select{background:white;color:inherit;font:inherit;font-size:14px;border:1px solid #b5c5cd;border-radius:7px;padding:6px 10px;max-width:100%}
+button,select,summary{cursor:pointer}button:enabled:hover{background:#edf9f4}button:disabled{opacity:.45}summary{font-weight:600;padding:5px 0}
+.line{display:grid;grid-template-columns:155px 1.2fr 1fr;gap:14px;padding:13px 0;border-top:1px solid #dee6e9;overflow-wrap:anywhere}
+.line>*{min-width:0}.line b{font-size:14px}.line .sig+.sig{margin-top:8px}.sig{white-space:pre-wrap}
+.title{display:flex;gap:15px;justify-content:space-between;align-items:center;flex-wrap:wrap}details+details{border-top:1px solid #e1e7e9}footer{padding:20px 0}
+@media(max-width:740px){.line{grid-template-columns:1fr;gap:6px}#metrics{grid-template-columns:repeat(2,1fr)}main{padding:16px 11px}section{padding:13px}h1{font-size:25px}}
+</style></head>
+<body><main>
+<div class="top">AVARON.UI.REACTOR　 /　 PORT VERIFIER</div>
+<h1 id="heading"></h1><div id="snapshot" class="sub"></div>
+<div id="metrics"></div>
+<section><h2>本次运行</h2><div id="checks"></div><div id="observations"></div></section>
+<section><h2>移植任务</h2><div id="tasks"></div><div id="exceptions"></div></section>
+<section id="catalog">
+<div class="title"><h2>上游清单</h2><button id="delta">查看两版差异</button></div>
+<p class="sub">包括官方 API 索引中的类型、成员、重载和项目、规格文件。不同分区可能记录同一能力。签名比较只覆盖基础工厂、修饰器与组件 Hooks，忽略命名空间和可空引用标记。其余分区等待人工映射。</p>
+<div class="bar"><select id="section" aria-label="分区"></select><select id="version" aria-label="版本">
+<option value="current">当前目标</option><option value="changed">两版变化</option><option value="added">新增行</option><option value="removed">移除行</option></select>
+<select id="shape" aria-label="声明比对"></select><select id="status" aria-label="验收状态"></select>
+<input id="query" type="search" placeholder="搜索签名、类型、任务号…" aria-label="搜索"><button id="reset">重置</button></div>
+<div class="title"><p id="count" class="sub" aria-live="polite"></p><div><button id="prev">上一页</button> <button id="next">下一页</button></div></div>
+<div id="rows"></div>
+</section>
+<section><details><summary id="fileCount"></summary><p class="sub">签名没有变动的行为修正也可能出现在这些文件中。M 为修改，A 为新增，D 为删除。</p><pre id="files"></pre></details>
+<details><summary>如何理解结果</summary><p>同名、文本签名相符、WPF 单端通过、双端场景通过和完成复核分别记录。只有双端通过并具备当前目标的复核记录才计入验收。例外单列，不能计入已验收。</p>
+<p>Hooks 候选来自 WPF Component 的受保护方法，按上游索引的 RenderContext 形式显示。该映射仅便于核对调用形状。API 索引不能证明真实调用、平台类型、泛型约束、外观或性能等价。</p></details>
+<details><summary>Microsoft.UI.Reactor · MIT</summary><pre><!--LICENSE--></pre></details></section>
+<footer class="sub">独立的离线快照 · 运行 verify.ps1 full 重新核对 · 上游链接需要网络</footer></main>
+<script type="application/json" id="data"><!--REPORT--></script>
+<script>
+const $=id=>document.getElementById(id), D=JSON.parse($('data').textContent);
+const {previous,target}=D.baseline;
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const all=D.rows, active=all.filter(x=>x.delta!=='removed');
+const statuses={unassigned:'未分配','needs-scenario':'缺验收场景',pending:'等待运行',wpf:'WPF 场景通过',both:'双端场景通过',accepted:'已验收',failed:'失败',exception:'已批例外',removed:'旧版条目'};
+const shapes={match:'签名文本相符',different:'同名有差异',missing:'未找到同名',unassessed:'待比对'};
+const tag=(s,cls='')=>'<span class="tag '+cls+'">'+esc(s)+'</span>';
+const badge=s=>tag(statuses[s],s==='failed'?'bad':['accepted','both'].includes(s)?'good':s==='wpf'?'blue':'');
+const link=(p,line,old=false)=>'https://github.com/microsoft/microsoft-ui-reactor/blob/'+(old?previous:target).commit+'/'+encodeURI(p)+'#L'+line;
+$('heading').textContent='WPF 移植核对 · '+target.tag;
+$('snapshot').textContent='Avaron '+D.commit.slice(0,10)+(D.dirty?'（含本地改动）':'')+'　/　'+previous.tag+' → '+target.tag+' @ '+target.commit.slice(0,10)+'　/　'+D.mode+' · '+new Date(D.generated).toLocaleString();
+const accepted=active.filter(x=>x.status==='accepted').length;
+$('metrics').innerHTML=[['纳入核对的条目',active.length],['待验收',D.pending],['完成复核',accepted],['已批平台例外',D.exceptions.length]].map(([name,n])=>'<div class="tile">'+name+'<b>'+n.toLocaleString()+'</b></div>').join('');
+$('checks').innerHTML=D.checks.length?D.checks.map(c=>tag(c.name+' · '+(c.passed?'通过':c.detail),c.passed?'good':'bad')).join(''):'本次只盘点接口，未运行行为检查。';
+const trace=x=>esc(x==null?'未运行':JSON.stringify(x));
+$('observations').innerHTML=D.observations.map(o=>'<details '+(o.status==='failed'?'open':'')+'><summary>'+badge(o.status)+esc(o.id)+'</summary><pre>预期  '+trace(o.expected)+'\nWPF   '+trace(o.wpf)+'\nWinUI '+trace(o.winUI)+'</pre></details>').join('');
+$('tasks').innerHTML=D.tasks.map(t=>{
+ const entries=active.filter(x=>x.taskId===t.id);
+ return '<details><summary>'+[...new Set(entries.map(e=>e.status))].map(badge).join('')+esc(t.id)+'　'+esc(t.goal)+'</summary><p>'+esc(t.limits)+'</p><a href="'+link(t.source,1)+'">上游依据</a><pre>'+esc(t.contracts.join('\n')+'\n'+t.scope.join(' · ')+'\n'+t.observations.join(' · '))+'</pre><button data-task="'+esc(t.id)+'">定位相关接口</button></details>';
+}).join('');
+$('exceptions').innerHTML=D.exceptions.map(e=>'<p>'+esc(e.contract)+' · '+esc(e.reason)+' · '+esc(e.review)+'</p>').join('');
+$('fileCount').textContent='上游变动文件 · '+D.changedFiles.length;
+$('files').textContent=D.changedFiles.join('\n');
+const groups=new Map();
+for(const r of active)groups.set(r.entry.section,(groups.get(r.entry.section)||0)+1);
+function options(id,title,pairs){$(id).innerHTML='<option value="">'+title+'</option>'+pairs.map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join('')}
+options('section','全部分区',[...groups].map(([k,v])=>[k,k+' · '+v]));
+options('shape','所有声明',Object.entries(shapes));
+options('status','所有状态',Object.entries(statuses));
+let page=0;
+const size=25;
+function row(r){
+ const e=r.entry, old=r.delta==='removed';
+ const signature=s=>'<div class="sig">'+esc(s)+'</div>';
+ return '<div class="line"><div>'+badge(r.status)+(r.delta==='added'?tag('新增','blue'):'')+'<div><a href="'+link(e.path,e.line,old)+'">'+esc(e.section)+' · '+e.line+'</a></div><small>'+esc(r.taskId||'')+'</small></div><div><small>'+esc(e.owner)+'</small>'+signature(e.signature)+'</div><div>'+tag(shapes[r.shape])+r.candidates.map(signature).join('')+(r.native?'<small>原生入口 '+esc(r.native)+'</small>':'')+'</div></div>';
+}
+function render(reset=true){
+ if(reset)page=0;
+ const [section,version,shape,status,q]=['section','version','shape','status','query'].map(k=>$(k).value);
+ const words=q.trim().toLowerCase().split(/\s+/);
+ const result=all.filter(r=>(!section||section===r.entry.section)&&(!shape||shape===r.shape)&&(!status||status===r.status)
+   &&(version==='current'?r.delta!=='removed':version==='changed'?r.delta!=='same':r.delta===version)
+   &&words.every(w=>!w||[r.entry.key,r.native,r.taskId,...r.candidates].join(' ').toLowerCase().includes(w)));
+ const pages=Math.max(1,Math.ceil(result.length/size));
+ page=Math.min(pages-1,Math.max(0,page));
+ $('count').textContent='共 '+result.length+' 条 · 第 '+(page+1)+' / '+pages+' 页';
+ $('prev').disabled=page===0;
+ $('next').disabled=page===pages-1;
+ $('rows').innerHTML=result.slice(page*size,(page+1)*size).map(row).join('')||'没有符合条件的条目。';
+}
+function choose(version='current',q=''){
+ for(const id of ['section','shape','status'])$(id).value='';
+ $('version').value=version;
+ $('query').value=q;
+ render();
+}
+for(const id of ['section','version','shape','status'])$(id).onchange=()=>render();
+$('query').oninput=()=>render();
+$('reset').onclick=()=>choose();
+$('delta').onclick=()=>choose('changed');
+$('prev').onclick=()=>{page--;render(false)};
+$('next').onclick=()=>{page++;render(false)};
+document.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>{choose('current',b.dataset.task);$('catalog').scrollIntoView()});
+render();
+</script></body></html>

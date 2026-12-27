@@ -221,6 +221,13 @@
             "Description": "A layout panel that arranges child elements in rows and columns."
           },
           {
+            "UniqueId": "Canvas",
+            "Title": "Canvas",
+            "PageName": "CanvasPage",
+            "ImagePath": "Assets/ControlImages/Canvas.png",
+            "Description": "A panel that positions child elements by using explicit coordinates."
+          },
+          {
             "UniqueId": "ResizeGrip",
             "Title": "ResizeGrip",
             "PageName": "ResizeGripPage",
@@ -414,6 +421,24 @@
                 "ImagePath": "Assets/ControlImages/Clipboard.png",
                 "IsNew": true,
                 "Description": "Access and manipulate data stored in the system clipboard."
+            }
+        ]
+    },
+    {
+        "UniqueId": "Media",
+        "Title": "Media",
+        "PageName": "MediaPage",
+        "IconGlyph": "\uE91B",
+        "Description": "Image",
+        "ImagePath": "Assets/ControlImages/Image.png",
+        "IsGroup": true,
+        "Items": [
+            {
+                "UniqueId": "Image",
+                "Title": "Image",
+                "PageName": "ImagePage",
+                "ImagePath": "Assets/ControlImages/Image.png",
+                "Description": "Displays an image from a local or remote source."
             }
         ]
     }
