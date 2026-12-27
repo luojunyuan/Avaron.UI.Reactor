@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -134,6 +135,7 @@ internal sealed record MarkdownSelectionElement(Element Content, SelectionRole R
     internal string Text { get; init; } = string.Empty;
     internal string SeparatorAfter { get; init; } = "\n";
     internal bool IsVisible { get; init; } = true;
+    internal bool IsLink { get; init; }
 
     public override IReadOnlyList<Element> Children => [Content];
 
@@ -244,6 +246,7 @@ internal sealed class MarkdownSelectionMarker : Border
 
     private static DependencyObject? ParentOf(DependencyObject node) =>
         node is Visual or Visual3D ? VisualTreeHelper.GetParent(node) :
+        node is FrameworkContentElement content ? content.Parent :
         LogicalTreeHelper.GetParent(node);
 }
 
@@ -344,7 +347,7 @@ internal sealed class MarkdownSelectionHost : Grid
         if (surface is null || !surface.IsSelectionVisible)
             return;
         Focus();
-        Mouse.Capture(this);
+        if (!Mouse.Capture(this)) return;
         _pressedSurface = surface;
         _anchor = SurfaceStart(surface) + OffsetAt(surface, args.GetPosition(surface));
         _caret = _anchor;
@@ -356,11 +359,25 @@ internal sealed class MarkdownSelectionHost : Grid
     {
         if (!_dragging || _pressedSurface is null)
             return;
-        var surface = FindSurface(args.OriginalSource as DependencyObject) ?? _pressedSurface;
-        if (!surface.IsSelectionVisible)
-            return;
-        _caret = SurfaceStart(surface) + OffsetAt(surface, args.GetPosition(surface));
+        // Mouse capture retargets events to the host, including when the
+        // pointer has crossed to another paragraph. Hit-test actual layout.
+        _caret = PositionAt(args.GetPosition(this), _pressedSurface);
         args.Handled = true;
+    }
+
+    private int PositionAt(Point position, MarkdownSelectionMarker fallback)
+    {
+        var surface = FindSurface(InputHitTest(position) as DependencyObject);
+        if (surface is not { IsSelectionVisible: true })
+            surface = fallback;
+        return SurfaceStart(surface) + OffsetAt(surface, TranslatePoint(position, surface));
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        _dragging = false;
+        _pressedSurface = null;
     }
 
     private void OnMouseUp(object sender, MouseButtonEventArgs args)
@@ -376,7 +393,7 @@ internal sealed class MarkdownSelectionHost : Grid
 
     private void OnKeyDown(object sender, KeyEventArgs args)
     {
-        if (_detached)
+        if (_detached || !IsKeyboardFocused)
             return;
         var modifiers = Keyboard.Modifiers;
         if (modifiers.HasFlag(ModifierKeys.Control) && args.Key == Key.A)
@@ -412,7 +429,13 @@ internal sealed class MarkdownSelectionHost : Grid
     private bool MoveCaret(int amount)
     {
         var before = _caret;
-        _caret = Math.Clamp(_caret + amount, 0, DocumentText().Length);
+        var text = DocumentText();
+        var boundaries = StringInfo.ParseCombiningCharacters(text);
+        var index = Array.BinarySearch(boundaries, _caret);
+        if (index < 0)
+            index = ~index - (amount > 0 ? 1 : 0);
+        index = Math.Clamp(index + amount, 0, boundaries.Length);
+        _caret = index == boundaries.Length ? text.Length : boundaries[index];
         return before != _caret;
     }
 
@@ -467,13 +490,15 @@ internal sealed class MarkdownSelectionHost : Grid
         var width = surface.ActualWidth;
         if (width <= 0)
             return 0;
-        return Math.Clamp((int)Math.Round(point.X / width * text.Length), 0, text.Length);
+        var boundaries = StringInfo.ParseCombiningCharacters(text);
+        int index = (int)Math.Round(Math.Clamp(point.X / width, 0, 1) * boundaries.Length);
+        return index == boundaries.Length ? text.Length : boundaries[index];
     }
 
     private static bool IsInteractive(DependencyObject? source)
     {
         for (DependencyObject? current = source; current is not null; current = ParentOf(current))
-            if (current is ButtonBase or TextBoxBase or Hyperlink)
+            if (current is ButtonBase or TextBoxBase or Hyperlink or MarkdownSelectionMarker { Metadata.IsLink: true })
                 return true;
         return false;
     }
@@ -493,6 +518,7 @@ internal sealed class MarkdownSelectionHost : Grid
 
     private static DependencyObject? ParentOf(DependencyObject node) =>
         node is Visual or Visual3D ? VisualTreeHelper.GetParent(node) :
+        node is FrameworkContentElement content ? content.Parent :
         LogicalTreeHelper.GetParent(node);
 
     internal void Detach()

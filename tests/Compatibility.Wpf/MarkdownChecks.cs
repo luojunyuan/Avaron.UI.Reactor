@@ -89,6 +89,25 @@ internal static class MarkdownChecks
         copySelection!.Invoke(selectionHost, [(Action<string>)(_ => throw new InvalidOperationException("Unavailable"))]);
         if (copyResult is not ("Selectable\nbody", false))
             throw new Exception("Markdown selection did not report a failed copy.");
+
+        var scope = (FrameworkElement)selectionHost;
+        var first = (FrameworkElement)selectionMarkers[0];
+        var last = (FrameworkElement)selectionMarkers[^1];
+        var point = last.TranslatePoint(new Point(1, last.ActualHeight / 2), scope);
+        var position = selectionHost.GetType().GetMethod("PositionAt", BindingFlags.Instance | BindingFlags.NonPublic);
+        if (position?.Invoke(selectionHost, [point, first]) is not int offset || offset != "Selectable\n".Length)
+            throw new Exception("Pointer capture did not follow selection to the next Markdown block.");
+
+        host.Mount(_ => MarkdownTextSelection.Scope(selectionOptions,
+            MarkdownTextSelection.Surface("A👩‍💻", TextBlock("A👩‍💻"))));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var unicode = FindByTypeName(host.Content as DependencyObject, "MarkdownSelectionHost")!;
+        selectAll!.Invoke(unicode, null);
+        var move = unicode.GetType().GetMethod("MoveCaret", BindingFlags.Instance | BindingFlags.NonPublic);
+        move!.Invoke(unicode, [-1]);
+        copySelection.Invoke(unicode, [(Action<string>)(text => copied = text)]);
+        if (copied != "A")
+            throw new Exception("A Markdown selection split a multicodepoint grapheme.");
     }
 
     private static T? Find<T>(DependencyObject node) where T : DependencyObject
