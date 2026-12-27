@@ -533,8 +533,12 @@ public sealed partial class Reconciler
             case BorderElement borderElement when control is Border border:
                 SetIfDifferent(border, border.Background, borderElement.Background, static (target, value) => target.Background = value);
                 SetIfDifferent(border, border.BorderBrush, borderElement.BorderBrush, static (target, value) => target.BorderBrush = value);
-                SetIfDifferent(border, border.BorderThickness, borderElement.BorderThickness ?? new Thickness(0), static (target, value) => target.BorderThickness = value);
-                SetIfDifferent(border, border.CornerRadius, borderElement.CornerRadius ?? new CornerRadius(0), static (target, value) => target.CornerRadius = value);
+                SetIfDifferent(border, border.BorderThickness,
+                    borderElement.BorderThickness is double thickness ? new Thickness(thickness) : borderElement.NativeThickness ?? default,
+                    static (target, value) => target.BorderThickness = value);
+                SetIfDifferent(border, border.CornerRadius,
+                    borderElement.CornerRadius is double radius ? new CornerRadius(radius) : borderElement.NativeRadius ?? default,
+                    static (target, value) => target.CornerRadius = value);
                 SetIfDifferent(border, border.Padding, borderElement.Padding ?? new Thickness(0), static (target, value) => target.Padding = value);
                 break;
 
