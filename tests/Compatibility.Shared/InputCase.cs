@@ -31,6 +31,7 @@ internal sealed class InputCase : Component
             Button(label: "Next", onClick: () => advance(step + 1)),
             Component<Family>(),
             SharedControls.Build(step),
-            Component<SharedNavigation>());
+            Component<SharedNavigation>(),
+            SharedFitParent.Build(step));
     }
 }
