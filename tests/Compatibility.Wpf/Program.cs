@@ -54,6 +54,7 @@ internal static class Program
                 await EditorChecks.RunAsync(host);
                 await ServiceChecks.RunAsync(host);
                 await ScrollChecks.RunAsync(host);
+                await FocusValidationChecks.RunAsync(host);
                 await VerifyPresentation(host);
                 File.WriteAllText(args.Single(), json);
                 result = 0;
