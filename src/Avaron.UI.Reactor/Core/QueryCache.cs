@@ -383,4 +383,86 @@ public static class AppContexts
         new(null, nameof(PendingScope));
 
     /// <summary>
+    /// Service used by resources that opt into revalidation after a window activation.
+    /// The default is bound to <see cref="QueryCache"/> and can be replaced for a
+    /// subtree with <c>.Provide(AppContexts.FocusRevalidation, service)</c>.
+    /// </summary>
+    public static readonly Context<FocusRevalidationService?> FocusRevalidation =
+        new(new FocusRevalidationService(QueryCache.DefaultValue), nameof(FocusRevalidation));
+
+}
+
+/// <summary>Reason a WPF window became active.</summary>
+public enum WindowActivationState
+{
+    CodeActivated,
+    Deactivated,
+    PointerActivated,
+}
+
+/// <summary>Invalidates enrolled query entries when a window is activated.</summary>
+public sealed class FocusRevalidationService
+{
+    private readonly QueryCache _cache;
+    private readonly HashSet<string> _enrolled = new(StringComparer.Ordinal);
+    private readonly Lock _lock = new();
+    private DateTime _lastSweepUtc = DateTime.MinValue;
+
+    public FocusRevalidationService(QueryCache cache)
+    {
+        _cache = cache ?? throw new ArgumentNullException(nameof(cache));
+    }
+
+    public Func<DateTime> UtcNow { get; set; } = static () => DateTime.UtcNow;
+    public TimeSpan ThrottleWindow { get; set; } = TimeSpan.FromSeconds(30);
+
+    public int EnrolledCount
+    {
+        get { lock (_lock) return _enrolled.Count; }
+    }
+
+    public void Enroll(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return;
+        lock (_lock) _enrolled.Add(key);
+    }
+
+    public void Unenroll(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return;
+        lock (_lock) _enrolled.Remove(key);
+    }
+
+    public IReadOnlyList<string> RevalidateNow()
+    {
+        var now = UtcNow();
+        lock (_lock)
+        {
+            if (now - _lastSweepUtc < ThrottleWindow)
+                return Array.Empty<string>();
+            _lastSweepUtc = now;
+        }
+
+        string[] snapshot;
+        lock (_lock) snapshot = _enrolled.ToArray();
+        var invalidated = new List<string>();
+        foreach (var key in snapshot)
+        {
+            if (!_cache.TryGetFetchedAt(key, out var fetchedAt, out var staleTime) ||
+                now - fetchedAt < staleTime)
+                continue;
+            _cache.Invalidate(key);
+            invalidated.Add(key);
+        }
+        return invalidated;
+    }
+
+    public IReadOnlyList<string> OnWindowActivated(WindowActivationState state) =>
+        state == WindowActivationState.Deactivated ? Array.Empty<string>() : RevalidateNow();
+
+    public IReadOnlyList<string> RevalidateNowForce()
+    {
+        lock (_lock) _lastSweepUtc = DateTime.MinValue;
+        return RevalidateNow();
+    }
 }

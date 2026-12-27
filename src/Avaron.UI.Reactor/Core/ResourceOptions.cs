@@ -6,12 +6,14 @@ namespace Avaron.UI.Reactor;
 /// <param name="RetryCount">Number of retries after a failed fetch.</param>
 /// <param name="RefetchOnMount">Whether a cache miss starts a fetch when this hook is first rendered.</param>
 /// <param name="CacheKey">Optional stable key for sharing this resource across component instances.</param>
+/// <param name="RefetchOnWindowFocus">Whether stale entries are invalidated when a host window is activated.</param>
 public sealed record ResourceOptions(
     TimeSpan? StaleTime = null,
     TimeSpan? CacheTime = null,
     int RetryCount = 0,
     bool RefetchOnMount = true,
-    string? CacheKey = null)
+    string? CacheKey = null,
+    bool RefetchOnWindowFocus = false)
 {
     public static readonly ResourceOptions Default = new();
 

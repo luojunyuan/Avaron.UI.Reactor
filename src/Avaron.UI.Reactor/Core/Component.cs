@@ -343,8 +343,9 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
         options.Validate();
 
         var pendingScope = UseContext(AppContexts.PendingScope);
+        var focusRevalidation = UseContext(AppContexts.FocusRevalidation);
         var slot = GetSlot<ResourceSlot<T>>(() => new ResourceSlot<T>());
-        slot.Configure(fetcher, deps, options, cache, pendingScope, requestRender, dispatcher);
+        slot.Configure(fetcher, deps, options, cache, pendingScope, focusRevalidation, requestRender, dispatcher);
         return slot.Value;
     }
 
@@ -551,6 +552,7 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
         private readonly Action<string> _onCacheEntryChanged;
         private QueryCache? _cache;
         private Hooks.PendingScope? _pendingScope;
+        private FocusRevalidationService? _focusRevalidation;
         private IHookDispatcher? _dispatcher;
         private Action? _requestRender;
         private CancellationTokenSource? _cancellation;
@@ -578,6 +580,7 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
             ResourceOptions options,
             QueryCache cache,
             Hooks.PendingScope? pendingScope,
+            FocusRevalidationService? focusRevalidation,
             Action requestRender,
             IHookDispatcher? dispatcher)
         {
@@ -589,6 +592,8 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
             bool cacheChanged = !ReferenceEquals(_cache, cache);
             if (cacheChanged)
             {
+                if (_focusRevalidation is not null && _isSubscribed)
+                    _focusRevalidation.Unenroll(_cacheKey);
                 UnsubscribeCurrent();
                 if (_cache is not null) _cache.EntryChanged -= _onCacheEntryChanged;
                 _cache = cache;
@@ -596,6 +601,7 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
             }
 
             SetPendingScope(pendingScope);
+            SetFocusRevalidation(options.RefetchOnWindowFocus ? focusRevalidation : null);
 
             bool checkDependencies = options.CacheKey is null;
             var nextDependencies = dependencies.ToArray();
@@ -634,10 +640,13 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
             _isDisposed = true;
             _generation++;
             CancelCurrent();
+            if (_focusRevalidation is not null && _isSubscribed)
+                _focusRevalidation.Unenroll(_cacheKey);
             UnsubscribeCurrent();
             if (_cache is not null) _cache.EntryChanged -= _onCacheEntryChanged;
             _pendingScope?.Unregister(this);
             _pendingScope = null;
+            SetFocusRevalidation(null);
         }
 
         private void TransitionToKey(string key, object?[] dependencies, bool checkDependencies)
@@ -650,6 +659,7 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
 
             if (_isSubscribed && !StringComparer.Ordinal.Equals(_cacheKey, key))
             {
+                _focusRevalidation?.Unenroll(_cacheKey);
                 UnsubscribeCurrent();
             }
 
@@ -662,6 +672,8 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
                 _cache.Subscribe(key);
                 _isSubscribed = true;
             }
+
+            _focusRevalidation?.Enroll(key);
 
             SetValue(AsyncValue<T>.Loading.Instance);
         }
@@ -709,6 +721,22 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
             _pendingScope?.Unregister(this);
             _pendingScope = pendingScope;
             _pendingScope?.Register(this, IsBlockingLoad);
+        }
+
+        private void SetFocusRevalidation(FocusRevalidationService? service)
+        {
+            if (ReferenceEquals(_focusRevalidation, service))
+            {
+                if (service is not null && _isSubscribed)
+                    service.Enroll(_cacheKey);
+                return;
+            }
+
+            if (_focusRevalidation is not null && _isSubscribed)
+                _focusRevalidation.Unenroll(_cacheKey);
+            _focusRevalidation = service;
+            if (_focusRevalidation is not null && _isSubscribed)
+                _focusRevalidation.Enroll(_cacheKey);
         }
 
         private bool IsBlockingLoad => _value is AsyncValue<T>.Loading && (_requestPending || _inFlight);

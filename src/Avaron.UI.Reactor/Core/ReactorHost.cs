@@ -49,12 +49,13 @@ public class ReactorHost : ContentControl, IDisposable
     {
         ArgumentNullException.ThrowIfNull(window);
         window.Content = this;
-        window.Closed += OnWindowClosed;
         SetHostWindow(window);
     }
 
     private void OnWindowClosed(object? sender, EventArgs e) => Dispose();
     private Window? _attachedWindow;
+    private EventHandler? _windowActivated;
+    private EventHandler? _windowDeactivated;
     internal WindowPersistedScope WindowScope { get; } = new();
     internal static readonly Context<ReactorHost?> HostContext = new(null);
     public Window Window => _attachedWindow ?? System.Windows.Window.GetWindow(this)
@@ -63,7 +64,34 @@ public class ReactorHost : ContentControl, IDisposable
     public Action<double, double, double>? OnRenderComplete { get; set; }
     public bool IsIdle => !_renderQueued && !_isRendering && !_rootPending;
 
-    internal void SetHostWindow(Window window) => _attachedWindow = window;
+    internal void SetHostWindow(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        if (ReferenceEquals(_attachedWindow, window)) return;
+        if (_attachedWindow is not null)
+        {
+            _attachedWindow.Closed -= OnWindowClosed;
+            if (_windowActivated is not null) _attachedWindow.Activated -= _windowActivated;
+            if (_windowDeactivated is not null) _attachedWindow.Deactivated -= _windowDeactivated;
+        }
+
+        _attachedWindow = window;
+        window.Closed += OnWindowClosed;
+        var service = AppContexts.FocusRevalidation.DefaultValue;
+        if (service is null) return;
+
+        _windowActivated = (_, _) => service.OnWindowActivated(WindowActivationState.CodeActivated);
+        _windowDeactivated = (_, _) => service.OnWindowActivated(WindowActivationState.Deactivated);
+        window.Activated += _windowActivated;
+        window.Deactivated += _windowDeactivated;
+    }
+
+    protected override void OnVisualParentChanged(DependencyObject oldParent)
+    {
+        base.OnVisualParentChanged(oldParent);
+        if (Window.GetWindow(this) is { } window && !ReferenceEquals(_attachedWindow, window))
+            SetHostWindow(window);
+    }
     public void Mount(Func<RenderContext, Element> renderFunc) =>
         Mount(new RenderRoot(renderFunc ?? throw new ArgumentNullException(nameof(renderFunc))));
 
@@ -154,7 +182,14 @@ public class ReactorHost : ContentControl, IDisposable
         _isDisposed = true;
         UnmountCurrent();
         _reconciler.Dispose();
-        if (_attachedWindow is not null) _attachedWindow.Closed -= OnWindowClosed;
+        if (_attachedWindow is not null)
+        {
+            _attachedWindow.Closed -= OnWindowClosed;
+            if (_windowActivated is not null) _attachedWindow.Activated -= _windowActivated;
+            if (_windowDeactivated is not null) _attachedWindow.Deactivated -= _windowDeactivated;
+        }
+        _windowActivated = null;
+        _windowDeactivated = null;
         _attachedWindow = null;
         WindowScope.Dispose();
     }

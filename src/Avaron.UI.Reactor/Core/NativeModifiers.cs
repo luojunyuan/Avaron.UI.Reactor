@@ -116,6 +116,13 @@ public abstract partial record Element
             control.ClearValue(UIElement.RenderTransformProperty);
         }
         if (previous is null) return;
+        if (previous.FocusMetadata is { } previousFocus &&
+            !Equals(previousFocus, FocusMetadata))
+        {
+            previousFocus.Manager.ClearControl(previousFocus.FieldName, control);
+        }
+        if (FocusMetadata is { } currentFocus)
+            currentFocus.Manager.SetControl(currentFocus.FieldName, control);
         foreach (var (key, remove) in previous.OnRemoved)
             if (!OnRemoved.ContainsKey(key)) remove(control);
         foreach (var (ev, handler) in previous.Handlers)

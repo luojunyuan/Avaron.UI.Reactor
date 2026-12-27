@@ -219,13 +219,13 @@ internal sealed record AnnounceRegionElement(AnnounceHandle Handle) : WpfElement
 
 public static class UseFocusExtensions
 {
-    public static FocusManager UseFocus(this RenderContext context)
+    public static Hooks.FocusManager UseFocus(this RenderContext context)
     {
-        var (manager, _) = context.UseState(new FocusManager());
+        var (manager, _) = context.UseState(new Hooks.FocusManager());
         return manager;
     }
 
-    public static FocusManager UseFocus(this Component component) =>
+    public static Hooks.FocusManager UseFocus(this Component component) =>
         component.HookContext.UseFocus();
 }
 

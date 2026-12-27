@@ -89,6 +89,6 @@ public sealed record ValidationAttached(
 public abstract partial record Element
 {
     internal ValidationAttached? ValidationMetadata { get; init; }
-    internal ErrorStylingMetadata? ErrorStylingMetadata { get; init; }
+    internal ErrorStylingAttached? ErrorStylingMetadata { get; init; }
     internal FocusAttached? FocusMetadata { get; init; }
 }
