@@ -65,6 +65,7 @@ internal static class Program
                 await NavigationCacheChecks.RunAsync(host);
                 await PopupContractChecks.RunAsync(host);
                 await CanvasProtocolChecks.RunAsync(host);
+                await FormContractChecks.RunAsync(host);
                 await VerifyPresentation(host);
                 File.WriteAllText(args.Single(), json);
                 result = 0;
