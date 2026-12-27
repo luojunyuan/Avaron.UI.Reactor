@@ -1,4 +1,6 @@
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Avaron.UI.Reactor.Animation;
 
 namespace Avaron.UI.Reactor;
@@ -125,6 +127,38 @@ public sealed record AccessibilityModifiers
     public IReadOnlyList<ElementRef>? DescribedByRefs { get; init; }
     public IReadOnlyList<ElementRef>? FlowsToRefs { get; init; }
     public IReadOnlyList<ElementRef>? FlowsFromRefs { get; init; }
+    public AutomationLiveSetting? LiveSetting { get; init; }
+    public KeyboardNavigationMode? TabFocusNavigation { get; init; }
+    public bool? IsRequiredForForm { get; init; }
+    public int? PositionInSet { get; init; }
+    public int? SizeOfSet { get; init; }
+    public string? HelpText { get; init; }
+    public string? ItemStatus { get; init; }
+
+    /// <summary>Merges non-null values from <paramref name="other"/> over this bucket.</summary>
+    public AccessibilityModifiers Merge(AccessibilityModifiers other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return this with
+        {
+            FullDescription = other.FullDescription ?? FullDescription,
+            LandmarkType = other.LandmarkType ?? LandmarkType,
+            AccessibilityView = other.AccessibilityView ?? AccessibilityView,
+            Level = other.Level ?? Level,
+            LabeledBy = other.LabeledBy ?? LabeledBy,
+            LabeledByRef = other.LabeledByRef ?? LabeledByRef,
+            DescribedByRefs = other.DescribedByRefs ?? DescribedByRefs,
+            FlowsToRefs = other.FlowsToRefs ?? FlowsToRefs,
+            FlowsFromRefs = other.FlowsFromRefs ?? FlowsFromRefs,
+            LiveSetting = other.LiveSetting ?? LiveSetting,
+            TabFocusNavigation = other.TabFocusNavigation ?? TabFocusNavigation,
+            IsRequiredForForm = other.IsRequiredForForm ?? IsRequiredForForm,
+            PositionInSet = other.PositionInSet ?? PositionInSet,
+            SizeOfSet = other.SizeOfSet ?? SizeOfSet,
+            HelpText = other.HelpText ?? HelpText,
+            ItemStatus = other.ItemStatus ?? ItemStatus,
+        };
+    }
 }
 
 /// <summary>Portable event argument shims for modifier callbacks whose WinUI

@@ -22,14 +22,25 @@ public sealed record GroupElement(Element[] Items) : WpfElement
     internal override void Patch(FrameworkElement control, Element? previous) { /* Children are reconciled as a panel at the root. */ }
 }
 
-public sealed record ProgressElement(double? Value) : WpfElement
+public sealed record ProgressElement(double? Value = null) : WpfElement
 {
+    public bool IsIndeterminate => Value is null;
+    public double Minimum { get; init; }
+    public double Maximum { get; init; } = 100;
+    public bool ShowError { get; init; }
+    public bool ShowPaused { get; init; }
     internal override FrameworkElement Create() => new ProgressBar();
     internal override void Patch(FrameworkElement control, Element? previous)
     {
         var bar = (ProgressBar)control;
-        bar.IsIndeterminate = Value is null;
-        bar.Value = Value ?? 0;
+        bar.Minimum = Minimum;
+        bar.Maximum = Maximum;
+        bar.IsIndeterminate = IsIndeterminate;
+        bar.Value = Value ?? Minimum;
+        if (ShowError || ShowPaused)
+            bar.Foreground = ShowError ? Brushes.Firebrick : Brushes.DarkGoldenrod;
+        else if (previous is ProgressElement { ShowError: true } or ProgressElement { ShowPaused: true })
+            bar.ClearValue(ProgressBar.ForegroundProperty);
     }
 }
 

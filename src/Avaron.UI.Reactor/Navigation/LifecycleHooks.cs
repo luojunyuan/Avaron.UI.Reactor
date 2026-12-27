@@ -29,7 +29,7 @@ public abstract partial class Component
         Hooks.UseNavigationLifecycle(onNavigatingTo, onNavigatedTo, onNavigatingFrom, onNavigatedFrom);
 }
 
-internal sealed partial class Reconciler
+public sealed partial class Reconciler
 {
     private static IEnumerable<NavigationCallbacks> PageHooks(MountedNode root)
     {
@@ -39,7 +39,7 @@ internal sealed partial class Reconciler
                 foreach (var hooks in PageHooks(child)) yield return hooks;
     }
 
-    private sealed class NavigationBinding(MountedNode host, INavigationHandle handle)
+    internal sealed class NavigationBinding(MountedNode host, INavigationHandle handle)
     {
         internal NavigationMode Mode = NavigationMode.Push;
         internal void Attach() => handle.LifecycleGuard = Leave;

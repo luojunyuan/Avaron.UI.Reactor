@@ -34,6 +34,26 @@ internal static class ReferenceEdgeWiring
 
     private static readonly ConditionalWeakTable<FrameworkElement, EdgeBag> s_edges = new();
 
+    internal static List<Diagnostics.ReferenceEdgeSnapshot> Describe(FrameworkElement control)
+    {
+        var result = new List<Diagnostics.ReferenceEdgeSnapshot>();
+        if (!s_edges.TryGetValue(control, out var bag)) return result;
+        foreach (var (slot, edge) in bag.Scalars.OrderBy(static entry => entry.Key))
+            if (edge.Cell is { } cell) result.Add(DescribeCell(slot, false, 0, cell));
+        foreach (var (slot, edge) in bag.Lists.OrderBy(static entry => entry.Key))
+            for (var i = 0; i < edge.Cells.Count; i++) result.Add(DescribeCell(slot, true, i, edge.Cells[i]));
+        return result;
+    }
+
+    private static Diagnostics.ReferenceEdgeSnapshot DescribeCell(int slot, bool isList, int index, ElementRef cell)
+    {
+        var target = cell.Current;
+        var name = slot == -1 ? "LabeledBy" : slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return new(name, isList, index,
+            target is null ? null : System.Windows.Automation.AutomationProperties.GetAutomationId(target),
+            nameof(FrameworkElement), target is not null, target);
+    }
+
     internal static void WireReferenceEdge(
         FrameworkElement control,
         int slot,

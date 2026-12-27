@@ -1,8 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Reflection;
+using Avaron.UI.Reactor.Core.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Markup;
@@ -13,8 +15,17 @@ using LinqExpression = System.Linq.Expressions.Expression;
 namespace Avaron.UI.Reactor;
 
 /// <summary>Diffs element records and patches their native WPF controls.</summary>
-internal sealed partial class Reconciler(Action<Action> dispatch, Action scheduleComponentRender)
+public sealed partial class Reconciler
 {
+    private readonly Action<Action> dispatch;
+    private Action scheduleComponentRender;
+
+    internal Reconciler(Action<Action> dispatch, Action scheduleComponentRender)
+    {
+        this.dispatch = dispatch;
+        this.scheduleComponentRender = scheduleComponentRender;
+    }
+
     private readonly ConditionalWeakTable<FrameworkElement, EventState> _eventStates = new();
     private readonly ConditionalWeakTable<FrameworkElement, Dictionary<PropertyInfo, object?>> _clrPropertyDefaults = new();
     private readonly ConditionalWeakTable<FrameworkElement, NameScopeState> _nameScopes = new();
@@ -56,8 +67,9 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         _contextsRenderedThisPass.Clear();
         if (_root is not null)
         {
-            Release(_root);
+            var root = _root;
             _root = null;
+            Release(root);
         }
     }
 
@@ -72,15 +84,16 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
                 Spacing = lazy.Spacing, EstimatedItemHeight = lazy.EstimatedItemSize, Axis = lazy.Orientation
             }) with
             {
-                Key = lazy.Key, Modifiers = lazy.Modifiers, Providers = lazy.Providers, ReferenceTarget = lazy.ReferenceTarget,
+                Key = lazy.Key, Modifiers = lazy.Modifiers,
                 FrameworkElementRef = lazy.FrameworkElementRef, Handlers = lazy.Handlers, LocalValues = lazy.LocalValues,
-                Configure = lazy.Configure, Mounted = lazy.Mounted, Unmounted = lazy.Unmounted, OnRemoved = lazy.OnRemoved,
-                GridRow = lazy.GridRow, GridColumn = lazy.GridColumn, ColumnSpan = lazy.ColumnSpan, RowSpan = lazy.RowSpan,
-                CanvasLeft = lazy.CanvasLeft, CanvasTop = lazy.CanvasTop
+                Configure = lazy.Configure, OnRemoved = lazy.OnRemoved,
+                Extensions = lazy.Extensions
             };
         }
+        var description = element;
+        element = ElementExtensions.ResolveModifiers(element);
         parentContext = parentContext?.WithProviders(element);
-        using var renderScope = !element.Providers.IsEmpty
+        using var renderScope = element.ContextValues is { Count: > 0 }
             ? parentContext?.EnterRenderScope() : null;
         if (element is ComponentElement componentElement)
         {
@@ -104,7 +117,11 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         }
 
         bool isNew = previous is null;
-        var node = previous ?? new MountedNode(CreateControl(element), element);
+        var handler = isNew ? ResolveProtocolHandler(element.GetType()) : previous!.ProtocolHandler;
+        var node = previous ?? new MountedNode(null, element) { ProtocolHandler = handler };
+        var mountContext = new Core.V1Protocol.MountContext(this, scheduleComponentRender, parentContext, node.ProtocolChildren);
+        if (isNew)
+            node.Control = handler is null ? CreateControl(element) : handler.Mount(mountContext, element);
         var previousElement = node.Element;
         node.Element = element;
         element.BeforePatch(node.Control, isNew ? null : previousElement);
@@ -112,12 +129,13 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         UpdateFocusTrap(node.Control, previousElement.Modifiers.FocusTrap, element.Modifiers.FocusTrap, isNew);
         var eventState = _eventStates.GetValue(node.Control, static _ => new EventState());
         eventState.Current = element;
+        SetElementTag(node.Control, description);
         if (element is NativeControlElement nativeElement)
         {
             AttachNativeEvents(node.Control, nativeElement, eventState);
         }
 
-        if (element is WpfNativeInstanceElement or XamlHostElement or XamlPageElement)
+        if (handler is not null || element is WpfNativeInstanceElement or XamlHostElement or XamlPageElement)
         {
             ApplyInstanceModifiers(node.Control, element.Modifiers);
         }
@@ -125,6 +143,40 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         {
             ApplyModifiers(node.Control, element.Modifiers);
         }
+        if (handler is not null)
+        {
+            if (!isNew)
+            {
+                var updateContext = new Core.V1Protocol.UpdateContext(this, scheduleComponentRender, parentContext, node.ProtocolChildren);
+                var control = handler.Update(updateContext, previousElement, element, node.Control);
+                if (!ReferenceEquals(control, node.Control))
+                {
+                    var original = node.Control;
+                    previousElement.DetachNative(original);
+                    DetachReactorState(original);
+                    GetEventState(original).Current = null;
+                    element.Modifiers.FocusTrap?.ClearContainer(original);
+                    if (element.FrameworkElementRef is { } reference) reference.Current = control;
+                    node.Control = control;
+                    SetElementTag(control, description);
+                    GetEventState(control).Current = element;
+                    element.BeforePatch(control, null);
+                    UpdateFocusTrap(control, null, element.Modifiers.FocusTrap, true);
+                    ApplyInstanceModifiers(control, element.Modifiers);
+                    isNew = true;
+                }
+            }
+            if (handler.HandlesChildren)
+                handler.ReconcileChildren(mountContext, isNew ? null : previousElement, element, node.Control);
+            else
+                ReconcileChildren(node, parentContext);
+            if (isNew)
+                handler.AfterChildrenMount(mountContext, element, node.Control);
+            element.FinishPatch(node.Control, isNew);
+            RecordDiff(node.Control, element, isNew ? null : previousElement);
+            return node;
+        }
+
         PatchControl(node.Control, element, isNew ? null : previousElement);
         if (element is ErrorBoundaryElement boundary)
         {
@@ -140,6 +192,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             ReconcileNavigation(node, navigation, isNew ? null : (NavigationHostElement)previousElement, parentContext);
         else ReconcileChildren(node, parentContext);
         element.FinishPatch(node.Control, isNew);
+        RecordDiff(node.Control, element, isNew ? null : previousElement);
         return node;
     }
 
@@ -164,10 +217,11 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         if (isNew)
         {
             node.Component = element.CreateInstance();
+            var rerender = scheduleComponentRender;
             node.ComponentContext = new RenderContext(dispatch, () =>
             {
                 node.Dirty = true;
-                scheduleComponentRender();
+                rerender();
             });
             if (parentContext is not null)
                 node.ComponentContext.CopyContextValuesFrom(parentContext);
@@ -200,10 +254,15 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
     {
         var previousControl = first ? null : node.Control;
         var oldModifiers = previous.Modifiers;
-        if (node.Dirty)
+        var renderStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        var rendered = node.Dirty;
+        if (rendered)
             RenderComponent(node);
         else
+        {
+            Skipped++;
             RenderDirty(node.Children[0]);
+        }
         node.Control = node.Children[0].Control;
         bool replaced = !ReferenceEquals(previousControl, node.Control);
         if (!first && replaced && previousControl is not null)
@@ -225,6 +284,9 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         }
         ApplyInstanceModifiers(node.Control, node.Element.Modifiers);
         node.Element.FinishPatch(node.Control, first || replaced);
+        ReactorDiagnostics.RecordComponent(node.Control, node.Component!, node.ComponentContext!, false,
+            ((ComponentElement)node.Element).Props);
+        if (rendered) PublishComponent(node.Control, node.Component!, renderStart);
     }
 
     private static IEnumerable<Element> NestedBoundaries(MountedNode node)
@@ -253,9 +315,10 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             var outputNode = ReconcileNode(oldOutput, output, node.ComponentContext);
             node.Children = [outputNode];
         }
-        catch
+        catch (Exception exception)
         {
             node.ComponentContext.AbortRender();
+            LastError ??= new(exception, Core.RenderErrorSource.ComponentRender, node.Component.GetType().Name, false);
             throw;
         }
     }
@@ -287,6 +350,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
     private void RefreshChildren(MountedNode node)
     {
         bool changed = false;
+        node.ProtocolChildren.Refresh(this);
         foreach (var child in node.Children)
         {
             var previous = child.Control;
@@ -300,15 +364,6 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
     private FrameworkElement CreateControl(Element element)
     {
-        if (Core.V1Protocol.Descriptor.ControlRegistry.TryGet(element, out var registered))
-        {
-            // A registration change affects future mounts. Existing controls
-            // must be updated and released by the descriptor that created them.
-            var custom = registered.Create();
-            _eventStates.GetValue(custom, static _ => new EventState()).Descriptor = registered;
-            return custom;
-        }
-
         FrameworkElement control = element switch
         {
             WpfElement descriptor => descriptor.Create(),
@@ -346,15 +401,6 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
     private void PatchControl(FrameworkElement control, Element element, Element? previousElement)
     {
-        if (_eventStates.TryGetValue(control, out var lifecycle) && lifecycle.Descriptor is { } registered)
-        {
-            if (previousElement is not null && previousElement.GetType() == element.GetType())
-                registered.Update(control, previousElement, element);
-            else
-                registered.Mount(control, element);
-            return;
-        }
-
         switch (element)
         {
             case WpfElement descriptor:
@@ -363,12 +409,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             case TextBlockElement textElement when control is TextBlock textBlock:
                 if (AutomationProperties.GetHeadingLevel(textBlock) != textElement.HeadingLevel)
                     AutomationProperties.SetHeadingLevel(textBlock, textElement.HeadingLevel);
-                SetIfDifferent(textBlock, textBlock.Text, textElement.Text, static (target, value) => target.Text = value);
-                SetIfDifferent(textBlock, textBlock.FontSize, textElement.FontSize, static (target, value) => target.FontSize = value);
-                SetIfDifferent(textBlock, textBlock.FontWeight, textElement.Weight ?? FontWeights.Normal, static (target, value) => target.FontWeight = value);
-                SetTextBlockForeground(textBlock, textElement.Foreground, previousElement as TextBlockElement);
-                SetIfDifferent(textBlock, textBlock.TextWrapping, textElement.TextWrapping, static (target, value) => target.TextWrapping = value);
-                SetIfDifferent(textBlock, textBlock.TextAlignment, textElement.TextAlignment, static (target, value) => target.TextAlignment = value);
+                TextBlockRendering.ApplyTextBlock(textBlock, textElement, previousElement as TextBlockElement);
                 break;
 
             case ButtonElement buttonElement when control is Button button:
@@ -404,12 +445,25 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
                         }
                     }
 
-                    SetIfDifferent(textBox, textBox.IsReadOnly, textBoxElement.IsReadOnly, static (target, value) => target.IsReadOnly = value);
+                    SetIfDifferent(textBox, textBox.IsReadOnly, textBoxElement.IsReadOnly ?? false, static (target, value) => target.IsReadOnly = value);
                     SetIfDifferent(textBox, textBox.Background, textBoxElement.Background ?? SystemColors.WindowBrush, static (target, value) => target.Background = value);
                     SetIfDifferent(textBox, textBox.Foreground, textBoxElement.Foreground ?? SystemColors.WindowTextBrush, static (target, value) => target.Foreground = value);
                     SetIfDifferent(textBox, textBox.Padding, textBoxElement.Padding ?? new Thickness(8, 5, 8, 5), static (target, value) => target.Padding = value);
+                    textBox.AcceptsReturn = textBoxElement.AcceptsReturn ?? false;
+                    textBox.TextWrapping = textBoxElement.TextWrapping ?? TextWrapping.NoWrap;
+                    textBox.MaxLength = textBoxElement.MaxLength;
+                    textBox.CharacterCasing = textBoxElement.CharacterCasing;
+                    textBox.TextAlignment = textBoxElement.TextAlignment;
+                    SpellCheck.SetIsEnabled(textBox, textBoxElement.IsSpellCheckEnabled ?? false);
                     ApplyTextBoxPresentation(textBox, textBoxElement, previousElement as TextBoxElement);
                     TextInputFormattingRuntime.Apply(textBox, textBoxElement, previousElement as TextBoxElement);
+                    if (textBoxElement.SelectionStart.HasValue || textBoxElement.SelectionLength.HasValue)
+                    {
+                        int start = Math.Clamp(textBoxElement.SelectionStart ?? textBox.SelectionStart, 0, textBox.Text.Length);
+                        int length = Math.Clamp(textBoxElement.SelectionLength ?? textBox.SelectionLength, 0, textBox.Text.Length - start);
+                        if (textBox.SelectionStart != start || textBox.SelectionLength != length)
+                            textBox.Select(start, length);
+                    }
                 }
                 finally
                 {
@@ -438,6 +492,16 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
                 state.IsPatching = true;
                 SetIfDifferent(slider, slider.Minimum, sliderElement.Minimum, static (target, value) => target.Minimum = value);
                 SetIfDifferent(slider, slider.Maximum, sliderElement.Maximum, static (target, value) => target.Maximum = value);
+                slider.Orientation = sliderElement.Orientation;
+                slider.SmallChange = sliderElement.StepFrequency;
+                slider.TickPlacement = sliderElement.TickPlacement;
+                slider.TickFrequency = sliderElement.SnapsTo == SliderSnapsTo.Ticks
+                    ? sliderElement.TickFrequency : sliderElement.StepFrequency;
+                slider.IsSnapToTickEnabled = slider.TickFrequency > 0;
+                slider.AutoToolTipPlacement = sliderElement.IsThumbToolTipEnabled
+                    ? AutoToolTipPlacement.TopLeft : AutoToolTipPlacement.None;
+                if (sliderElement.Header is { } header) AutomationProperties.SetName(slider, header);
+                else if (previousElement is SliderElement { Header: not null }) slider.ClearValue(AutomationProperties.NameProperty);
                 if (sliderElement.Value.HasValue)
                     SetIfDifferent(slider, slider.Value, sliderElement.Value.Value, static (target, value) => target.Value = value);
                 SetIfDifferent(slider, slider.IsEnabled, sliderElement.IsEnabled, static (target, value) => target.IsEnabled = value);
@@ -489,13 +553,23 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
         var nextElements = node.Element.Children;
         var oldNodes = node.Children;
+        var keyedCount = nextElements.Count(static child => child.Key is not null);
+        if (keyedCount != 0 && keyedCount != nextElements.Count)
+            ReactorDiagnostics.Record(node.Control, node.Element, KeyedListDiagnosticKind.NullKey, [], nextElements.Count - keyedCount);
+        var duplicates = nextElements.Where(static child => child.Key is not null)
+            .GroupBy(static child => child.Key!, StringComparer.Ordinal).Where(static group => group.Count() > 1).ToArray();
+        if (duplicates.Length != 0)
+        {
+            ReactorDiagnostics.Record(node.Control, node.Element, KeyedListDiagnosticKind.DuplicateKey,
+                duplicates.Select(static group => group.Key).ToArray(), duplicates.Sum(static group => group.Count() - 1));
+            throw new InvalidOperationException($"Duplicate element key '{duplicates[0].Key}' among siblings.");
+        }
         var oldByKey = oldNodes
             .Where(static child => child.Element.Key is not null)
             .ToDictionary(static child => child.Element.Key!, StringComparer.Ordinal);
         var oldUnkeyed = oldNodes.Where(static child => child.Element.Key is null).ToArray();
         var nextNodes = new List<MountedNode>(nextElements.Count);
         var used = new HashSet<MountedNode>(ReferenceEqualityComparer.Instance);
-        var newKeys = new HashSet<string>(StringComparer.Ordinal);
         var unkeyedIndex = 0;
 
         foreach (var element in nextElements)
@@ -503,10 +577,6 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             MountedNode? match = null;
             if (element.Key is { } key)
             {
-                if (!newKeys.Add(key))
-                {
-                    throw new InvalidOperationException($"Duplicate element key '{key}' among siblings.");
-                }
 
                 oldByKey.TryGetValue(key, out match);
             }
@@ -701,8 +771,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             }
             else if (panel is Canvas)
             {
-                Canvas.SetLeft(control, child.Element.CanvasLeft ?? double.NaN);
-                Canvas.SetTop(control, child.Element.CanvasTop ?? double.NaN);
+                ModifierRuntime.PlaceOnCanvas(control, child.Element);
             }
 
             ApplyChildMargin(node.Element, child.Element, control, i, node.Children.Count);
@@ -1342,6 +1411,11 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
                             element.OnChanged?.Invoke(value);
                     }
                 };
+                textBox.SelectionChanged += (_, _) =>
+                {
+                    if (!state.IsPatching && state.Current is TextBoxElement input)
+                        input.OnSelectionChanged?.Invoke(textBox.SelectedText, textBox.SelectionStart, textBox.SelectionLength);
+                };
                 textBox.Loaded += (_, _) =>
                 {
                     if (state.Current is TextBoxElement current)
@@ -1405,10 +1479,10 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         node.Navigation?.Detach();
         if (node.Control is { } control)
         {
+            ReactorDiagnostics.Release(control);
             node.Element.DetachNative(control);
-            if (_eventStates.TryGetValue(control, out var lifecycle) && lifecycle.Descriptor is { } registered)
-                registered.Unmount(control);
-            Core.V1Protocol.ReferenceEdgeWiring.TeardownReferenceEdges(control);
+            node.ProtocolHandler?.Unmount(new Core.V1Protocol.UnmountContext(this), node.Element, control);
+            DetachReactorState(control);
             if (node.Element is WpfElement descriptor)
                 descriptor.Release(control);
             node.Element.Modifiers.FocusTrap?.ClearContainer(control);
@@ -1432,6 +1506,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         if (node.Control is TextBox releasedTextBox)
             TextInputFormattingRuntime.Clear(releasedTextBox);
 
+        node.ProtocolChildren.Release(this);
         node.Children.Clear();
         if (node.Control is { } releasedControl && _eventStates.TryGetValue(releasedControl, out var state))
         {
@@ -1524,6 +1599,14 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             }
         }
 
+        if (element.Description is { } description)
+            AutomationProperties.SetHelpText(textBox, description);
+        else if (previousElement?.Description is not null)
+        {
+            if (element.PlaceholderText is { } hint) AutomationProperties.SetHelpText(textBox, hint);
+            else textBox.ClearValue(AutomationProperties.HelpTextProperty);
+        }
+
         if (!StringComparer.Ordinal.Equals(previousElement?.Header, element.Header))
         {
             if (element.Header is null)
@@ -1612,11 +1695,13 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         }
     }
 
-    private sealed class MountedNode(FrameworkElement? control, Element element)
+    internal sealed class MountedNode(FrameworkElement? control, Element element)
     {
         // During the first render a component has no visual until its child mounts.
         public FrameworkElement Control { get; set; } = control!;
         public Element Element { get; set; } = element;
+        internal Core.V1Protocol.IHandlerEntry? ProtocolHandler { get; init; }
+        internal ProtocolChildScope ProtocolChildren { get; } = new();
         public List<MountedNode> Children { get; set; } = [];
         public Component? Component { get; set; }
         public RenderContext? ComponentContext { get; set; }
@@ -1627,7 +1712,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
     private sealed class EventState
     {
-        public Core.V1Protocol.Descriptor.IControlDescriptorLifecycle? Descriptor { get; set; }
+
         public Element? Current { get; set; }
         public bool IsPatching { get; set; }
         public HashSet<EventInfo> NativeEventsAttached { get; } = [];

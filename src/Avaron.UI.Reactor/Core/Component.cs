@@ -498,9 +498,21 @@ public sealed partial class RenderContext(Action<Action> dispatch, Action reques
 
     private interface IHookSlot { }
 
-    private sealed class StateSlot<T>(T value) : IHookSlot
+    private interface IDiagnosticState
+    {
+        Type Type { get; }
+        object? BoxedValue { get; set; }
+    }
+
+    private sealed class StateSlot<T>(T value) : IHookSlot, IDiagnosticState
     {
         public T Value { get; set; } = value;
+        Type IDiagnosticState.Type => typeof(T);
+        object? IDiagnosticState.BoxedValue
+        {
+            get => Value;
+            set => Value = (T)value!;
+        }
     }
 
     private sealed class RefSlot<T>(Ref<T> value) : IHookSlot

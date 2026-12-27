@@ -54,8 +54,9 @@ public readonly record struct ThemeRef(string ResourceKey)
     public static Brush? Resolve(string resourceKey, bool isDark) =>
         Application.Current?.TryFindResource(resourceKey) as Brush ?? Fallback(resourceKey, isDark);
 
-    internal Brush? Resolve(FrameworkElement control) =>
-        control.TryFindResource(ResourceKey) as Brush ?? Fallback(ResourceKey, ThemeSettings.IsDark);
+    internal Brush? Resolve(FrameworkElement control, ElementTheme theme = ElementTheme.Default) =>
+        control.TryFindResource(ResourceKey) as Brush ??
+        Fallback(ResourceKey, theme == ElementTheme.Default ? ThemeSettings.IsDark : theme == ElementTheme.Dark);
 
     // WPF applications can override the palette by putting brushes under the WinUI resource keys.
     private static Brush? Fallback(string key, bool isDark)
@@ -121,9 +122,12 @@ internal static class ThemeSettings
 
 public static partial class ElementExtensions
 {
-    public static T Background<T>(this T el, ThemeRef theme) where T : Element => el.Local(Control.BackgroundProperty, theme);
-    public static T Foreground<T>(this T el, ThemeRef theme) where T : Element => el.Local(TextElement.ForegroundProperty, theme);
-    public static T BorderBrush<T>(this T el, ThemeRef theme) where T : Element => el.Local(Control.BorderBrushProperty, theme);
+    public static T Background<T>(this T el, ThemeRef theme) where T : Element =>
+        el with { Modifiers = el.Modifiers with { Background = null }, ThemeBindings = el.WithTheme(nameof(ElementModifiers.Background), theme) };
+    public static T Foreground<T>(this T el, ThemeRef theme) where T : Element =>
+        el with { Modifiers = el.Modifiers with { Foreground = null }, ThemeBindings = el.WithTheme(nameof(ElementModifiers.Foreground), theme) };
+    public static T BorderBrush<T>(this T el, ThemeRef theme) where T : Element =>
+        el with { Modifiers = el.Modifiers with { BorderBrush = null }, ThemeBindings = el.WithTheme(nameof(ElementModifiers.BorderBrush), theme) };
     public static T WithBorder<T>(this T el, ThemeRef theme, double thickness = 1) where T : Element =>
         el.BorderBrush(theme).BorderThickness(thickness);
 }

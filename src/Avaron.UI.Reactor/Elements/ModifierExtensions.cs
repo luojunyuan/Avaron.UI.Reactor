@@ -17,10 +17,10 @@ public static partial class ElementExtensions
         element with { IsDisabledFocusable = disabled };
 
     public static GridElement BackgroundTransition(this GridElement element, TimeSpan? duration = null) =>
-        element.Local(WpfModifierProperties.BackgroundTransitionDurationProperty, duration ?? TimeSpan.FromMilliseconds(300));
+        element with { ImplicitTransitions = (element.ImplicitTransitions ?? new()) with { Background = new() { Duration = duration ?? TimeSpan.FromMilliseconds(300) } } };
 
     public static StackElement BackgroundTransition(this StackElement element, TimeSpan? duration = null) =>
-        element.Local(WpfModifierProperties.BackgroundTransitionDurationProperty, duration ?? TimeSpan.FromMilliseconds(300));
+        element with { ImplicitTransitions = (element.ImplicitTransitions ?? new()) with { Background = new() { Duration = duration ?? TimeSpan.FromMilliseconds(300) } } };
 
     public static ExpanderElement ContentTransitions(this ExpanderElement element, TransitionCollection transitions) =>
         element with { ContentTransitions = transitions ?? throw new ArgumentNullException(nameof(transitions)) };
@@ -37,35 +37,14 @@ public static partial class ElementExtensions
     public static PasswordBoxElement PasswordRevealMode(this PasswordBoxElement element, PasswordRevealMode mode) =>
         element.Local(WpfModifierProperties.PasswordRevealModeProperty, mode);
 
-    public static RichTextBlockElement CharacterSpacing(this RichTextBlockElement element, int spacing) =>
-        element.Local(WpfModifierProperties.CharacterSpacingProperty, spacing);
-
-    public static RichTextBlockElement IsColorFontEnabled(this RichTextBlockElement element, bool enabled = true) =>
-        element.Local(WpfModifierProperties.IsColorFontEnabledProperty, enabled);
-
-    public static RichTextBlockElement IsTextScaleFactorEnabled(this RichTextBlockElement element, bool enabled = true) =>
-        element.Local(WpfModifierProperties.IsTextScaleFactorEnabledProperty, enabled);
-
-    public static RichTextBlockElement MaxLines(this RichTextBlockElement element, int maxLines) =>
-        element.Local(WpfModifierProperties.MaxLinesProperty, maxLines);
-
-    public static RichTextBlockElement OpticalMarginAlignment(this RichTextBlockElement element, OpticalMarginAlignment alignment) =>
-        element.Local(WpfModifierProperties.OpticalMarginAlignmentProperty, alignment);
-
-    public static RichTextBlockElement TextLineBounds(this RichTextBlockElement element, TextLineBounds bounds) =>
-        element.Local(WpfModifierProperties.TextLineBoundsProperty, bounds);
-
-    public static RichTextBlockElement TextReadingOrder(this RichTextBlockElement element, TextReadingOrder order) =>
-        element.Local(WpfModifierProperties.TextReadingOrderProperty, order);
-
     public static TextBlockElement CharacterSpacing(this TextBlockElement element, int spacing) =>
-        element.Local(WpfModifierProperties.CharacterSpacingProperty, spacing);
+        (element with { CharacterSpacing = spacing }).Local(WpfModifierProperties.CharacterSpacingProperty, spacing);
 
     public static TextBlockElement IsTextSelectionEnabled(this TextBlockElement element, bool enabled = true) =>
-        element.Local(WpfModifierProperties.IsTextSelectionEnabledProperty, enabled);
+        (element with { IsTextSelectionEnabled = enabled }).Local(WpfModifierProperties.IsTextSelectionEnabledProperty, enabled);
 
     public static TextBlockElement MaxLines(this TextBlockElement element, int maxLines) =>
-        element.Local(WpfModifierProperties.MaxLinesProperty, maxLines);
+        (element with { MaxLines = maxLines }).Local(WpfModifierProperties.MaxLinesProperty, maxLines);
 
     public static T AccessibilityHidden<T>(this T element) where T : Element =>
         element with { Accessibility = element.Accessibility with { AccessibilityView = global::Avaron.UI.Reactor.AccessibilityView.Raw } };
@@ -98,35 +77,28 @@ public static partial class ElementExtensions
         element with { Accessibility = element.Accessibility with { FlowsFromRefs = targets ?? [] } };
 
     public static T BorderInlineStart<T>(this T element, Thickness thickness) where T : Element =>
-        element.Local(WpfModifierProperties.BorderInlineStartProperty, thickness);
+        element with { Modifiers = element.Modifiers with { BorderInlineStart = thickness } };
 
     public static T MarginInlineStart<T>(this T element, double value) where T : Element =>
-        element.Local(WpfModifierProperties.MarginInlineStartProperty, value);
+        element with { Modifiers = element.Modifiers with { MarginInlineStart = value } };
 
     public static T MarginInlineEnd<T>(this T element, double value) where T : Element =>
-        element.Local(WpfModifierProperties.MarginInlineEndProperty, value);
+        element with { Modifiers = element.Modifiers with { MarginInlineEnd = value } };
 
     public static T PaddingInlineStart<T>(this T element, double value) where T : Element =>
-        element.Local(WpfModifierProperties.PaddingInlineStartProperty, value);
+        element with { Modifiers = element.Modifiers with { PaddingInlineStart = value } };
 
     public static T PaddingInlineEnd<T>(this T element, double value) where T : Element =>
-        element.Local(WpfModifierProperties.PaddingInlineEndProperty, value);
+        element with { Modifiers = element.Modifiers with { PaddingInlineEnd = value } };
 
-    public static T CenterAt<T>(this T element, double x, double y) where T : Element
-    {
-        var result = element.Canvas(x, y)
-            .ConfigureNative(control => ModifierRuntime.CenterAt(control, x, y));
-        return result with
-        {
-            OnRemoved = result.OnRemoved.SetItem(ModifierRuntime.CenterAtKey, ModifierRuntime.ClearCenterAt),
-        };
-    }
+    public static T CenterAt<T>(this T element, double x, double y) where T : Element =>
+        element.Canvas(x, y, anchorX: 0.5, anchorY: 0.5);
 
     public static T Drag<T>(this T element, bool enabled) where T : Element =>
         element.Local(WpfModifierProperties.DragProperty, enabled);
 
     public static T IsDragRegion<T>(this T element, bool? isDragRegion = true) where T : Element =>
-        element.Local(WpfModifierProperties.IsDragRegionProperty, isDragRegion);
+        element with { Modifiers = element.Modifiers with { IsDragRegion = isDragRegion } };
 
     public static T RequestedTheme<T>(this T element, ElementTheme theme) where T : Element =>
         element with { RequestedTheme = theme };
@@ -186,19 +158,11 @@ public static partial class ElementExtensions
 
     public static T WithTransitions<T>(this T element, params Transition[] transitions) where T : Element
     {
-        var values = new TransitionCollection(transitions ?? []);
-        var transition = values.FirstOrDefault();
-        return transition is null
-            ? element with { ContentTransitions = values }
-            : element with
-            {
-                ContentTransitions = values,
-                Motion = (element.Motion ?? new Motion()) with { Transition = new ElementTransition(transition) },
-            };
+        return element with { ContentTransitions = new TransitionCollection(transitions ?? []) };
     }
 
     public static T ItemContainerTransitions<T>(this T element, params Transition[] transitions) where T : Element =>
-        element.Local(WpfModifierProperties.ItemContainerTransitionsProperty, new TransitionCollection(transitions ?? []));
+        element with { ThemeTransitions = (element.ThemeTransitions ?? new()) with { ItemContainer = transitions ?? [] } };
 
     public static LazyHStackElement<T> SetRepeater<T>(this LazyHStackElement<T> element,
         Action<ItemsRepeater> configure) =>
@@ -209,28 +173,23 @@ public static partial class ElementExtensions
         element.ConfigureNative(control => configure((ItemsRepeater)control));
 
     public static T OnAccessKeyDisplayRequested<T>(this T element, Action handler) where T : Element =>
-        element.Listen(AccessKeyManager.AccessKeyPressedEvent,
-            new RoutedEventHandler((sender, args) => handler()));
+        element.OnAccessKeyDisplayRequested((_, _) => handler());
 
     public static T OnAccessKeyDisplayRequested<T>(this T element,
         Action<UIElement, AccessKeyDisplayRequestedEventArgs> handler) where T : Element =>
-        element.Listen(AccessKeyManager.AccessKeyPressedEvent,
-            new RoutedEventHandler((sender, args) => handler((UIElement)sender, new AccessKeyDisplayRequestedEventArgs(args))));
+        element with { Modifiers = element.Modifiers with { OnAccessKeyDisplayRequested = handler } };
 
     public static T OnCharacterReceived<T>(this T element,
         Action<UIElement, CharacterReceivedRoutedEventArgs> handler) where T : Element =>
-        element.Listen(TextCompositionManager.TextInputEvent,
-            new TextCompositionEventHandler((sender, args) => handler((UIElement)sender, new CharacterReceivedRoutedEventArgs(args.Text))));
+        element with { Modifiers = element.Modifiers with { OnCharacterReceived = handler } };
 
     public static T OnHolding<T>(this T element,
         Action<object, HoldingRoutedEventArgs> handler) where T : Element =>
-        element.Listen(UIElement.MouseDownEvent,
-            new MouseButtonEventHandler((sender, args) => handler(sender, new HoldingRoutedEventArgs(args))));
+        element with { Modifiers = element.Modifiers with { OnHolding = handler } };
 
     public static T OnPointerCanceled<T>(this T element,
         Action<object, PointerRoutedEventArgs> handler) where T : Element =>
-        element.Listen(UIElement.LostMouseCaptureEvent,
-            new MouseEventHandler((sender, args) => handler(sender, new PointerRoutedEventArgs(args))));
+        element with { Modifiers = element.Modifiers with { OnPointerCanceled = handler } };
 
     public static T WithFlyout<T>(this T element, Element flyout) where T : Element =>
         element with { AttachedFlyout = flyout ?? throw new ArgumentNullException(nameof(flyout)) };

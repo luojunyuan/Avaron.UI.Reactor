@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using Avaron.UI.Reactor.Hooks;
@@ -13,11 +15,27 @@ namespace Avaron.UI.Reactor;
 /// </summary>
 public abstract partial record Element
 {
+    protected Element() { }
+    protected Element(Thickness? padding)
+    {
+        if (padding is not null) Padding = padding;
+    }
+
     /// <summary>Optional stable identity used when reconciling a list of children.</summary>
     public string? Key { get; init; }
 
     /// <summary>Source call site recorded by generated factories for diagnostics and tooling.</summary>
-    public Diagnostics.SourceLocation? Source { get; init; }
+    public Diagnostics.SourceLocation? Source
+    {
+        get => Extensions?.CallSite;
+        init => Extensions = (Extensions ?? new()) with { CallSite = value };
+    }
+
+    public Diagnostics.SourceLocation? CallSite
+    {
+        get => Source;
+        init => Source = value;
+    }
 
     /// <summary>Optional reference that receives this element's mounted native WPF control.</summary>
     public Ref<FrameworkElement?>? FrameworkElementRef { get; init; }
@@ -25,45 +43,44 @@ public abstract partial record Element
     /// <summary>Properties shared by all WPF elements.</summary>
     public ElementModifiers Modifiers { get; init; } = new();
 
-    /// <summary>Grid position for this element when it is a child of a Grid.</summary>
-    public int GridRow { get; init; }
+    public ElementExtras? Extensions { get; init; }
+    public Thickness? Margin { get => Modifiers.Margin; init => Modifiers = Modifiers with { Margin = value }; }
+    public Thickness? Padding { get => Modifiers.Padding; init => Modifiers = Modifiers with { Padding = value }; }
 
-    /// <summary>Grid position for this element when it is a child of a Grid.</summary>
-    public int GridColumn { get; init; }
+    // The record copy retains attached values through subsequent fluent calls.
+    // All writes are copy-on-write, including the original WPF property names.
+    public IReadOnlyDictionary<Type, object>? Attached
+    {
+        get => Extensions?.Attached;
+        init => Extensions = (Extensions ?? new ElementExtras()) with { Attached = value };
+    }
+    internal T? GetAttached<T>() where T : class => Attached?.GetValueOrDefault(typeof(T)) as T;
+    internal Element SetAttached<T>(T value) where T : class => this with { Attached = WithAttached(value) };
+    private IReadOnlyDictionary<Type, object> WithAttached<T>(T value) where T : class =>
+        (Attached?.ToImmutableDictionary() ?? ImmutableDictionary<Type, object>.Empty).SetItem(typeof(T), value);
 
-    /// <summary>Number of grid rows occupied by this element.</summary>
-    public int RowSpan { get; init; } = 1;
+    private GridAttached Cell => GetAttached<GridAttached>() ?? new();
+    public int GridRow { get => Cell.Row; init => Attached = WithAttached(Cell with { Row = value }); }
+    public int GridColumn { get => Cell.Column; init => Attached = WithAttached(Cell with { Column = value }); }
+    public int RowSpan { get => Cell.RowSpan; init => Attached = WithAttached(Cell with { RowSpan = value }); }
+    public int ColumnSpan { get => Cell.ColumnSpan; init => Attached = WithAttached(Cell with { ColumnSpan = value }); }
 
-    /// <summary>Number of grid columns occupied by this element.</summary>
-    public int ColumnSpan { get; init; } = 1;
-
-    /// <summary>Optional Canvas.Left attached value when this element is in a Canvas.</summary>
-    public double? CanvasLeft { get; init; }
-
-    /// <summary>Optional Canvas.Top attached value when this element is in a Canvas.</summary>
-    public double? CanvasTop { get; init; }
+    public double? CanvasLeft
+    {
+        get => GetAttached<CanvasAttached>()?.Left is double v && !double.IsNaN(v) ? v : null;
+        init => Attached = WithAttached((GetAttached<CanvasAttached>() ?? new(double.NaN, double.NaN)) with { Left = value ?? double.NaN });
+    }
+    public double? CanvasTop
+    {
+        get => GetAttached<CanvasAttached>()?.Top is double v && !double.IsNaN(v) ? v : null;
+        init => Attached = WithAttached((GetAttached<CanvasAttached>() ?? new(double.NaN, double.NaN)) with { Top = value ?? double.NaN });
+    }
 
     /// <summary>Child elements rendered inside this element.</summary>
     public virtual IReadOnlyList<Element> Children => Array.Empty<Element>();
 }
 
-/// <summary>Layout properties shared by all element records.</summary>
-public sealed record ElementModifiers
-{
-    public Thickness? Margin { get; init; }
-    public double? Width { get; init; }
-    public double? Height { get; init; }
-    public double? MinWidth { get; init; }
-    public double? MinHeight { get; init; }
-    public double? MaxWidth { get; init; }
-    public double? MaxHeight { get; init; }
-    public HorizontalAlignment? HorizontalAlignment { get; init; }
-    public VerticalAlignment? VerticalAlignment { get; init; }
-    public Visibility? Visibility { get; init; }
-    public FocusTrapHandle? FocusTrap { get; init; }
-}
-
-public sealed record TextBlockElement(
+public sealed partial record TextBlockElement(
     string Text,
     double FontSize = 14,
     FontWeight? Weight = null,
@@ -81,7 +98,7 @@ public sealed record ButtonElement(
     bool IsEnabled = true,
     Brush? Background = null,
     Brush? Foreground = null,
-    Thickness? Padding = null) : Element
+    Thickness? Padding = null) : Element(Padding)
 {
     public string Label { get => Text; init => Text = value; }
     /// <summary>Optional command bound to the button's click behavior.</summary>
@@ -106,13 +123,34 @@ public sealed record ButtonElement(
 public sealed record TextBoxElement(
     Optional<string> Value = default,
     Action<string>? OnChanged = null,
-    string? PlaceholderText = null,
-    string? Header = null,
-    bool IsReadOnly = false,
-    Brush? Background = null,
-    Brush? Foreground = null,
-    Thickness? Padding = null) : Element
+    string? PlaceholderText = null) : Element
 {
+    public string? Header { get; init; }
+    public bool? IsReadOnly { get; init; }
+    public bool? AcceptsReturn { get; init; }
+    public TextWrapping? TextWrapping { get; init; }
+    public Action<string, int, int>? OnSelectionChanged { get; init; }
+    public int? SelectionStart { get; init; }
+    public int? SelectionLength { get; init; }
+    public int MaxLength { get; init; }
+    public bool? IsSpellCheckEnabled { get; init; }
+    public CharacterCasing CharacterCasing { get; init; }
+    public TextAlignment TextAlignment { get; init; } = TextAlignment.Left;
+    public string? Description { get; init; }
+    public Brush? Background { get; init; }
+    public Brush? Foreground { get; init; }
+
+    public TextBoxElement(Optional<string> Value, Action<string>? OnChanged, string? PlaceholderText,
+        string? Header, bool IsReadOnly = false, Brush? Background = null,
+        Brush? Foreground = null, Thickness? Padding = null) : this(Value, OnChanged, PlaceholderText)
+    {
+        this.Header = Header;
+        this.IsReadOnly = IsReadOnly;
+        this.Background = Background;
+        this.Foreground = Foreground;
+        if (Padding is not null) this.Padding = Padding;
+    }
+
     /// <summary>Optional format-as-you-type pipeline applied to native edits.</summary>
     public FormatterPipeline? FormatterPipeline { get; init; }
 
@@ -183,9 +221,20 @@ public sealed record SliderElement(
     Optional<double> Value = default,
     double Min = 0,
     double Max = 100,
-    Action<double>? OnValueChanged = null,
-    bool IsEnabled = true) : Element
+    Action<double>? OnValueChanged = null) : Element
 {
+    public SliderElement(Optional<double> Value, double Min, double Max,
+        Action<double>? OnValueChanged, bool IsEnabled) : this(Value, Min, Max, OnValueChanged) =>
+        this.IsEnabled = IsEnabled;
+
+    public bool IsEnabled { get; init; } = true;
+    public double StepFrequency { get; init; } = 1;
+    public string? Header { get; init; }
+    public Orientation Orientation { get; init; } = Orientation.Horizontal;
+    public double TickFrequency { get; init; }
+    public TickPlacement TickPlacement { get; init; } = TickPlacement.None;
+    public SliderSnapsTo SnapsTo { get; init; } = SliderSnapsTo.StepValues;
+    public bool IsThumbToolTipEnabled { get; init; } = true;
     public double Minimum => Min;
     public double Maximum => Max;
 }
@@ -207,7 +256,25 @@ public record StackPanelElement(
 }
 
 public sealed record StackElement(Orientation Orientation, IReadOnlyList<Element> Items, double Spacing = 8)
-    : StackPanelElement(Orientation, Items, Spacing);
+    : StackPanelElement(Orientation, Items, Spacing)
+{
+    public StackElement(Orientation Orientation, Element[] Children) : this(Orientation, Children, 8) { }
+
+    public HorizontalAlignment? HorizontalAlignment
+    {
+        get => Modifiers.HorizontalAlignment;
+        init => Modifiers = Modifiers with { HorizontalAlignment = value };
+    }
+
+    public VerticalAlignment? VerticalAlignment
+    {
+        get => Modifiers.VerticalAlignment;
+        init => Modifiers = Modifiers with { VerticalAlignment = value };
+    }
+
+    public void Deconstruct(out Orientation Orientation, out Element[] Children) =>
+        (Orientation, Children) = (this.Orientation, Items as Element[] ?? Items.ToArray());
+}
 
 public sealed record GridElement(
     IReadOnlyList<Element> Items,
@@ -224,7 +291,7 @@ public sealed record BorderElement(
     Brush? BorderBrush = null,
     Thickness? BorderThickness = null,
     CornerRadius? CornerRadius = null,
-    Thickness? Padding = null) : Element
+    Thickness? Padding = null) : Element(Padding)
 {
     public override IReadOnlyList<Element> Children => Child is null ? Array.Empty<Element>() : [Child];
 }

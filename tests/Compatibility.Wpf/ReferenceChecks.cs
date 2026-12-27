@@ -1,6 +1,7 @@
 using System.Windows.Controls;
 using System.Windows.Automation;
 using System.Windows;
+using Avaron.UI.Reactor.Core.V1Protocol;
 using Avaron.UI.Reactor.Core.V1Protocol.Descriptor;
 
 namespace Compatibility;

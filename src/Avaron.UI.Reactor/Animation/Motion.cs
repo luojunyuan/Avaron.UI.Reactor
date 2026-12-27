@@ -115,30 +115,53 @@ internal sealed record Motion
 
 public abstract partial record Element
 {
-    internal Motion? Motion { get; init; }
+    internal Motion? Motion
+    {
+        get
+        {
+            var transition = ElementTransition;
+            if (transition is null && ThemeTransitions?.Children?.FirstOrDefault() is { } first)
+                transition = new(first);
+            if (transition is null && AnimationConfig is null && ImplicitTransitions is null &&
+                Modifiers is { Scale: null, Rotation: null, CenterPoint: null, Translation: null }) return null;
+            return new()
+            {
+                Scale = Modifiers.Scale ?? Vector3.One,
+                Center = Modifiers.CenterPoint ?? default,
+                Rotation = Modifiers.Rotation ?? 0,
+                Translation = Modifiers.Translation ?? default,
+                Animation = AnimationConfig,
+                Transition = transition,
+                OpacityTime = ImplicitTransitions?.Opacity?.Duration,
+                RotationTime = ImplicitTransitions?.Rotation?.Duration,
+                TranslationTime = ImplicitTransitions?.Translation?.Duration,
+                ScaleTime = ImplicitTransitions?.Scale?.Duration
+            };
+        }
+    }
 }
 
 public static partial class ElementExtensions
 {
     public static T Scale<T>(this T el, float uniform) where T : Element => el.Scale(new Vector3(uniform, uniform, 1));
     public static T Scale<T>(this T el, Vector3 scale) where T : Element =>
-        el with { Motion = (el.Motion ?? new Motion()) with { Scale = scale } };
+        el with { Modifiers = el.Modifiers with { Scale = scale } };
     public static T Rotation<T>(this T el, float degrees) where T : Element =>
-        el with { Motion = (el.Motion ?? new Motion()) with { Rotation = degrees } };
+        el with { Modifiers = el.Modifiers with { Rotation = degrees } };
     public static T CenterPoint<T>(this T el, Vector3 center) where T : Element =>
-        el with { Motion = (el.Motion ?? new Motion()) with { Center = center } };
+        el with { Modifiers = el.Modifiers with { CenterPoint = center } };
     public static T Translation<T>(this T el, float x, float y, float z) where T : Element =>
-        el with { Motion = (el.Motion ?? new Motion()) with { Translation = new(x, y, z) } };
+        el with { Modifiers = el.Modifiers with { Translation = new(x, y, z) } };
     public static T Animate<T>(this T el, Curve curve, AnimateProperty properties = AnimateProperty.All) where T : Element =>
-        el with { Motion = (el.Motion ?? new Motion()) with { Animation = new(curve, properties) } };
+        el with { AnimationConfig = new(curve, properties) };
     public static T Transition<T>(this T el, Transition transition, Curve? curve = null) where T : Element =>
-        el with { Motion = (el.Motion ?? new Motion()) with { Transition = new(transition, curve) } };
+        el with { ElementTransition = new(transition, curve) };
     public static T OpacityTransition<T>(this T el, TimeSpan? duration = null) where T : Element =>
-        el with { Motion = (el.Motion ?? new Motion()) with { OpacityTime = duration ?? TimeSpan.FromMilliseconds(250) } };
+        el with { ImplicitTransitions = (el.ImplicitTransitions ?? new()) with { Opacity = new() { Duration = duration ?? TimeSpan.FromMilliseconds(250) } } };
     public static T RotationTransition<T>(this T el, TimeSpan? duration = null) where T : Element =>
-        el with { Motion = (el.Motion ?? new Motion()) with { RotationTime = duration ?? TimeSpan.FromMilliseconds(250) } };
+        el with { ImplicitTransitions = (el.ImplicitTransitions ?? new()) with { Rotation = new() { Duration = duration ?? TimeSpan.FromMilliseconds(250) } } };
     public static T TranslationTransition<T>(this T el, Vector3Transition? transition = null) where T : Element =>
-        el with { Motion = (el.Motion ?? new Motion()) with { TranslationTime = (transition ?? new()).Duration } };
+        el with { ImplicitTransitions = (el.ImplicitTransitions ?? new()) with { Translation = transition ?? new() } };
     public static T ScaleTransition<T>(this T el, Vector3Transition? transition = null) where T : Element =>
-        el with { Motion = (el.Motion ?? new Motion()) with { ScaleTime = (transition ?? new()).Duration } };
+        el with { ImplicitTransitions = (el.ImplicitTransitions ?? new()) with { Scale = transition ?? new() } };
 }

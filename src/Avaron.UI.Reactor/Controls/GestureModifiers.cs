@@ -1,7 +1,11 @@
+using System.Collections.Specialized;
+using System.Diagnostics;
+using System.IO;
 using System.Runtime.CompilerServices;
-using System.Collections.Concurrent;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace Avaron.UI.Reactor.Input
@@ -24,40 +28,572 @@ public readonly record struct RotateGesture(
 
 public readonly record struct LongPressGesture(Point Position, TimeSpan Duration, GesturePhase Phase);
 
-public enum DragOperations { None = 0, Copy = 1, Move = 2, Link = 4, All = Copy | Move | Link }
-
-public readonly record struct DragEndContext(DragOperations Operation);
-
-/// <summary>A payload that can be placed on a WPF drag data object.</summary>
-public sealed class DragData
+[Flags]
+public enum DragOperations
 {
-    private DragData(object? payload) => Payload = payload;
-    public object? Payload { get; }
-    public static DragData Typed<T>(T value) => new(value);
-    public static DragData Empty() => new(null);
-    public bool TryGetTypedPayload<T>(out T payload)
+    None = 0,
+    Copy = 1 << 0,
+    Move = 1 << 1,
+    Link = 1 << 2,
+    All = Copy | Move | Link,
+}
+
+/// <summary>Keyboard and mouse modifiers active while a drag event is raised.</summary>
+[Flags]
+public enum DragDropModifiers
+{
+    None = 0,
+    Ctrl = 1 << 0,
+    Shift = 1 << 1,
+    Alt = 1 << 2,
+    LeftButton = 1 << 3,
+    MiddleButton = 1 << 4,
+    RightButton = 1 << 5,
+    /// <summary>Alias for callers that use WPF's <see cref="ModifierKeys.Control"/> name.</summary>
+    Control = Ctrl,
+}
+
+/// <summary>Outcome reported after a native WPF drag operation finishes.</summary>
+public readonly record struct DragEndContext(
+    DragOperations CompletedOperation,
+    bool WasCancelled)
+{
+    /// <summary>Compatibility alias for the original WPF preview API.</summary>
+    public DragOperations Operation => CompletedOperation;
+
+    public DragEndContext(DragOperations operation)
+        : this(operation, operation == DragOperations.None)
     {
-        if (Payload is T value) { payload = value; return true; }
-        payload = default!;
-        return false;
     }
 }
 
-/// <summary>Arguments delivered to a WPF drop target.</summary>
+/// <summary>Mutable WPF equivalent of WinUI's drag indicator override.</summary>
+public sealed class DragUIOverrideHandle
+{
+    public string? Caption { get; set; }
+    public bool IsCaptionVisible { get; set; } = true;
+    public bool IsContentVisible { get; set; } = true;
+    public bool IsGlyphVisible { get; set; } = true;
+}
+
+/// <summary>
+/// A drag payload backed by WPF <see cref="DataObject"/> formats.  Standard
+/// text, URI, HTML, RTF, file paths and bitmap formats are copied into the data
+/// object at drag start; typed and custom values remain available for same-process
+/// drops through the in-memory object and transfer registry.
+/// </summary>
+public sealed class DragData
+{
+    internal const string ProcIdFormatId = "reactor/proc-id";
+    internal const string TransferIdFormatId = "reactor/transfer-id";
+    internal const string UriFormatId = "text/uri-list";
+    private const string UriNativeFormatId = "UniformResourceLocator";
+
+    internal sealed class FormatEntry
+    {
+        public object? EagerValue;
+        public Func<object?>? SyncProvider;
+        public Func<CancellationToken, Task<object?>>? AsyncProvider;
+
+        public bool HasEager => SyncProvider is null && AsyncProvider is null && EagerValue is not null;
+
+        public async Task<object?> ResolveAsync(CancellationToken cancellationToken)
+        {
+            if (EagerValue is not null) return EagerValue;
+            if (AsyncProvider is not null) return await AsyncProvider(cancellationToken).ConfigureAwait(false);
+            if (SyncProvider is not null) return SyncProvider();
+            return null;
+        }
+
+        public object? ResolveSync()
+        {
+            if (EagerValue is not null) return EagerValue;
+            if (SyncProvider is not null) return SyncProvider();
+            return null;
+        }
+    }
+
+    private readonly Dictionary<string, FormatEntry> _formatEntries = new(StringComparer.Ordinal);
+    private readonly int _originProcessId = Process.GetCurrentProcess().Id;
+    private static readonly Dictionary<Guid, DragData> Transfers = [];
+    private static readonly object TransfersGate = new();
+
+    public DragData()
+    {
+    }
+
+    public static DragData Empty() => new();
+    public static DragData Text(string text) => new DragData().WithText(text);
+    public static DragData Typed<T>(T payload) => new DragData().WithTypedPayload(payload);
+
+    public int OriginProcessId => _originProcessId;
+
+    /// <summary>Returns the first synchronously available typed payload for legacy WPF callers.</summary>
+    public object? Payload
+    {
+        get
+        {
+            foreach (var (formatId, entry) in _formatEntries)
+            {
+                if (formatId.StartsWith("reactor/typed/", StringComparison.Ordinal))
+                    return entry.ResolveSync();
+            }
+            return null;
+        }
+    }
+
+    public IReadOnlyCollection<string> AvailableFormats
+    {
+        get
+        {
+            var formats = new HashSet<string>(_formatEntries.Keys, StringComparer.Ordinal)
+            {
+                ProcIdFormatId,
+            };
+            if (_formatEntries.ContainsKey(DataFormats.UnicodeText))
+                formats.Add(DataFormats.Text);
+            return formats;
+        }
+    }
+
+    public bool HasFormat(string formatId) =>
+        formatId == ProcIdFormatId ||
+        (formatId == DataFormats.Text && _formatEntries.ContainsKey(DataFormats.UnicodeText)) ||
+        _formatEntries.ContainsKey(formatId);
+
+    public static string TypedFormatId<T>() =>
+        "reactor/typed/" + (typeof(T).FullName ?? typeof(T).Name);
+
+    public DragData WithTypedPayload<T>(T payload)
+    {
+        SetEager(TypedFormatId<T>(), payload);
+        return this;
+    }
+
+    public bool TryGetTypedPayload<T>(out T payload) =>
+        TryGetCustomFormat(TypedFormatId<T>(), out payload);
+
+    public DragData WithText(string text)
+    {
+        SetEager(DataFormats.UnicodeText, text);
+        return this;
+    }
+
+    public DragData WithText(Func<string> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetSyncProvider(DataFormats.UnicodeText, () => provider());
+        return this;
+    }
+
+    public DragData WithText(Func<CancellationToken, Task<string>> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetAsyncProvider(DataFormats.UnicodeText, async ct => await provider(ct).ConfigureAwait(false));
+        return this;
+    }
+
+    public DragData WithUri(Uri uri)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        SetEager(UriFormatId, uri);
+        return this;
+    }
+
+    public DragData WithUri(Func<Uri> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetSyncProvider(UriFormatId, () => provider());
+        return this;
+    }
+
+    public DragData WithUri(Func<CancellationToken, Task<Uri>> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetAsyncProvider(UriFormatId, async ct => await provider(ct).ConfigureAwait(false));
+        return this;
+    }
+
+    public DragData WithHtml(string html)
+    {
+        SetEager(DataFormats.Html, html);
+        return this;
+    }
+
+    public DragData WithHtml(Func<string> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetSyncProvider(DataFormats.Html, () => provider());
+        return this;
+    }
+
+    public DragData WithHtml(Func<CancellationToken, Task<string>> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetAsyncProvider(DataFormats.Html, async ct => await provider(ct).ConfigureAwait(false));
+        return this;
+    }
+
+    public DragData WithRtf(string rtf)
+    {
+        SetEager(DataFormats.Rtf, rtf);
+        return this;
+    }
+
+    public DragData WithRtf(Func<string> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetSyncProvider(DataFormats.Rtf, () => provider());
+        return this;
+    }
+
+    public DragData WithRtf(Func<CancellationToken, Task<string>> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetAsyncProvider(DataFormats.Rtf, async ct => await provider(ct).ConfigureAwait(false));
+        return this;
+    }
+
+    /// <summary>Stores local file paths. WPF's native file-drop format is path based.</summary>
+    public DragData WithFiles(IEnumerable<string> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        SetEager(DataFormats.FileDrop, files.ToArray());
+        return this;
+    }
+
+    public DragData WithFiles(Func<IEnumerable<string>> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetSyncProvider(DataFormats.FileDrop, () => provider().ToArray());
+        return this;
+    }
+
+    public DragData WithFiles(Func<CancellationToken, Task<IEnumerable<string>>> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetAsyncProvider(DataFormats.FileDrop, async ct => (await provider(ct).ConfigureAwait(false)).ToArray());
+        return this;
+    }
+
+    public DragData WithBitmap(BitmapSource bitmap)
+    {
+        ArgumentNullException.ThrowIfNull(bitmap);
+        SetEager(DataFormats.Bitmap, bitmap);
+        return this;
+    }
+
+    public DragData WithBitmap(Func<BitmapSource> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetSyncProvider(DataFormats.Bitmap, () => provider());
+        return this;
+    }
+
+    public DragData WithBitmap(Func<CancellationToken, Task<BitmapSource>> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetAsyncProvider(DataFormats.Bitmap, async ct => await provider(ct).ConfigureAwait(false));
+        return this;
+    }
+
+    public DragData WithCustomFormat(string formatId, object payload)
+    {
+        ValidateFormatId(formatId);
+        SetEager(formatId, payload);
+        return this;
+    }
+
+    public DragData WithCustomFormat(string formatId, Func<object> provider)
+    {
+        ValidateFormatId(formatId);
+        ArgumentNullException.ThrowIfNull(provider);
+        SetSyncProvider(formatId, () => provider());
+        return this;
+    }
+
+    public DragData WithCustomFormat(string formatId, Func<CancellationToken, Task<object>> provider)
+    {
+        ValidateFormatId(formatId);
+        ArgumentNullException.ThrowIfNull(provider);
+        SetAsyncProvider(formatId, async ct => await provider(ct).ConfigureAwait(false));
+        return this;
+    }
+
+    public bool TryGetText(out string value) => TryGetAs(DataFormats.UnicodeText, out value!);
+    public bool TryGetUri(out Uri value) => TryGetAs(UriFormatId, out value!);
+    public bool TryGetHtml(out string value) => TryGetAs(DataFormats.Html, out value!);
+    public bool TryGetRtf(out string value) => TryGetAs(DataFormats.Rtf, out value!);
+    public bool TryGetBitmap(out BitmapSource value) => TryGetAs(DataFormats.Bitmap, out value!);
+
+    public bool TryGetFiles(out IReadOnlyList<string> value)
+    {
+        if (_formatEntries.TryGetValue(DataFormats.FileDrop, out var entry))
+        {
+            var resolved = entry.ResolveSync();
+            if (resolved is string[] paths)
+            {
+                value = paths;
+                return true;
+            }
+            if (resolved is IEnumerable<string> enumerable)
+            {
+                value = enumerable.ToArray();
+                return true;
+            }
+        }
+        value = Array.Empty<string>();
+        return false;
+    }
+
+    public bool TryGetSafeLocalFiles(out IReadOnlyList<string> value)
+    {
+        if (!TryGetFiles(out var files))
+        {
+            value = Array.Empty<string>();
+            return false;
+        }
+        var safe = new List<string>(files.Count);
+        foreach (var path in files)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path.StartsWith(@"\\", StringComparison.Ordinal))
+                continue;
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    continue;
+            }
+            catch
+            {
+                continue;
+            }
+            safe.Add(path);
+        }
+        value = safe;
+        return safe.Count > 0;
+    }
+
+    public bool TryGetCustomFormat<T>(string formatId, out T value)
+    {
+        if (_formatEntries.TryGetValue(formatId, out var entry) && entry.ResolveSync() is T cast)
+        {
+            value = cast;
+            return true;
+        }
+        value = default!;
+        return false;
+    }
+
+    public Task<string?> GetTextAsync(CancellationToken cancellationToken = default) =>
+        GetAsAsync<string>(DataFormats.UnicodeText, cancellationToken);
+
+    public Task<Uri?> GetUriAsync(CancellationToken cancellationToken = default) =>
+        GetAsAsync<Uri>(UriFormatId, cancellationToken);
+
+    public Task<string?> GetHtmlAsync(CancellationToken cancellationToken = default) =>
+        GetAsAsync<string>(DataFormats.Html, cancellationToken);
+
+    public Task<string?> GetRtfAsync(CancellationToken cancellationToken = default) =>
+        GetAsAsync<string>(DataFormats.Rtf, cancellationToken);
+
+    public async Task<IReadOnlyList<string>> GetFilesAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_formatEntries.TryGetValue(DataFormats.FileDrop, out var entry))
+            return Array.Empty<string>();
+        var resolved = await entry.ResolveAsync(cancellationToken).ConfigureAwait(false);
+        return resolved switch
+        {
+            string[] paths => paths,
+            IEnumerable<string> paths => paths.ToArray(),
+            _ => Array.Empty<string>(),
+        };
+    }
+
+    public Task<BitmapSource?> GetBitmapAsync(CancellationToken cancellationToken = default) =>
+        GetAsAsync<BitmapSource>(DataFormats.Bitmap, cancellationToken);
+
+    public async Task<T?> GetCustomFormatAsync<T>(string formatId, CancellationToken cancellationToken = default)
+    {
+        if (!_formatEntries.TryGetValue(formatId, out var entry))
+            return default;
+        var resolved = await entry.ResolveAsync(cancellationToken).ConfigureAwait(false);
+        return resolved is T cast ? cast : default;
+    }
+
+    private void SetEager(string formatId, object? value) =>
+        _formatEntries[formatId] = new FormatEntry { EagerValue = value };
+
+    private void SetSyncProvider(string formatId, Func<object?> provider) =>
+        _formatEntries[formatId] = new FormatEntry { SyncProvider = provider };
+
+    private void SetAsyncProvider(string formatId, Func<CancellationToken, Task<object?>> provider) =>
+        _formatEntries[formatId] = new FormatEntry { AsyncProvider = provider };
+
+    private bool TryGetAs<T>(string formatId, out T value)
+    {
+        if (_formatEntries.TryGetValue(formatId, out var entry) && entry.ResolveSync() is T cast)
+        {
+            value = cast;
+            return true;
+        }
+        value = default!;
+        return false;
+    }
+
+    private async Task<T?> GetAsAsync<T>(string formatId, CancellationToken cancellationToken)
+    {
+        if (!_formatEntries.TryGetValue(formatId, out var entry))
+            return default;
+        var resolved = await entry.ResolveAsync(cancellationToken).ConfigureAwait(false);
+        return resolved is T cast ? cast : default;
+    }
+
+    private static void ValidateFormatId(string formatId)
+    {
+        if (string.IsNullOrWhiteSpace(formatId))
+            throw new ArgumentException("A drag format identifier is required.", nameof(formatId));
+    }
+
+    internal IReadOnlyDictionary<string, FormatEntry> FormatEntries => _formatEntries;
+
+    internal static Guid Register(DragData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        var id = Guid.NewGuid();
+        lock (TransfersGate)
+            Transfers[id] = data;
+        return id;
+    }
+
+    internal static DragData? Resolve(Guid id)
+    {
+        lock (TransfersGate)
+            return Transfers.TryGetValue(id, out var data) ? data : null;
+    }
+
+    internal static void Unregister(Guid id)
+    {
+        lock (TransfersGate)
+            Transfers.Remove(id);
+    }
+
+    internal void PopulateDataObject(DataObject dataObject)
+    {
+        foreach (var (formatId, entry) in _formatEntries)
+        {
+            var value = entry.EagerValue ?? entry.ResolveSync();
+            if (value is not null)
+                WriteToDataObject(dataObject, formatId, value);
+        }
+    }
+
+    private static void WriteToDataObject(DataObject dataObject, string formatId, object value)
+    {
+        if (formatId == DataFormats.UnicodeText && value is string text)
+        {
+            dataObject.SetText(text);
+            return;
+        }
+        if (formatId == UriFormatId && value is Uri uri)
+        {
+            dataObject.SetData(UriFormatId, uri.AbsoluteUri);
+            dataObject.SetData(UriNativeFormatId, uri.AbsoluteUri);
+            return;
+        }
+        if (formatId == DataFormats.Html && value is string html)
+        {
+            dataObject.SetData(DataFormats.Html, html);
+            return;
+        }
+        if (formatId == DataFormats.Rtf && value is string rtf)
+        {
+            dataObject.SetData(DataFormats.Rtf, rtf);
+            return;
+        }
+        if (formatId == DataFormats.FileDrop && value is IEnumerable<string> paths)
+        {
+            var files = new StringCollection();
+            files.AddRange(paths.ToArray());
+            dataObject.SetFileDropList(files);
+            return;
+        }
+        if (formatId == DataFormats.Bitmap && value is BitmapSource bitmap)
+        {
+            dataObject.SetData(DataFormats.Bitmap, bitmap);
+            return;
+        }
+        dataObject.SetData(formatId, value);
+    }
+
+    internal static DragData FromDataObject(IDataObject dataObject, int maxPayloadBytes = 4 * 1024 * 1024)
+    {
+        if (dataObject.GetData(TransferIdFormatId) is string idText && Guid.TryParse(idText, out var id) && Resolve(id) is { } registered)
+            return registered;
+
+        // Only a registered in-process transfer can supply a typed object. Bound
+        // foreign representations independently, including the decoded bitmap.
+        bool Fits(string content) => System.Text.Encoding.UTF8.GetByteCount(content) <= maxPayloadBytes;
+        var result = new DragData();
+        var textFormat = dataObject.GetDataPresent(DataFormats.UnicodeText)
+            ? DataFormats.UnicodeText
+            : DataFormats.Text;
+        if (dataObject.GetDataPresent(textFormat) && dataObject.GetData(textFormat) is string text && Fits(text))
+            result.WithText(text);
+        var uriValue = dataObject.GetDataPresent(UriFormatId)
+            ? dataObject.GetData(UriFormatId)
+            : dataObject.GetData(UriNativeFormatId);
+        if (uriValue is string uriText && Fits(uriText) && Uri.TryCreate(uriText, UriKind.Absolute, out var uri))
+            result.WithUri(uri);
+        if (dataObject.GetDataPresent(DataFormats.Html) && dataObject.GetData(DataFormats.Html) is string html && Fits(html))
+            result.WithHtml(html);
+        if (dataObject.GetDataPresent(DataFormats.Rtf) && dataObject.GetData(DataFormats.Rtf) is string rtf && Fits(rtf))
+            result.WithRtf(rtf);
+        if (dataObject.GetDataPresent(DataFormats.FileDrop))
+        {
+            var fileData = dataObject.GetData(DataFormats.FileDrop);
+            if (fileData is string[] files)
+                result.WithFiles(files);
+            else if (fileData is StringCollection collection)
+                result.WithFiles(collection.Cast<string>());
+        }
+        if (dataObject.GetDataPresent(DataFormats.Bitmap) && dataObject.GetData(DataFormats.Bitmap) is BitmapSource bitmap &&
+            bitmap.PixelHeight > 0 && bitmap.Format.BitsPerPixel > 0 &&
+            ((long)bitmap.PixelWidth * bitmap.Format.BitsPerPixel + 7) / 8 <= maxPayloadBytes / bitmap.PixelHeight)
+            result.WithBitmap(bitmap);
+        return result;
+    }
+}
+
+/// <summary>Drop-target callback arguments for WPF drag events.</summary>
 public sealed class DragTargetArgs
 {
-    internal DragTargetArgs(DragData data, Point position, DragOperations allowedOperations, FrameworkElement target)
+    public DragTargetArgs(
+        DragData data,
+        Point position,
+        DragOperations allowedOperations,
+        DragDropModifiers modifiers,
+        DragUIOverrideHandle uiOverride)
     {
-        Data = data;
+        Data = data ?? throw new ArgumentNullException(nameof(data));
         Position = position;
         AllowedOperations = allowedOperations;
+        Modifiers = modifiers;
+        UIOverride = uiOverride ?? throw new ArgumentNullException(nameof(uiOverride));
+    }
+
+    internal DragTargetArgs(DragData data, Point position, DragOperations allowedOperations, FrameworkElement target)
+        : this(data, position, allowedOperations, DragDropModifiers.None, new DragUIOverrideHandle())
+    {
         Target = target;
     }
+
     public DragData Data { get; }
     public Point Position { get; }
     public DragOperations AllowedOperations { get; }
+    public DragDropModifiers Modifiers { get; }
     public DragOperations AcceptedOperation { get; set; }
-    public FrameworkElement Target { get; }
+    public DragUIOverrideHandle UIOverride { get; }
+    public FrameworkElement? Target { get; internal set; }
 }
 
 public sealed record PanGestureConfig(Action<PanGesture> OnChanged)
@@ -108,7 +644,29 @@ public sealed record DropTargetConfig
     public Action<DragTargetArgs>? OnDragLeave { get; init; }
     public Action<DragTargetArgs>? TypedDrop { get; init; }
     public DragOperations AcceptedOperations { get; init; } = DragOperations.All;
+    public int MaxPayloadBytes { get; init; } = 4 * 1024 * 1024;
 }
+
+/// <summary>Shared source/target operation negotiation helper.</summary>
+public static class DragOperationNegotiation
+{
+    public static DragOperations Negotiate(DragOperations source, DragOperations target)
+    {
+        var intersection = source & target;
+        if ((intersection & DragOperations.Move) != 0) return DragOperations.Move;
+        if ((intersection & DragOperations.Copy) != 0) return DragOperations.Copy;
+        if ((intersection & DragOperations.Link) != 0) return DragOperations.Link;
+        return DragOperations.None;
+    }
+}
+
+}
+
+namespace Avaron.UI.Reactor.Core
+{
+
+/// <summary>Attached element data for opting a WPF subtree into window dragging.</summary>
+public sealed record DragAttached(bool IsEnabled);
 
 }
 
@@ -116,6 +674,17 @@ namespace Avaron.UI.Reactor
 {
 
 using Avaron.UI.Reactor.Input;
+
+/// <summary>Drag source and target state carried by immutable element modifiers.</summary>
+public sealed partial record ElementModifiers
+{
+    public PanGestureConfig? Pan { get; init; }
+    public PinchGestureConfig? Pinch { get; init; }
+    public RotateGestureConfig? Rotate { get; init; }
+    public LongPressGestureConfig? LongPress { get; init; }
+    public DragSourceConfig? DragSource { get; init; }
+    public DropTargetConfig? DropTarget { get; init; }
+}
 
 /// <summary>
 /// WPF gesture and drag/drop modifiers. The recognizers are kept in a weak table
@@ -136,11 +705,12 @@ public static class GestureModifiers
         bool withInertia = false) where T : Element
     {
         ArgumentNullException.ThrowIfNull(onChanged);
-        return Configure(element, state => state.Pan = new PanGestureConfig(onChanged)
+        var config = new PanGestureConfig(onChanged)
         {
             OnEnded = onEnded, OnBegan = onBegan, OnCancelled = onCancelled,
             MinimumDistance = Math.Max(0, minimumDistance), Axis = axis, WithInertia = withInertia,
-        });
+        };
+        return element with { Modifiers = element.Modifiers with { Pan = config } };
     }
 
     public static T OnPinch<T>(this T element,
@@ -151,8 +721,9 @@ public static class GestureModifiers
         bool withInertia = false) where T : Element
     {
         ArgumentNullException.ThrowIfNull(onChanged);
-        return Configure(element, state => state.Pinch = new PinchGestureConfig(onChanged)
-        { OnEnded = onEnded, OnBegan = onBegan, OnCancelled = onCancelled, WithInertia = withInertia });
+        var config = new PinchGestureConfig(onChanged)
+        { OnEnded = onEnded, OnBegan = onBegan, OnCancelled = onCancelled, WithInertia = withInertia };
+        return element with { Modifiers = element.Modifiers with { Pinch = config } };
     }
 
     public static T OnRotate<T>(this T element,
@@ -163,8 +734,9 @@ public static class GestureModifiers
         bool withInertia = false) where T : Element
     {
         ArgumentNullException.ThrowIfNull(onChanged);
-        return Configure(element, state => state.Rotate = new RotateGestureConfig(onChanged)
-        { OnEnded = onEnded, OnBegan = onBegan, OnCancelled = onCancelled, WithInertia = withInertia });
+        var config = new RotateGestureConfig(onChanged)
+        { OnEnded = onEnded, OnBegan = onBegan, OnCancelled = onCancelled, WithInertia = withInertia };
+        return element with { Modifiers = element.Modifiers with { Rotate = config } };
     }
 
     public static T OnLongPress<T>(this T element,
@@ -174,11 +746,12 @@ public static class GestureModifiers
         bool enableMouseEmulation = false) where T : Element
     {
         ArgumentNullException.ThrowIfNull(onTriggered);
-        return Configure(element, state => state.LongPress = new LongPressGestureConfig(onTriggered)
+        var config = new LongPressGestureConfig(onTriggered)
         {
             MinimumDuration = minimumDuration.GetValueOrDefault(TimeSpan.FromMilliseconds(500)),
             CancelDistance = Math.Max(0, cancelDistance), EnableMouseEmulation = enableMouseEmulation,
-        });
+        };
+        return element with { Modifiers = element.Modifiers with { LongPress = config } };
     }
 
     public static T OnLongPress<T>(this T element, Action onTriggered,
@@ -196,8 +769,12 @@ public static class GestureModifiers
         Action<DragEndContext>? onEnd = null) where T : Element
     {
         ArgumentNullException.ThrowIfNull(getPayload);
-        return Configure(element, state => state.DragSource = new DragSourceConfig(
-            () => DragData.Typed(getPayload())) { AllowedOperations = allowedOperations, OnEnd = onEnd });
+        var config = new DragSourceConfig(() => DragData.Typed(getPayload()))
+        {
+            AllowedOperations = allowedOperations,
+            OnEnd = onEnd,
+        };
+        return element with { Modifiers = element.Modifiers with { DragSource = config } };
     }
 
     public static T OnDragStart<T>(this T element,
@@ -205,85 +782,107 @@ public static class GestureModifiers
         Action<DragEndContext>? onEnd = null) where T : Element
     {
         ArgumentNullException.ThrowIfNull(getData);
-        return Configure(element, state => state.DragSource = new DragSourceConfig(getData)
-        { AllowedOperations = allowedOperations, OnEnd = onEnd });
+        var config = new DragSourceConfig(getData)
+        {
+            AllowedOperations = allowedOperations,
+            OnEnd = onEnd,
+        };
+        return element with { Modifiers = element.Modifiers with { DragSource = config } };
     }
 
     public static T DraggableWhen<T>(this T element, Func<bool> canDrag) where T : Element
     {
         ArgumentNullException.ThrowIfNull(canDrag);
-        return Configure(element, state =>
+        return element with
         {
-            var current = state.DragSource ?? new DragSourceConfig(DragData.Empty);
-            state.DragSource = current with { CanDrag = canDrag };
-        });
+            Modifiers = element.Modifiers with
+            {
+                DragSource = (element.Modifiers.DragSource ?? new DragSourceConfig(DragData.Empty)) with { CanDrag = canDrag },
+            },
+        };
     }
 
     public static T OnDrop<T, TPayload>(this T element, Action<TPayload> onDrop,
         DragOperations acceptedOps = DragOperations.All) where T : Element
     {
         ArgumentNullException.ThrowIfNull(onDrop);
-        return Configure(element, state =>
+        var current = element.Modifiers.DropTarget ?? new DropTargetConfig();
+        var config = current with
         {
-            state.DropTarget = (state.DropTarget ?? new DropTargetConfig()) with
+            AcceptedOperations = acceptedOps,
+            TypedDrop = args =>
             {
-                AcceptedOperations = acceptedOps,
-                TypedDrop = args =>
+                if (args.Data.TryGetTypedPayload<TPayload>(out var payload))
                 {
-                    if (args.Data.TryGetTypedPayload<TPayload>(out var payload))
-                    {
-                        onDrop(payload);
-                        if (args.AcceptedOperation == DragOperations.None)
-                            args.AcceptedOperation = Negotiate(args.AllowedOperations, acceptedOps);
-                    }
-                },
-            };
-        });
+                    onDrop(payload);
+                    if (args.AcceptedOperation == DragOperations.None)
+                        args.AcceptedOperation = DragOperationNegotiation.Negotiate(args.AllowedOperations, acceptedOps);
+                }
+            },
+        };
+        return element with { Modifiers = element.Modifiers with { DropTarget = config } };
     }
 
     public static T OnDrop<T>(this T element, Action<DragTargetArgs> onDrop,
         DragOperations acceptedOps = DragOperations.All) where T : Element
     {
         ArgumentNullException.ThrowIfNull(onDrop);
-        return Configure(element, state => state.DropTarget = (state.DropTarget ?? new DropTargetConfig()) with
-        { OnDrop = onDrop, AcceptedOperations = acceptedOps });
+        var config = (element.Modifiers.DropTarget ?? new DropTargetConfig()) with
+        { OnDrop = onDrop, AcceptedOperations = acceptedOps };
+        return element with
+        { Modifiers = element.Modifiers with { DropTarget = config } };
     }
 
-    public static T OnDragEnter<T>(this T element, Action<DragTargetArgs> handler) where T : Element =>
-        Configure(element, state => state.DropTarget = (state.DropTarget ?? new DropTargetConfig()) with { OnDragEnter = handler });
-    public static T OnDragOver<T>(this T element, Action<DragTargetArgs> handler) where T : Element =>
-        Configure(element, state => state.DropTarget = (state.DropTarget ?? new DropTargetConfig()) with { OnDragOver = handler });
-    public static T OnDragLeave<T>(this T element, Action<DragTargetArgs> handler) where T : Element =>
-        Configure(element, state => state.DropTarget = (state.DropTarget ?? new DropTargetConfig()) with { OnDragLeave = handler });
-
-    private static T Configure<T>(T element, Action<GestureState> update) where T : Element
+    public static T OnDragEnter<T>(this T element, Action<DragTargetArgs> handler) where T : Element
     {
-        ArgumentNullException.ThrowIfNull(element);
-        var first = !element.OnRemoved.ContainsKey(States);
+        ArgumentNullException.ThrowIfNull(handler);
+        var config = (element.Modifiers.DropTarget ?? new DropTargetConfig()) with { OnDragEnter = handler };
         return element with
+        { Modifiers = element.Modifiers with { DropTarget = config } };
+    }
+
+    public static T OnDragOver<T>(this T element, Action<DragTargetArgs> handler) where T : Element
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        var config = (element.Modifiers.DropTarget ?? new DropTargetConfig()) with { OnDragOver = handler };
+        return element with
+        { Modifiers = element.Modifiers with { DropTarget = config } };
+    }
+
+    public static T OnDragLeave<T>(this T element, Action<DragTargetArgs> handler) where T : Element
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        var config = (element.Modifiers.DropTarget ?? new DropTargetConfig()) with { OnDragLeave = handler };
+        return element with
+        { Modifiers = element.Modifiers with { DropTarget = config } };
+    }
+
+    internal static void Apply(FrameworkElement control, ElementModifiers modifiers)
+    {
+        if (modifiers is { Pan: null, Pinch: null, Rotate: null, LongPress: null, DragSource: null, DropTarget: null })
         {
-            Configure = element.Configure + (control =>
-            {
-                var state = States.GetValue(control, static _ => new GestureState());
-                if (first) state.ResetCallbacks();
-                update(state);
-                state.Attach(control);
-            }),
-            OnRemoved = element.OnRemoved.SetItem(States, control =>
-            {
-                if (States.TryGetValue(control, out var state)) state.Detach(control);
-            })
-        };
+            Detach(control);
+            return;
+        }
+        var state = States.GetValue(control, static _ => new GestureState());
+        state.Pan = modifiers.Pan;
+        state.Pinch = modifiers.Pinch;
+        state.Rotate = modifiers.Rotate;
+        state.LongPress = modifiers.LongPress;
+        state.DragSource = modifiers.DragSource;
+        state.DropTarget = modifiers.DropTarget;
+        state.Attach(control);
+    }
+
+    /// <summary>Removes native drag handlers when a mounted element is disposed.</summary>
+    internal static void Detach(FrameworkElement control)
+    {
+        if (States.TryGetValue(control, out var state))
+            state.Detach(control);
     }
 
     private static DragOperations Negotiate(DragOperations allowed, DragOperations accepted)
-    {
-        var common = allowed & accepted;
-        if ((common & DragOperations.Move) != 0) return DragOperations.Move;
-        if ((common & DragOperations.Copy) != 0) return DragOperations.Copy;
-        if ((common & DragOperations.Link) != 0) return DragOperations.Link;
-        return DragOperations.None;
-    }
+        => DragOperationNegotiation.Negotiate(allowed, accepted);
 
     private sealed class GestureState
     {
@@ -307,26 +906,17 @@ public static class GestureModifiers
         private bool _dragStarted;
         private Point _dragStart;
 
-        internal void ResetCallbacks()
-        {
-            Pan = null;
-            Pinch = null;
-            Rotate = null;
-            LongPress = null;
-            DragSource = null;
-            DropTarget = null;
-        }
+        private bool _originalAllowDrop;
 
         internal void Attach(FrameworkElement control)
         {
             if (_attached)
             {
-                // Chained modifiers update the same state in separate ConfigureNative
-                // actions. Reflect a drop target added after the first action.
-                control.AllowDrop = DropTarget is not null;
+                control.SetCurrentValue(UIElement.AllowDropProperty, _originalAllowDrop || DropTarget is not null);
                 return;
             }
             _attached = true;
+            _originalAllowDrop = control.AllowDrop;
             control.MouseLeftButtonDown += MouseDown;
             control.MouseMove += MouseMove;
             control.MouseLeftButtonUp += MouseUp;
@@ -334,7 +924,7 @@ public static class GestureModifiers
             control.TouchDown += TouchDown;
             control.TouchMove += TouchMove;
             control.TouchUp += TouchUp;
-            control.AllowDrop = DropTarget is not null;
+            control.SetCurrentValue(UIElement.AllowDropProperty, _originalAllowDrop || DropTarget is not null);
             control.DragEnter += DragEnter;
             control.DragOver += DragOver;
             control.DragLeave += DragLeave;
@@ -358,7 +948,7 @@ public static class GestureModifiers
             control.DragOver -= DragOver;
             control.DragLeave -= DragLeave;
             control.Drop -= Drop;
-            control.AllowDrop = false;
+            control.SetCurrentValue(UIElement.AllowDropProperty, _originalAllowDrop);
             States.Remove(control);
         }
 
@@ -398,10 +988,23 @@ public static class GestureModifiers
                 (source.CanDrag?.Invoke() ?? true))
             {
                 _dragStarted = true;
-                var data = new DataObject(typeof(DragData), source.GetData());
-                var effects = ToEffects(source.AllowedOperations ?? DragOperations.All);
-                var result = DragDrop.DoDragDrop(control, data, effects);
-                source.OnEnd?.Invoke(new DragEndContext(FromEffects(result)));
+                var dragData = source.GetData() ?? DragData.Empty();
+                var transferId = DragData.Register(dragData);
+                try
+                {
+                    var data = new DataObject();
+                    data.SetData(DragData.TransferIdFormatId, transferId.ToString("D"));
+                    dragData.PopulateDataObject(data);
+                    var effects = ToEffects(source.AllowedOperations ?? DragOperations.All);
+                    var result = DragDrop.DoDragDrop(control, data, effects);
+                    var operation = FromEffects(result);
+                    source.OnEnd?.Invoke(new DragEndContext(operation, operation == DragOperations.None));
+                }
+                finally
+                {
+                    DragData.Unregister(transferId);
+                    _dragStarted = false;
+                }
                 return;
             }
             if (Pan is null || !control.IsMouseCaptured) return;
@@ -555,10 +1158,31 @@ public static class GestureModifiers
             args.Handled = true;
         }
 
-        private static DragTargetArgs MakeDropArgs(FrameworkElement control, DragEventArgs args)
+        private DragTargetArgs MakeDropArgs(FrameworkElement control, DragEventArgs args)
         {
-            var data = args.Data.GetData(typeof(DragData)) as DragData ?? DragData.Empty();
-            return new DragTargetArgs(data, args.GetPosition(control), FromEffects(args.AllowedEffects), control);
+            var data = DragData.FromDataObject(args.Data, DropTarget!.MaxPayloadBytes);
+            var result = new DragTargetArgs(
+                data,
+                args.GetPosition(control),
+                FromEffects(args.AllowedEffects),
+                GetModifiers(args),
+                new DragUIOverrideHandle())
+            {
+                Target = control,
+            };
+            return result;
+        }
+
+        private static DragDropModifiers GetModifiers(DragEventArgs args)
+        {
+            var modifiers = DragDropModifiers.None;
+            if ((args.KeyStates & DragDropKeyStates.ControlKey) != 0) modifiers |= DragDropModifiers.Ctrl;
+            if ((args.KeyStates & DragDropKeyStates.ShiftKey) != 0) modifiers |= DragDropModifiers.Shift;
+            if ((args.KeyStates & DragDropKeyStates.AltKey) != 0) modifiers |= DragDropModifiers.Alt;
+            if ((args.KeyStates & DragDropKeyStates.LeftMouseButton) != 0) modifiers |= DragDropModifiers.LeftButton;
+            if ((args.KeyStates & DragDropKeyStates.MiddleMouseButton) != 0) modifiers |= DragDropModifiers.MiddleButton;
+            if ((args.KeyStates & DragDropKeyStates.RightMouseButton) != 0) modifiers |= DragDropModifiers.RightButton;
+            return modifiers;
         }
 
         private static double Distance(Point a, Point b) => (a - b).Length;
@@ -566,13 +1190,13 @@ public static class GestureModifiers
         private static double Angle(Point a, Point b) => Math.Atan2(b.Y - a.Y, b.X - a.X) * 180 / Math.PI;
         private static double NormalizeAngle(double angle) => angle > 180 ? angle - 360 : angle < -180 ? angle + 360 : angle;
         private static DragDropEffects ToEffects(DragOperations operations) =>
-            (operations & DragOperations.Move) != 0 ? DragDropEffects.Move :
-            (operations & DragOperations.Copy) != 0 ? DragDropEffects.Copy :
-            (operations & DragOperations.Link) != 0 ? DragDropEffects.Link : DragDropEffects.None;
+            ((operations & DragOperations.Move) != 0 ? DragDropEffects.Move : DragDropEffects.None) |
+            ((operations & DragOperations.Copy) != 0 ? DragDropEffects.Copy : DragDropEffects.None) |
+            ((operations & DragOperations.Link) != 0 ? DragDropEffects.Link : DragDropEffects.None);
         private static DragOperations FromEffects(DragDropEffects effects) =>
-            (effects & DragDropEffects.Move) != 0 ? DragOperations.Move :
-            (effects & DragDropEffects.Copy) != 0 ? DragOperations.Copy :
-            (effects & DragDropEffects.Link) != 0 ? DragOperations.Link : DragOperations.None;
+            ((effects & DragDropEffects.Move) != 0 ? DragOperations.Move : DragOperations.None) |
+            ((effects & DragDropEffects.Copy) != 0 ? DragOperations.Copy : DragOperations.None) |
+            ((effects & DragDropEffects.Link) != 0 ? DragOperations.Link : DragOperations.None);
     }
 }
 

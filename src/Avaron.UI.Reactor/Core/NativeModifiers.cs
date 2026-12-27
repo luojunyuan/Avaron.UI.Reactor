@@ -8,42 +8,100 @@ namespace Avaron.UI.Reactor;
 
 public abstract partial record Element
 {
-    // Preview.19 modifier state retained on the immutable element. WPF maps
-    // values it supports directly and keeps the rest as attached metadata so
-    // source chains remain portable.
-    public Avaron.UI.Reactor.Animation.AnimationConfig? Animation { get; init; }
-    public Avaron.UI.Reactor.Animation.InteractionStatesConfig? InteractionStates { get; init; }
-    public Avaron.UI.Reactor.Animation.KeyframeEntry[]? KeyframeAnimations { get; init; }
-    public LayoutAnimationConfig? LayoutAnimation { get; init; }
-    public Avaron.UI.Reactor.Animation.ScrollAnimationConfig? ScrollAnimation { get; init; }
-    public string? ConnectedAnimationKey { get; init; }
-    public Avaron.UI.Reactor.Animation.StaggerConfig? StaggerConfig { get; init; }
-    public AccessibilityModifiers Accessibility { get; init; } = new();
-    public BackdropChoice? Backdrop { get; init; }
-    public Element? AttachedFlyout { get; init; }
-    public Element? ContextFlyout { get; init; }
-    public ElementRef? Ref { get; init; }
-    public ElementRef? ToolTipPlacementTargetRef { get; init; }
-    public ElementRef? XYFocusUpRef { get; init; }
-    public ElementRef? XYFocusDownRef { get; init; }
-    public ElementRef? XYFocusLeftRef { get; init; }
-    public ElementRef? XYFocusRightRef { get; init; }
-    public ElementSoundMode? ElementSoundMode { get; init; }
-    public ElementTheme? RequestedTheme { get; init; }
-    public TransitionCollection? ContentTransitions { get; init; }
+    public Avaron.UI.Reactor.Animation.AnimationConfig? Animation
+    {
+        get => AnimationConfig;
+        init => AnimationConfig = value;
+    }
+    private static readonly AccessibilityModifiers DefaultAccessibility = new();
+    public AccessibilityModifiers Accessibility
+    {
+        get => Modifiers.Accessibility ?? DefaultAccessibility;
+        init => Modifiers = Modifiers with { Accessibility = value };
+    }
+    public BackdropChoice? Backdrop
+    {
+        get => Modifiers.Backdrop;
+        init => Modifiers = Modifiers with { Backdrop = value };
+    }
+    public Element? AttachedFlyout
+    {
+        get => Modifiers.AttachedFlyout;
+        init => Modifiers = Modifiers with { AttachedFlyout = value };
+    }
+    public Element? ContextFlyout
+    {
+        get => Modifiers.ContextFlyout;
+        init => Modifiers = Modifiers with { ContextFlyout = value };
+    }
+    public ElementRef? Ref
+    {
+        get => Modifiers.Ref;
+        init => Modifiers = Modifiers with { Ref = value };
+    }
+    public ElementRef? ToolTipPlacementTargetRef
+    {
+        get => Modifiers.ToolTipPlacementTargetRef;
+        init => Modifiers = Modifiers with { ToolTipPlacementTargetRef = value };
+    }
+    public ElementRef? XYFocusUpRef
+    {
+        get => Modifiers.XYFocusUpRef;
+        init => Modifiers = Modifiers with { XYFocusUpRef = value };
+    }
+    public ElementRef? XYFocusDownRef
+    {
+        get => Modifiers.XYFocusDownRef;
+        init => Modifiers = Modifiers with { XYFocusDownRef = value };
+    }
+    public ElementRef? XYFocusLeftRef
+    {
+        get => Modifiers.XYFocusLeftRef;
+        init => Modifiers = Modifiers with { XYFocusLeftRef = value };
+    }
+    public ElementRef? XYFocusRightRef
+    {
+        get => Modifiers.XYFocusRightRef;
+        init => Modifiers = Modifiers with { XYFocusRightRef = value };
+    }
+    public ElementSoundMode? ElementSoundMode
+    {
+        get => Modifiers.ElementSoundMode;
+        init => Modifiers = Modifiers with { ElementSoundMode = value };
+    }
+    public ElementTheme? RequestedTheme
+    {
+        get => Modifiers.RequestedTheme;
+        init => Modifiers = Modifiers with { RequestedTheme = value };
+    }
+    internal Action<FrameworkElement>? Mounted
+    {
+        get => Modifiers.OnMountAction;
+        init => Modifiers = Modifiers with { OnMountAction = value };
+    }
+    internal Action<FrameworkElement>? Unmounted
+    {
+        get => Modifiers.OnUnmountAction;
+        init => Modifiers = Modifiers with { OnUnmountAction = value };
+    }
+    internal ElementRef? ReferenceTarget
+    {
+        get => Modifiers.Ref;
+        init => Modifiers = Modifiers with { Ref = value };
+    }
+    public TransitionCollection? ContentTransitions
+    {
+        get => ThemeTransitions?.Children is { } transitions ? new(transitions) : null;
+        init => ThemeTransitions = (ThemeTransitions ?? new()) with { Children = value?.ToArray() };
+    }
 
-    internal ImmutableDictionary<object, object?> Providers { get; init; } =
-        ImmutableDictionary.Create<object, object?>(ReferenceEqualityComparer.Instance);
     internal ImmutableDictionary<DependencyProperty, object?> LocalValues { get; init; } =
         ImmutableDictionary<DependencyProperty, object?>.Empty;
     internal Action<FrameworkElement>? Configure { get; init; }
-    internal Action<FrameworkElement>? Mounted { get; init; }
-    internal Action<FrameworkElement>? Unmounted { get; init; }
     // These lifetimes belong to a modifier, not the whole element. Reusing the
     // native control must still release a removed resource or event subscription.
     internal ImmutableDictionary<object, Action<FrameworkElement>> OnRemoved { get; init; } =
         ImmutableDictionary<object, Action<FrameworkElement>>.Empty;
-    internal ElementRef? ReferenceTarget { get; init; }
     internal ImmutableDictionary<RoutedEvent, Delegate> Handlers { get; init; } =
         ImmutableDictionary<RoutedEvent, Delegate>.Empty;
 
@@ -70,7 +128,7 @@ public abstract partial record Element
 
     // WPF exposes several visual properties through distinct owners. Resolve the
     // correct dependency property on the rendered type, including custom controls.
-    private static DependencyProperty MapProperty(FrameworkElement control, DependencyProperty property)
+    internal static DependencyProperty MapProperty(FrameworkElement control, DependencyProperty property)
     {
         if (property == Control.BackgroundProperty)
         {
@@ -93,11 +151,12 @@ public abstract partial record Element
         foreach (var (property, value) in LocalValues)
         {
             var mapped = MapProperty(control, property);
-            var actual = value is ThemeRef theme ? theme.Resolve(control) : value;
+            var actual = value is ThemeRef theme ? theme.Resolve(control, RequestedTheme ?? ElementTheme.Default) : value;
             if (!Equals(control.ReadLocalValue(mapped), actual)) control.SetValue(mapped, actual);
         }
         ModifierRuntime.AfterLocalValues(control, this);
         Configure?.Invoke(control);
+        GestureModifiers.Apply(control, Modifiers);
         foreach (var (ev, handler) in Handlers)
             control.AddHandler(ev, handler);
         if (ReferenceTarget is { } target) target.Current = control;
@@ -106,6 +165,7 @@ public abstract partial record Element
 
     internal void DetachNative(FrameworkElement control)
     {
+        GestureModifiers.Detach(control);
         ModifierRuntime.Clear(control);
         foreach (var cleanup in OnRemoved.Values) cleanup(control);
         foreach (var (ev, handler) in Handlers)
@@ -224,10 +284,10 @@ public sealed partial class RenderContext
 
     internal RenderContext WithProviders(Element element)
     {
-        if (element.Providers.IsEmpty) return this;
+        if (element.ContextValues is not { Count: > 0 } providers) return this;
         var scope = new RenderContext(dispatch, requestRender);
         scope.CopyContextValuesFrom(this);
-        foreach (var (key, value) in element.Providers)
+        foreach (var (key, value) in providers)
             scope.SetContextValue(key, value);
         return scope;
     }

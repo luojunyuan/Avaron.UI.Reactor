@@ -345,12 +345,7 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(configure);
         var builder = new ResourceBuilder();
         configure(builder);
-        var overrides = builder.Build();
-        return element with
-        {
-            Configure = element.Configure + (control => ApplyResources(control, overrides)),
-            OnRemoved = element.OnRemoved.SetItem(ResourceStates, ClearResources),
-        };
+        return element with { ResourceOverrides = builder.Build() };
     }
 
     /// <summary>Attaches an element-backed rich WPF tooltip.</summary>
@@ -358,11 +353,7 @@ public static partial class ElementExtensions
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(tooltip);
-        return element with
-        {
-            Configure = element.Configure + (control => ApplyToolTip(control, tooltip, null)),
-            OnRemoved = element.OnRemoved.SetItem(ToolTipStates, ClearToolTip),
-        };
+        return element with { Modifiers = element.Modifiers with { RichToolTip = tooltip, ToolTip = null } };
     }
 
     /// <summary>Attaches an element-backed tooltip and controls its placement.</summary>
@@ -370,11 +361,7 @@ public static partial class ElementExtensions
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(tooltip);
-        return element with
-        {
-            Configure = element.Configure + (control => ApplyToolTip(control, tooltip, placement)),
-            OnRemoved = element.OnRemoved.SetItem(ToolTipStates, ClearToolTip),
-        };
+        return element with { Modifiers = element.Modifiers with { RichToolTip = tooltip, ToolTip = null, ToolTipPlacement = placement } };
     }
 
     /// <summary>Positions a tooltip relative to another mounted element.</summary>
@@ -382,6 +369,11 @@ public static partial class ElementExtensions
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(target);
+        return element with { ToolTipPlacementTargetRef = target };
+    }
+
+    private static Element BindToolTipTarget(Element element, ElementRef target)
+    {
         return element with
         {
             Configure = element.Configure + (control => ReferenceEdgeWiring.WireReferenceEdge(
@@ -418,6 +410,9 @@ public static partial class ElementExtensions
 
     /// <summary>Enables or disables directional keyboard/gamepad focus navigation.</summary>
     public static T XYFocusKeyboardNavigation<T>(this T element, XYFocusKeyboardNavigationMode mode) where T : Element =>
+        element with { Modifiers = element.Modifiers with { XYFocusKeyboardNavigation = mode } };
+
+    private static Element BindFocusNavigation(Element element, XYFocusKeyboardNavigationMode mode) =>
         element with
         {
             Configure = element.Configure + (control => XYFocus.SetKeyboardNavigation(control, mode)),
@@ -426,16 +421,16 @@ public static partial class ElementExtensions
 
     /// <summary>Sets the directional focus target above this element.</summary>
     public static T XYFocusUp<T>(this T element, ElementRef target) where T : Element =>
-        SetXYFocus(element, target, XYFocus.SetUp, XYFocus.ClearUp, XyFocusUpReferenceSlot);
+        element with { XYFocusUpRef = target ?? throw new ArgumentNullException(nameof(target)) };
 
     public static T XYFocusDown<T>(this T element, ElementRef target) where T : Element =>
-        SetXYFocus(element, target, XYFocus.SetDown, XYFocus.ClearDown, XyFocusDownReferenceSlot);
+        element with { XYFocusDownRef = target ?? throw new ArgumentNullException(nameof(target)) };
 
     public static T XYFocusLeft<T>(this T element, ElementRef target) where T : Element =>
-        SetXYFocus(element, target, XYFocus.SetLeft, XYFocus.ClearLeft, XyFocusLeftReferenceSlot);
+        element with { XYFocusLeftRef = target ?? throw new ArgumentNullException(nameof(target)) };
 
     public static T XYFocusRight<T>(this T element, ElementRef target) where T : Element =>
-        SetXYFocus(element, target, XYFocus.SetRight, XYFocus.ClearRight, XyFocusRightReferenceSlot);
+        element with { XYFocusRightRef = target ?? throw new ArgumentNullException(nameof(target)) };
 
     private static T SetXYFocus<T>(T element, ElementRef target,
         Action<FrameworkElement, FrameworkElement?> set, Action<FrameworkElement> clear,
@@ -460,7 +455,7 @@ public static partial class ElementExtensions
         };
     }
 
-    private static void ApplyResources(FrameworkElement control, ResourceOverrides overrides)
+    internal static void ApplyResources(FrameworkElement control, ResourceOverrides overrides, ElementTheme themeMode = ElementTheme.Default)
     {
         var state = ResourceStates.GetOrCreateValue(control);
         var desired = overrides.AllKeys.ToHashSet(StringComparer.Ordinal);
@@ -477,7 +472,7 @@ public static partial class ElementExtensions
 
         foreach (var (key, theme) in overrides.ThemeRefs)
         {
-            var value = theme.Resolve(control);
+            var value = theme.Resolve(control, themeMode);
             if (value is null)
                 control.Resources.Remove(key);
             else
@@ -486,7 +481,7 @@ public static partial class ElementExtensions
         }
     }
 
-    private static void ClearResources(FrameworkElement control)
+    internal static void ClearResources(FrameworkElement control)
     {
         if (!ResourceStates.TryGetValue(control, out var state))
             return;
