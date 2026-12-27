@@ -122,7 +122,14 @@ public static partial class ElementExtensions
 {
     public static ButtonElement Command(this ButtonElement el, Command command)
     {
-        var button = el with { Label = command.Label, OnClick = () => Factories.InvokeCommand(command), IsEnabled = command.IsEnabled };
+        ArgumentNullException.ThrowIfNull(command);
+        var button = el with
+        {
+            Label = command.Label,
+            OnClick = null,
+            IsEnabled = command.IsEnabled,
+            Command = command,
+        };
         if (command.Description is { } description) button = button.ToolTip(description).HelpText(description);
         if (command.AccessKey is { } access) button = button.AccessKey(access);
         if (command.Icon is { } icon)

@@ -8,6 +8,30 @@ namespace Avaron.UI.Reactor;
 
 public abstract partial record Element
 {
+    // Preview.19 modifier state retained on the immutable element. WPF maps
+    // values it supports directly and keeps the rest as attached metadata so
+    // source chains remain portable.
+    public Avaron.UI.Reactor.Animation.AnimationConfig? Animation { get; init; }
+    public Avaron.UI.Reactor.Animation.InteractionStatesConfig? InteractionStates { get; init; }
+    public Avaron.UI.Reactor.Animation.KeyframeEntry[]? KeyframeAnimations { get; init; }
+    public LayoutAnimationConfig? LayoutAnimation { get; init; }
+    public Avaron.UI.Reactor.Animation.ScrollAnimationConfig? ScrollAnimation { get; init; }
+    public string? ConnectedAnimationKey { get; init; }
+    public Avaron.UI.Reactor.Animation.StaggerConfig? StaggerConfig { get; init; }
+    public AccessibilityModifiers Accessibility { get; init; } = new();
+    public BackdropChoice? Backdrop { get; init; }
+    public Element? AttachedFlyout { get; init; }
+    public Element? ContextFlyout { get; init; }
+    public ElementRef? Ref { get; init; }
+    public ElementRef? ToolTipPlacementTargetRef { get; init; }
+    public ElementRef? XYFocusUpRef { get; init; }
+    public ElementRef? XYFocusDownRef { get; init; }
+    public ElementRef? XYFocusLeftRef { get; init; }
+    public ElementRef? XYFocusRightRef { get; init; }
+    public ElementSoundMode? ElementSoundMode { get; init; }
+    public ElementTheme? RequestedTheme { get; init; }
+    public TransitionCollection? ContentTransitions { get; init; }
+
     internal ImmutableDictionary<object, object?> Providers { get; init; } =
         ImmutableDictionary.Create<object, object?>(ReferenceEqualityComparer.Instance);
     internal ImmutableDictionary<DependencyProperty, object?> LocalValues { get; init; } =
@@ -25,6 +49,7 @@ public abstract partial record Element
 
     internal void BeforePatch(FrameworkElement control, Element? previous)
     {
+        ModifierRuntime.BeforePatch(control, this, previous);
         if (Motion is { } motion)
             motion.Apply(control, previous?.Motion, previous is null, LocalValues.GetValueOrDefault(UIElement.OpacityProperty) is double value ? value : 1);
         else if (previous?.Motion != null)
@@ -71,6 +96,7 @@ public abstract partial record Element
             var actual = value is ThemeRef theme ? theme.Resolve(control) : value;
             if (!Equals(control.ReadLocalValue(mapped), actual)) control.SetValue(mapped, actual);
         }
+        ModifierRuntime.AfterLocalValues(control, this);
         Configure?.Invoke(control);
         foreach (var (ev, handler) in Handlers)
             control.AddHandler(ev, handler);
@@ -80,6 +106,7 @@ public abstract partial record Element
 
     internal void DetachNative(FrameworkElement control)
     {
+        ModifierRuntime.Clear(control);
         foreach (var cleanup in OnRemoved.Values) cleanup(control);
         foreach (var (ev, handler) in Handlers)
             control.RemoveHandler(ev, handler);
@@ -90,7 +117,52 @@ public abstract partial record Element
 
 public sealed class ElementRef
 {
-    public FrameworkElement? Current { get; internal set; }
+    private const int MaxCurrentChangedDispatchDepth = 32;
+
+    [ThreadStatic]
+    private static int s_dispatchDepth;
+
+    private FrameworkElement? _current;
+    private bool _dispatching;
+
+    /// <summary>
+    /// Raised after the mounted control changes.  The event is internal because
+    /// reference builders are the supported subscription surface; keeping the
+    /// event out of the public API prevents callers from retaining controls past
+    /// their element lifetime.
+    /// </summary>
+    internal event Action<FrameworkElement?>? CurrentChanged;
+
+    /// <summary>Number of internal reference-edge subscribers.</summary>
+    internal int CurrentChangedSubscriberCount => CurrentChanged?.GetInvocationList().Length ?? 0;
+
+    public FrameworkElement? Current
+    {
+        get => _current;
+        internal set => SetCurrent(value);
+    }
+
+    internal void SetCurrent(FrameworkElement? value)
+    {
+        if (ReferenceEquals(_current, value)) return;
+        _current = value;
+
+        var handler = CurrentChanged;
+        if (handler is null || _dispatching || s_dispatchDepth >= MaxCurrentChangedDispatchDepth)
+            return;
+
+        _dispatching = true;
+        s_dispatchDepth++;
+        try
+        {
+            handler(value);
+        }
+        finally
+        {
+            s_dispatchDepth--;
+            _dispatching = false;
+        }
+    }
 }
 
 public sealed class ElementRef<T> where T : FrameworkElement

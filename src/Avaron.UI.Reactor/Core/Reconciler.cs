@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Input;
 using LinqExpression = System.Linq.Expressions.Expression;
 
 namespace Avaron.UI.Reactor;
@@ -299,6 +300,15 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
     private FrameworkElement CreateControl(Element element)
     {
+        if (Core.V1Protocol.Descriptor.ControlRegistry.TryGet(element, out var registered))
+        {
+            // A registration change affects future mounts. Existing controls
+            // must be updated and released by the descriptor that created them.
+            var custom = registered.Create();
+            _eventStates.GetValue(custom, static _ => new EventState()).Descriptor = registered;
+            return custom;
+        }
+
         FrameworkElement control = element switch
         {
             WpfElement descriptor => descriptor.Create(),
@@ -336,6 +346,15 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
     private void PatchControl(FrameworkElement control, Element element, Element? previousElement)
     {
+        if (_eventStates.TryGetValue(control, out var lifecycle) && lifecycle.Descriptor is { } registered)
+        {
+            if (previousElement is not null && previousElement.GetType() == element.GetType())
+                registered.Update(control, previousElement, element);
+            else
+                registered.Mount(control, element);
+            return;
+        }
+
         switch (element)
         {
             case WpfElement descriptor:
@@ -355,7 +374,12 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             case ButtonElement buttonElement when control is Button button:
                 if (buttonElement.ContentElement is null)
                     SetIfDifferent(button, button.Content, buttonElement.Text, static (target, value) => target.Content = value);
-                SetIfDifferent(button, button.IsEnabled, buttonElement.IsEnabled, static (target, value) => target.IsEnabled = value);
+                var effectiveButtonEnabled = buttonElement.IsDisabledFocusable || buttonElement.IsEnabled;
+                SetIfDifferent(button, button.IsEnabled, effectiveButtonEnabled, static (target, value) => target.IsEnabled = value);
+                SetIfDifferent(button, KeyboardNavigation.GetIsTabStop(button), buttonElement.IsDisabledFocusable || buttonElement.IsEnabled,
+                    static (target, value) => KeyboardNavigation.SetIsTabStop(target, value));
+                SetIfDifferent(button, button.Opacity, buttonElement.IsDisabledFocusable ? 0.4 : 1d,
+                    static (target, value) => target.Opacity = value);
                 SetIfDifferent(button, button.Background, buttonElement.Background ?? SystemColors.ControlBrush, static (target, value) => target.Background = value);
                 SetIfDifferent(button, button.Foreground, buttonElement.Foreground ?? SystemColors.ControlTextBrush, static (target, value) => target.Foreground = value);
                 SetIfDifferent(button, button.Padding, buttonElement.Padding ?? new Thickness(10, 6, 10, 6), static (target, value) => target.Padding = value);
@@ -385,6 +409,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
                     SetIfDifferent(textBox, textBox.Foreground, textBoxElement.Foreground ?? SystemColors.WindowTextBrush, static (target, value) => target.Foreground = value);
                     SetIfDifferent(textBox, textBox.Padding, textBoxElement.Padding ?? new Thickness(8, 5, 8, 5), static (target, value) => target.Padding = value);
                     ApplyTextBoxPresentation(textBox, textBoxElement, previousElement as TextBoxElement);
+                    TextInputFormattingRuntime.Apply(textBox, textBoxElement, previousElement as TextBoxElement);
                 }
                 finally
                 {
@@ -1291,7 +1316,16 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         switch (control)
         {
             case Button button:
-                button.Click += (_, _) => (state.Current as ButtonElement)?.OnClick?.Invoke();
+                button.Click += (_, _) =>
+                {
+                    if (state.Current is ButtonElement element && !element.IsDisabledFocusable)
+                    {
+                        if (element.Command is { } command)
+                            Factories.InvokeCommand(command);
+                        else
+                            element.OnClick?.Invoke();
+                    }
+                };
                 break;
 
             case TextBox textBox:
@@ -1304,11 +1338,14 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
                     if (!state.IsPatching && state.Current is TextBoxElement element)
                     {
-                        element.OnChanged?.Invoke(textBox.Text);
+                        if (TextInputFormattingRuntime.TryHandleUserTextChanged(textBox, out var value))
+                            element.OnChanged?.Invoke(value);
                     }
                 };
                 textBox.Loaded += (_, _) =>
                 {
+                    if (state.Current is TextBoxElement current)
+                        TextInputFormattingRuntime.Apply(textBox, current, null);
                     if (_textBoxPresentationStates.TryGetValue(textBox, out var presentation))
                     {
                         UpdateTextBoxPlaceholder(textBox, presentation);
@@ -1329,7 +1366,9 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
                     {
                         RemoveTextBoxPlaceholder(presentation);
                     }
+                    TextInputFormattingRuntime.Clear(textBox);
                 };
+                textBox.LostFocus += (_, _) => TextInputFormattingRuntime.Commit(textBox);
                 break;
 
             case CheckBox checkBox:
@@ -1367,6 +1406,9 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
         if (node.Control is { } control)
         {
             node.Element.DetachNative(control);
+            if (_eventStates.TryGetValue(control, out var lifecycle) && lifecycle.Descriptor is { } registered)
+                registered.Unmount(control);
+            Core.V1Protocol.ReferenceEdgeWiring.TeardownReferenceEdges(control);
             if (node.Element is WpfElement descriptor)
                 descriptor.Release(control);
             node.Element.Modifiers.FocusTrap?.ClearContainer(control);
@@ -1387,6 +1429,8 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
             RemoveTextBoxPlaceholder(presentation);
             _textBoxPresentationStates.Remove(textBox);
         }
+        if (node.Control is TextBox releasedTextBox)
+            TextInputFormattingRuntime.Clear(releasedTextBox);
 
         node.Children.Clear();
         if (node.Control is { } releasedControl && _eventStates.TryGetValue(releasedControl, out var state))
@@ -1583,6 +1627,7 @@ internal sealed partial class Reconciler(Action<Action> dispatch, Action schedul
 
     private sealed class EventState
     {
+        public Core.V1Protocol.Descriptor.IControlDescriptorLifecycle? Descriptor { get; set; }
         public Element? Current { get; set; }
         public bool IsPatching { get; set; }
         public HashSet<EventInfo> NativeEventsAttached { get; } = [];

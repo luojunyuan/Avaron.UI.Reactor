@@ -1,0 +1,360 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using Avaron.UI.Reactor.Charting.Accessibility;
+using Avaron.UI.Reactor.Charting.D3;
+using static Avaron.UI.Reactor.Charting.D3Charts;
+using static Avaron.UI.Reactor.Factories;
+
+namespace Avaron.UI.Reactor.Charting;
+
+public enum ChartType { Line, Bar, Area }
+public enum ChartAxisType { X, Y }
+public record ChartRange(double Start, double End);
+public record ChartAxisDescriptor(ChartAxisType AxisType, string? Label, double Min, double Max, string? Units = null);
+public record ChartPointDescriptor(string XLabel, double YValue, string? FormattedLabel = null);
+public record ChartSeriesDescriptor(string Name, IReadOnlyList<ChartPointDescriptor> Points);
+public record ChartViewport(double XMin, double XMax, double YMin, double YMax);
+
+public static partial class Charts
+{
+    public static ChartElement<T> LineChart<T>(IReadOnlyList<T> data, Func<T, double> x, Func<T, double> y) => new() { Data = data, XAccessor = x, YAccessor = y, ChartType = ChartType.Line };
+    public static ChartElement<T> BarChart<T>(IReadOnlyList<T> data, Func<T, double> x, Func<T, double> y) => new() { Data = data, XAccessor = x, YAccessor = y, ChartType = ChartType.Bar };
+    public static ChartElement<T> AreaChart<T>(IReadOnlyList<T> data, Func<T, double> x, Func<T, double> y) => new() { Data = data, XAccessor = x, YAccessor = y, ChartType = ChartType.Area };
+    public static PieChartElement<T> PieChart<T>(IReadOnlyList<T> data, Func<T, double> value, Func<T, string>? label = null) => new() { Data = data, ValueAccessor = value, LabelAccessor = label };
+    public static TreeChartElement<T> TreeChart<T>(T root, Func<T, IEnumerable<T>?> children, Func<T, string>? label = null) => new() { Root = root, ChildrenAccessor = children, LabelAccessor = label };
+    public static ForceGraphElement ForceGraph(IReadOnlyList<ForceNode> nodes, IReadOnlyList<ForceLink> links) => new() { InputNodes = nodes, InputLinks = links };
+    public static Element WithAlternateView(Element chartElement, Element alternateView) =>
+        WrapAlternateView(chartElement, alternateView);
+
+    internal static Element WrapAlternateView(Element chartElement, Element alternateView)
+    {
+        ArgumentNullException.ThrowIfNull(chartElement);
+        ArgumentNullException.ThrowIfNull(alternateView);
+        var showingChart = true;
+        var alternate = alternateView.IsVisible(false);
+        var wrapper = Grid([GridSize.Star()], [GridSize.Star()], chartElement, alternate)
+            .ConfigureNative(control =>
+            {
+                control.Focusable = true;
+                AutomationProperties.SetName(control, "Chart alternate view");
+            })
+            .IsTabStop()
+            .OnPreviewKeyDown((sender, args) =>
+            {
+                var toggle = args.Key == Key.T ||
+                    (args.Key == Key.F11 && (Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Shift)) == (ModifierKeys.Alt | ModifierKeys.Shift));
+                if (!toggle || sender is not Grid grid || grid.Children.Count < 2) return;
+                showingChart = !showingChart;
+                grid.Children[0].Visibility = showingChart ? Visibility.Visible : Visibility.Collapsed;
+                grid.Children[1].Visibility = showingChart ? Visibility.Collapsed : Visibility.Visible;
+                if (showingChart) grid.Children[0].Focus(); else grid.Children[1].Focus();
+                args.Handled = true;
+            });
+        return wrapper;
+    }
+}
+
+public sealed class ChartElement<T>
+{
+    internal IReadOnlyList<T> Data { get; init; } = [];
+    internal Func<T, double> XAccessor { get; init; } = _ => 0;
+    internal Func<T, double> YAccessor { get; init; } = _ => 0;
+    internal ChartType ChartType { get; init; }
+    private double _width = 400, _height = 300;
+    private double _left = 40, _top = 20, _right = 20, _bottom = 30;
+    private string _stroke = "#4285f4", _fill = "#4285f4";
+    private string? _title;
+    private double _strokeWidth = 2, _fillOpacity = .3;
+    private bool _showAxes = true, _showGrid = true;
+    private Brush? _background;
+    private Action<ChartHandle<T>>? _onReady;
+    private Action<T, int>? _onPoint;
+    private Action<ChartRange>? _onBrush;
+    private Func<T, int, string>? _label;
+    private string? _description, _xUnits, _yUnits, _xAxisLabel, _yAxisLabel;
+    private string[]? _seriesNames;
+    private Func<double, Element>? _xTickLabelView, _yTickLabelView;
+    private Func<double, string>? _xTickName, _yTickName;
+    private bool _xTickInteractive, _yTickInteractive;
+    private ChartPalette? _palette;
+    private D3Color[]? _colors;
+    private Accessibility.MarkerShape[]? _shapes;
+    private Accessibility.DashStyle[]? _dashes;
+    private bool _colorOnly, _interactive, _disableKeyboard, _tightHitTest, _announceEveryFrame;
+    private Color? _focusColor;
+    private Element? _alternateView;
+
+    public ChartElement<T> Width(double value) { _width = value; return this; }
+    public ChartElement<T> Height(double value) { _height = value; return this; }
+    public ChartElement<T> Margin(double left, double top, double right, double bottom) { _left = left; _top = top; _right = right; _bottom = bottom; return this; }
+    public ChartElement<T> Stroke(string color) { _stroke = color; return this; }
+    public ChartElement<T> Fill(string color) { _fill = color; return this; }
+    public ChartElement<T> StrokeWidth(double width) { _strokeWidth = width; return this; }
+    public ChartElement<T> FillOpacity(double opacity) { _fillOpacity = opacity; return this; }
+    public ChartElement<T> ShowAxes(bool show = true) { _showAxes = show; return this; }
+    public ChartElement<T> ShowGrid(bool show = true) { _showGrid = show; return this; }
+    public ChartElement<T> Title(string title) { _title = title; return this; }
+    public ChartElement<T> Description(string description) { _description = description; return this; }
+    public ChartElement<T> Units(string? xUnits = null, string? yUnits = null) { _xUnits = xUnits; _yUnits = yUnits; return this; }
+    public ChartElement<T> AxisLabel(ChartAxisType axis, string label) { if (axis == ChartAxisType.X) _xAxisLabel = label; else _yAxisLabel = label; return this; }
+    public ChartElement<T> XTickLabelView(Func<double, Element> render, Func<double, string>? name = null, bool interactive = false)
+    {
+        _xTickLabelView = render; _xTickName = name; _xTickInteractive = interactive; return this;
+    }
+    public ChartElement<T> YTickLabelView(Func<double, Element> render, Func<double, string>? name = null, bool interactive = false)
+    {
+        _yTickLabelView = render; _yTickName = name; _yTickInteractive = interactive; return this;
+    }
+    public ChartElement<T> DataLabel(Func<T, int, string> labeller) { _label = labeller; return this; }
+    public ChartElement<T> SeriesName(string name) => SeriesNames(name);
+    public ChartElement<T> SeriesNames(params string[] names) { _seriesNames = names ?? throw new ArgumentNullException(nameof(names)); return this; }
+    public ChartElement<T> SeriesColors(params D3Color[] colors) { _colors = RequireColors(colors); return this; }
+    public ChartElement<T> RawColors(params D3Color[] colors) { _colors = RequireColors(colors); return this; }
+    public ChartElement<T> Palette(ChartPalette palette) { _palette = palette; return this; }
+    public ChartElement<T> SeriesShapes(params Accessibility.MarkerShape[] shapes) { _shapes = shapes; return this; }
+    public ChartElement<T> SeriesDashes(params Accessibility.DashStyle[] dashes) { _dashes = dashes; return this; }
+    public ChartElement<T> ColorOnly() { _colorOnly = true; return this; }
+    public ChartElement<T> Interactive() { _interactive = true; return this; }
+    public ChartElement<T> DisableKeyboard() { _disableKeyboard = true; return this; }
+    public ChartElement<T> TightHitTest() { _tightHitTest = true; return this; }
+    public ChartElement<T> AnnounceEveryFrame() { _announceEveryFrame = true; return this; }
+    public ChartElement<T> FocusColor(Color color) { _focusColor = color; return this; }
+    public ChartElement<T> OnPointInvoke(Action<T, int> handler) { _onPoint = handler ?? throw new ArgumentNullException(nameof(handler)); _interactive = true; return this; }
+    public ChartElement<T> OnBrushChanged(Action<ChartRange> handler) { _onBrush = handler ?? throw new ArgumentNullException(nameof(handler)); _interactive = true; return this; }
+    public ChartElement<T> OnReady(Action<ChartHandle<T>> callback) { _onReady = callback; return this; }
+    public ChartElement<T> AlternateView(Element view) { _alternateView = view ?? throw new ArgumentNullException(nameof(view)); return this; }
+    public ChartElement<T> ChartBackground(string color) { _background = D3Charts.Brush(color); return this; }
+    public ChartElement<T> ChartBackground(D3Color color) { _background = D3Charts.Brush(color); return this; }
+    public ChartElement<T> ChartBackground(Color color) { _background = new SolidColorBrush(color); return this; }
+    public Element ToElement()
+    {
+        ChartingRuntime.Activate();
+        var points = Data.Select((item, index) => (item, index, x: XAccessor(item), y: YAccessor(item))).ToArray();
+        var xMin = points.Length == 0 ? 0 : points.Min(p => p.x); var xMax = points.Length == 0 ? 1 : points.Max(p => p.x);
+        var yMin = Math.Min(0, points.Length == 0 ? 0 : points.Min(p => p.y)); var yMax = points.Length == 0 ? 1 : points.Max(p => p.y);
+        if (xMin == xMax) { xMin -= .5; xMax += .5; } if (yMin == yMax) { yMin -= .5; yMax += .5; }
+        var xs = new LinearScale([xMin, xMax], [_left, Math.Max(_left, _width - _right)]).Nice();
+        var ys = new LinearScale([yMin, yMax], [Math.Max(_top, _height - _bottom), _top]).Nice();
+        var children = new List<Element>();
+        if (_showGrid) children.AddRange(D3Grid(ys, _left, Math.Max(0, _width - _left - _right)));
+        if (_showAxes) children.AddRange(D3Axes(xs, ys, _left, _top, Math.Max(0, _width - _left - _right), Math.Max(0, _height - _top - _bottom),
+            xTickLabel: _xTickLabelView, yTickLabel: _yTickLabelView,
+            xTickName: _xTickName, yTickName: _yTickName,
+            xTickInteractive: _xTickInteractive, yTickInteractive: _yTickInteractive));
+        D3Color? overrideColor = _colors is { Length: > 0 } ? _colors[0] :
+            _palette is { Count: > 0 } ? _palette[0] : null;
+        var stroke = overrideColor is { } color ? D3Charts.Brush(color) : D3Charts.Brush(_stroke);
+        var fill = overrideColor is { } fillColor ? D3Charts.Brush(fillColor, _fillOpacity) : D3Charts.Brush(_fill, _fillOpacity);
+        var dash = _colorOnly ? Accessibility.DashStyle.Solid :
+            _dashes is { Length: > 0 } ? _dashes[0] : _palette?.GetDash(0) ?? ChartSeriesDash(0);
+        var dashArray = ChartPalette.GetDashArray(dash);
+        if (ChartType == ChartType.Line)
+        {
+            var line = D3LinePath(Data, item => xs.Map(XAccessor(item)), item => ys.Map(YAccessor(item)), stroke, _strokeWidth);
+            if (dashArray.Length > 0) line = line with { StrokeDashArray = new DoubleCollection(dashArray) };
+            children.Add(line);
+        }
+        else if (ChartType == ChartType.Area)
+        {
+            var area = D3AreaPath(Data, item => xs.Map(XAccessor(item)), _ => ys.Map(0), item => ys.Map(YAccessor(item)), fill, stroke, _strokeWidth);
+            if (dashArray.Length > 0) area = area with { StrokeDashArray = new DoubleCollection(dashArray) };
+            children.Add(area);
+        }
+        else
+        {
+            var barWidth = points.Length > 1 ? Math.Abs(xs.Map(points[1].x) - xs.Map(points[0].x)) * .8 : 20;
+            foreach (var p in points)
+            {
+                var bar = (Element)(D3Rect(xs.Map(p.x) - barWidth / 2, ys.Map(Math.Max(0, p.y)), barWidth, Math.Abs(ys.Map(p.y) - ys.Map(0))) with { Fill = fill, Stroke = stroke, StrokeThickness = _strokeWidth });
+                children.Add(AttachPointInteraction(bar, p.item, p.index, interactive: _interactive || _onPoint is not null));
+            }
+        }
+        bool pointInteraction = _interactive || _onPoint is not null;
+        if (ChartType != ChartType.Bar)
+        {
+            // Markers provide a visible point target and are also useful when a caller enables
+            // keyboard interaction.  A transparent, larger hit circle is layered above each
+            // marker so pointer and keyboard activation remain reliable on thin lines.
+            if (!_colorOnly)
+            {
+                var marker = _shapes is { Length: > 0 } ? _shapes[0] : _palette?.GetMarker(0) ?? ChartSeriesMarker(0);
+                foreach (var p in points)
+                {
+                    var markerElement = marker == Accessibility.MarkerShape.Square
+                        ? (Element)(D3Rect(xs.Map(p.x) - 3, ys.Map(p.y) - 3, 6, 6) with { Fill = stroke, Stroke = Brushes.White, StrokeThickness = 1 })
+                        : D3Circle(xs.Map(p.x), ys.Map(p.y), 3) with { Fill = stroke, Stroke = Brushes.White, StrokeThickness = 1 };
+                    children.Add(markerElement);
+                }
+            }
+            if (pointInteraction)
+            {
+                var hitRadius = _tightHitTest ? 4 : 9;
+                foreach (var p in points)
+                    children.Add(AttachPointInteraction(D3Circle(xs.Map(p.x), ys.Map(p.y), hitRadius) with
+                    {
+                        Fill = Brushes.Transparent, Stroke = Brushes.Transparent, StrokeThickness = 0
+                    }, p.item, p.index, interactive: true));
+            }
+        }
+        if (_label is not null) foreach (var p in points) children.Add(Text(xs.Map(p.x), ys.Map(p.y) - 16, _label(p.item, p.index), 10, ChartForeground));
+        if (_title is not null) children.Add(Text(_left, 0, _title, 14, ChartForeground));
+        if (_xAxisLabel is not null || _xUnits is not null)
+            children.Add(TextCenter(_left, _height - 16, string.Join(" ", new[] { _xAxisLabel, _xUnits }.Where(static x => !string.IsNullOrWhiteSpace(x))), _width - _left - _right, 10, ChartForeground));
+        if (_yAxisLabel is not null || _yUnits is not null)
+            children.Add(Text(2, _top, string.Join(" ", new[] { _yAxisLabel, _yUnits }.Where(static x => !string.IsNullOrWhiteSpace(x))), 10, ChartForeground));
+        if (_seriesNames is { Length: > 0 })
+            children.AddRange(D3Legend(_left, Math.Max(2, _top - 18), _seriesNames.Select((name, i) => (name, _colors is { Length: > 0 } ? D3Charts.Brush(_colors[i % _colors.Length]) : ChartSeries(i)))));
+        var canvas = D3Canvas(_width, _height, [.. children]);
+        if (_background is not null) canvas = canvas with { Background = _background };
+        bool rootInteractive = _interactive || _onPoint is not null || _onBrush is not null;
+        if (_title is not null) canvas = canvas.AutomationName(_title);
+        if (_description is not null) canvas = canvas.HelpText(_description);
+        if (_announceEveryFrame) canvas = canvas.LiveRegion(AutomationLiveSetting.Polite);
+        if (rootInteractive)
+        {
+            canvas = canvas.ConfigureNative(control =>
+            {
+                control.Focusable = !_disableKeyboard;
+                control.Cursor = Cursors.Hand;
+            });
+            if (!_disableKeyboard) canvas = canvas.IsTabStop();
+        }
+        if (_onBrush is not null)
+        {
+            bool brushing = false;
+            double brushStart = 0;
+            ChartRange CurrentRange(object sender, MouseEventArgs args)
+            {
+                var input = (IInputElement)sender;
+                var current = xs.Invert(args.GetPosition(input).X);
+                var start = xs.Invert(brushStart);
+                return start <= current ? new ChartRange(start, current) : new ChartRange(current, start);
+            }
+            canvas = canvas.OnPointerPressed((sender, args) =>
+            {
+                if (args.ChangedButton != MouseButton.Left) return;
+                brushStart = args.GetPosition((IInputElement)sender).X;
+                brushing = true;
+                ((UIElement)sender).CaptureMouse();
+                _onBrush(CurrentRange(sender, args));
+            }).OnPointerMoved((sender, args) =>
+            {
+                if (brushing) _onBrush(CurrentRange(sender, args));
+            }).OnPointerReleased((sender, args) =>
+            {
+                if (!brushing) return;
+                brushing = false;
+                ((UIElement)sender).ReleaseMouseCapture();
+                _onBrush(CurrentRange(sender, args));
+            });
+        }
+        if (_onReady is not null) canvas = canvas.ConfigureNative(c => _onReady(new ChartHandle<T>((Canvas)c)));
+        var result = (Element)canvas;
+        return _alternateView is null ? result : Charts.WrapAlternateView(result, _alternateView);
+    }
+    private Element AttachPointInteraction(Element point, T item, int index, bool interactive)
+    {
+        if (!interactive) return point;
+        var result = point.ConfigureNative(control =>
+        {
+            control.Focusable = !_disableKeyboard;
+            control.Cursor = Cursors.Hand;
+        });
+        result = result.IsTabStop(!_disableKeyboard);
+        if (_onPoint is not null)
+            result = result.OnTapped((_, _) => _onPoint(item, index));
+        if (!_disableKeyboard && _onPoint is not null)
+            result = result.OnKeyDown((_, args) =>
+            {
+                if (args.Key is Key.Enter or Key.Space)
+                {
+                    _onPoint(item, index);
+                    args.Handled = true;
+                }
+            });
+        if (_focusColor is { } focus)
+        {
+            result = result.OnGotFocus((sender, _) =>
+            {
+                if (sender is Shape shape) { shape.Stroke = new SolidColorBrush(focus); shape.StrokeThickness = 2; }
+            }).OnLostFocus((sender, _) =>
+            {
+                if (sender is Shape shape) { shape.Stroke = Brushes.Transparent; shape.StrokeThickness = 0; }
+            });
+        }
+        return result;
+    }
+    internal static D3Color[] RequireColors(D3Color[] colors)
+    {
+        ArgumentNullException.ThrowIfNull(colors);
+        if (colors.Length == 0) throw new ArgumentException("At least one color is required.", nameof(colors));
+        return [.. colors];
+    }
+    public static implicit operator Element(ChartElement<T> chart) => chart.ToElement();
+}
+
+public sealed class ChartHandle<T>
+{
+    internal ChartHandle(Canvas canvas) { Canvas = canvas; }
+    public Canvas Canvas { get; }
+}
+
+public readonly record struct PieSliceLayout(int Index, double Value, double Fraction, double CentroidX, double CentroidY, double StartAngle, double EndAngle, double InnerRadius, double OuterRadius, D3Color Color);
+public sealed class PieChartElement<T>
+{
+    internal IReadOnlyList<T> Data { get; init; } = [];
+    internal Func<T, double> ValueAccessor { get; init; } = _ => 0;
+    internal Func<T, string>? LabelAccessor { get; init; }
+    private double _width = 400, _height = 300, _innerRadius, _padAngle, _labelOffset = 20;
+    private string? _title, _description; private Brush? _background; private ChartPalette? _palette; private D3Color[]? _colors;
+    private string[]? _seriesNames; private bool _colorOnly; private Element? _alternateView;
+    private Action<PieChartHandle<T>>? _onReady; private Func<T, int, string>? _dataLabel; private Func<T, PieSliceLayout, Element>? _labelView;
+    private Func<T, string>? _labelName; private bool _labelInteractive;
+    public PieChartElement<T> Width(double value) { _width = value; return this; } public PieChartElement<T> Height(double value) { _height = value; return this; }
+    public PieChartElement<T> InnerRadius(double value) { _innerRadius = value; return this; } public PieChartElement<T> PadAngle(double value) { _padAngle = value; return this; }
+    public PieChartElement<T> LabelRadiusOffset(double value) { _labelOffset = value; return this; }
+    public PieChartElement<T> SetColors(params D3Color[] colors) { _colors = ChartElement<T>.RequireColors(colors); return this; } public PieChartElement<T> Palette(ChartPalette palette) { _palette = palette ?? throw new ArgumentNullException(nameof(palette)); return this; }
+    public PieChartElement<T> SeriesNames(params string[] names) { _seriesNames = names ?? throw new ArgumentNullException(nameof(names)); return this; } public PieChartElement<T> ColorOnly() { _colorOnly = true; return this; }
+    public PieChartElement<T> Title(string title) { _title = title; return this; } public PieChartElement<T> Description(string description) { _description = description; return this; }
+    public PieChartElement<T> DataLabel(Func<T, int, string> labeller) { _dataLabel = labeller; return this; }
+    public PieChartElement<T> LabelView(Func<T, PieSliceLayout, Element> render, Func<T, string>? name = null, bool interactive = false) { _labelView = render ?? throw new ArgumentNullException(nameof(render)); _labelName = name; _labelInteractive = interactive; return this; }
+    public PieChartElement<T> OnReady(Action<PieChartHandle<T>> callback) { _onReady = callback; return this; }
+    public PieChartElement<T> AlternateView(Element view) { _alternateView = view ?? throw new ArgumentNullException(nameof(view)); return this; }
+    public PieChartElement<T> ChartBackground(string color) { _background = D3Charts.Brush(color); return this; } public PieChartElement<T> ChartBackground(D3Color color) { _background = D3Charts.Brush(color); return this; } public PieChartElement<T> ChartBackground(Color color) { _background = new SolidColorBrush(color); return this; }
+    public Element ToElement()
+    {
+        ChartingRuntime.Activate();
+        var radius = Math.Max(0, Math.Min(_width, _height) / 2 - 8); var cx = _width / 2; var cy = _height / 2;
+        var colors = _colors ?? (_palette?.Colors.ToArray() ?? D3Charts.Palette.ToArray());
+        if (colors.Length == 0) throw new InvalidOperationException("Pie charts require at least one color.");
+        var arcs = PieGenerator.Generate(Data, ValueAccessor, true, _padAngle); var children = new List<Element>();
+        var total = arcs.Sum(a => Math.Max(0, a.Value));
+        foreach (var (arc, i) in arcs.Select((a, i) => (a, i)))
+        {
+            var color = colors[i % colors.Length]; children.Add(D3ArcPath(arc.StartAngle, arc.EndAngle, cx, cy, _innerRadius, radius, arc.PadAngle, D3Charts.Brush(color), _colorOnly ? null : D3Charts.Brush("#ffffff"), 1));
+            var mid = (arc.StartAngle + arc.EndAngle) / 2; var rr = radius + _labelOffset; var layout = new PieSliceLayout(i, arc.Value, total == 0 ? 0 : arc.Value / total, cx + rr * Math.Sin(mid), cy - rr * Math.Cos(mid), arc.StartAngle, arc.EndAngle, _innerRadius, radius, color);
+            if (_labelView is not null)
+            {
+                var label = _labelView(arc.Data, layout);
+                if (_labelInteractive && _labelName is not null) label = label.AutomationName(_labelName(arc.Data));
+                children.Add(label);
+            }
+            else if (LabelAccessor is not null || _dataLabel is not null) children.Add(Text(layout.CentroidX, layout.CentroidY, LabelAccessor?.Invoke(arc.Data) ?? _dataLabel!(arc.Data, i), 10, ChartForeground));
+        }
+        if (_title is not null) children.Add(Text(8, 4, _title, 14, ChartForeground));
+        if (_seriesNames is { Length: > 0 }) children.AddRange(D3Legend(8, 24, _seriesNames.Select((name, i) => (name, D3Charts.Brush(colors[i % colors.Length])))));
+        var canvas = D3Canvas(_width, _height, [.. children]);
+        if (_background is not null) canvas = canvas with { Background = _background };
+        if (_title is not null) canvas = canvas.AutomationName(_title);
+        if (_description is not null) canvas = canvas.HelpText(_description);
+        if (_onReady is not null) canvas = canvas.ConfigureNative(c => _onReady(new PieChartHandle<T>((Canvas)c)));
+        var result = (Element)canvas;
+        return _alternateView is null ? result : Charts.WrapAlternateView(result, _alternateView);
+    }
+    public static implicit operator Element(PieChartElement<T> chart) => chart.ToElement();
+}
+public sealed class PieChartHandle<T> { internal PieChartHandle(Canvas canvas) { Canvas = canvas; } public Canvas Canvas { get; } }

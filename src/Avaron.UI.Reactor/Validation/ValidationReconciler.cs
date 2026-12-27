@@ -208,27 +208,27 @@ public static class ValidationRuleDsl
         };
     }
 
-    public static void Evaluate(this ValidationRuleElement rule, ValidationContext context)
+    public static void Evaluate(this ValidationRuleElement rule, ValidationContext ctx)
     {
         ArgumentNullException.ThrowIfNull(rule);
-        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(ctx);
         if (rule.AsyncPredicate is not null)
             throw new InvalidOperationException("Use EvaluateAsync for asynchronous rules.");
-        context.RegisterField(rule.Field);
-        context.ApplyOwned(rule.Field, RuleProducer(rule),
+        ctx.RegisterField(rule.Field);
+        ctx.ApplyOwned(rule.Field, RuleProducer(rule),
             rule.Predicate() ? [] : [new ValidationMessage(rule.Field, rule.Message, rule.Severity)]);
     }
 
     public static async Task EvaluateAsync(this ValidationRuleElement rule,
-        ValidationContext context, CancellationToken cancellationToken = default)
+        ValidationContext ctx, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(rule);
-        ArgumentNullException.ThrowIfNull(context);
-        context.RegisterField(rule.Field);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ctx.RegisterField(rule.Field);
         var passed = rule.AsyncPredicate is null
             ? rule.Predicate()
             : await rule.AsyncPredicate().WaitAsync(cancellationToken).ConfigureAwait(false);
-        context.ApplyOwned(rule.Field, RuleProducer(rule), passed ? [] :
+        ctx.ApplyOwned(rule.Field, RuleProducer(rule), passed ? [] :
             [new ValidationMessage(rule.Field, rule.Message, rule.Severity)]);
     }
 

@@ -31,7 +31,7 @@ try {
             'analyzers/dotnet/cs/Avaron.UI.Reactor.Analyzers.dll',
             'buildTransitive/Avaron.UI.Reactor.targets',
             'README.md', 'THIRD-PARTY-NOTICES.md', 'docs/port-status.md',
-            'third-party-licenses/Microsoft.UI.Reactor.MIT.txt',
+            'third-party-licenses/Microsoft.UI.Reactor.MIT.txt', 'third-party-licenses/Reactor.Advanced.txt',
             'third-party-licenses/WPF-Samples.MIT.txt', 'third-party-licenses/Yoga.MIT.txt'
         )) {
             if ($files -cnotcontains $entry) { throw "Missing package entry $entry. Found $files" }
@@ -48,6 +48,17 @@ try {
         $version = $metadata.version
     } finally { $archive.Dispose() }
 
+    $symbols = Join-Path $feed ($file.BaseName + '.snupkg')
+    $archive = [IO.Compression.ZipFile]::OpenRead($symbols)
+    try {
+        if (!$archive.GetEntry('lib/net11.0-windows7.0/Avaron.UI.Reactor.pdb')) { throw 'Missing portable PDB.' }
+        $reader = [IO.StreamReader]::new($archive.GetEntry('Avaron.UI.Reactor.nuspec').Open())
+        try { $symbolInfo = ([xml]$reader.ReadToEnd()).package.metadata } finally { $reader.Dispose() }
+        if ($symbolInfo.repository.commit -ne $commit -or $symbolInfo.version -ne $version -or $symbolInfo.id -cne $metadata.id) {
+            throw 'Symbols and runtime package do not refer to the same revision.'
+        }
+    } finally { $archive.Dispose() }
+
     $root = dotnet msbuild $project -nologo -getProperty:NuGetPackageRoot
     if ($LASTEXITCODE -ne 0) { throw 'Cannot locate the restored WebView2 package.' }
     $web = Join-Path $root.Trim() 'microsoft.web.webview2/1.0.3719.77/microsoft.web.webview2.1.0.3719.77.nupkg'
@@ -58,17 +69,22 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Clean local-only NuGet restore failed.' }
     dotnet build $app -c Release --no-restore $versionArg --nologo
     if ($LASTEXITCODE -ne 0) { throw 'Package consumer build failed.' }
-    $program = Join-Path $consumer 'bin/Release/net11.0-windows/Package.Consumer.dll'
-    $run = Start-Process dotnet -ArgumentList ('"' + $program + '"') -WindowStyle Hidden -PassThru
-    if (!$run.WaitForExit(60000)) { $run.Kill(); throw 'Package consumer timed out.' }
-    if ($run.ExitCode -ne 0) { throw "Package consumer failed with exit code $($run.ExitCode)." }
+    $publish = Join-Path $stage 'published app'
+    dotnet publish $app -c Release --no-build --no-restore --no-self-contained $versionArg -o $publish --nologo
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath (Join-Path $publish 'Strings/en-US/Resources.resw'))) {
+        throw 'Published application is missing its localization resources.'
+    }
+    foreach ($program in @((Join-Path $consumer 'bin/Release/net11.0-windows/Package.Consumer.dll'), (Join-Path $publish 'Package.Consumer.dll'))) {
+        $run = Start-Process dotnet -ArgumentList ('"' + $program + '"') -WindowStyle Hidden -PassThru
+        if (!$run.WaitForExit(60000)) { $run.Kill(); throw 'Package consumer timed out.' }
+        if ($run.ExitCode -ne 0) { throw "Package consumer failed with exit code $($run.ExitCode)." }
+    }
     $bad = dotnet build $app -c Release --no-restore $versionArg -p:ExpectDiagnostic=true --nologo
     if ($LASTEXITCODE -eq 0 -or ($bad -join ' ') -notmatch 'error AVARONREACTORHOOK001') {
         throw "A conditional hook must fail with AVARONREACTORHOOK001. $bad"
     }
-    Write-Host 'Passed isolated installation, UI, generators and analyzer checks.'
+    Write-Host 'Passed isolated installation, publish, UI, generators, analyzer and symbol checks.'
     New-Item -ItemType Directory -Path $out -Force | Out-Null
-    $symbols = Join-Path $feed ($file.BaseName + '.snupkg')
     foreach ($path in @($file.FullName, $symbols)) {
         Copy-Item -LiteralPath $path -Destination $out -Force
         $name = Split-Path $path -Leaf

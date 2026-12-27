@@ -130,6 +130,15 @@ public sealed class InfiniteResource<TItem>
     /// </summary>
     public IReadOnlyList<TItem?> Items { get; private set; } = new ItemsView<TItem>(Array.Empty<TItem?>());
 
+    internal bool IsRowLoaded(int index) => index >= 0 && index < Items.Count && Items[index] is not null;
+
+    internal IEnumerable<KeyValuePair<int, TItem>> LoadedRows()
+    {
+        for (var i = 0; i < Items.Count; i++)
+            if (Items[i] is { } item)
+                yield return new KeyValuePair<int, TItem>(i, item);
+    }
+
     /// <summary>
     /// Returns the item at <paramref name="index"/> or null when the slot is in-flight /
     /// unloaded. Triggers a coalesced fetch when the slot's page is not yet requested,

@@ -36,6 +36,15 @@ internal static class Program
                 await ValidationChecks.RunAsync(host);
                 await ControlChecks.RunAsync(host);
                 await IntlChecks.RunAsync(host);
+                await DockChecks.RunAsync(host);
+                await ChartChecks.RunAsync(host);
+                await ModifierChecks.RunAsync(host);
+                await MarkdownChecks.RunAsync(host);
+                await FormattingChecks.RunAsync(host);
+                await ReferenceChecks.RunAsync(host);
+                await DataGridChecks.RunAsync(host);
+                await CommandPickerChecks.RunAsync(host);
+                await FluentChecks.RunAsync(host);
                 await VerifyPresentation(host);
                 File.WriteAllText(args.Single(), json);
                 result = 0;

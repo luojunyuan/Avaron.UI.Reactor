@@ -15,3 +15,7 @@ The WPF flex layout adapts the Yoga algorithm as ported in the pinned Microsoft.
 ## Microsoft WebView2 and Azure Maps
 
 The WPF adapters reference the separately distributed [Microsoft.Web.WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3719.77). Its license and notices are supplied with that dependency. Applications using the map control load the Azure Maps Web SDK and need their own Azure Maps subscription. No map assets or credentials are bundled.
+
+## Microsoft.UI.Reactor.Advanced
+
+The advanced components adapt code from the same pinned Microsoft.UI.Reactor source. The upstream [third-party notices for md4c, D3 and WinUI.Dock](third-party-licenses/Reactor.Advanced.txt) are included in the runtime package.

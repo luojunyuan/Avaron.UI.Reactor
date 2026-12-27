@@ -13,7 +13,7 @@ public sealed record VirtualListElement : Element
     public double? ItemHeight { get; init; }
     public double EstimatedItemHeight { get; init; } = 40;
     public double Spacing { get; init; }
-    public Action<VirtualListRef>? Ref { get; init; }
+    public new Action<VirtualListRef>? Ref { get; init; }
     public Action<int, int>? OnVisibleRangeChanged { get; init; }
     internal Orientation Axis { get; init; } = Orientation.Vertical;
 }

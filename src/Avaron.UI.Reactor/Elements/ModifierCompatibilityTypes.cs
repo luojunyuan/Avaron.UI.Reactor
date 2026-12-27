@@ -1,0 +1,150 @@
+using System.Windows.Controls;
+using Avaron.UI.Reactor.Animation;
+
+namespace Avaron.UI.Reactor;
+
+// WPF has no direct equivalents for a handful of WinUI descriptor values.
+// Keeping small immutable values in the DSL lets applications retain the
+// preview.19 source shape while the WPF renderer stores or maps the values to
+// attached properties where possible.
+public enum ElementTheme
+{
+    Default,
+    Light,
+    Dark,
+}
+
+public enum AccessibilityView
+{
+    Raw,
+    Control,
+    Content,
+}
+
+public enum AutomationLandmarkType
+{
+    None,
+    Main,
+    Navigation,
+    Search,
+    Form,
+    Custom,
+}
+
+public enum BackdropKind
+{
+    None,
+    Mica,
+    Acrylic,
+    DesktopAcrylic,
+    HostBackdrop,
+}
+
+public enum ElementSoundMode
+{
+    Default,
+    FocusOnly,
+    Off,
+}
+
+public enum PasswordRevealMode
+{
+    Peek,
+    Hidden,
+}
+
+public enum OpticalMarginAlignment
+{
+    None,
+    TrimSideBearings,
+}
+
+public enum TextLineBounds
+{
+    Full,
+    TrimToCapHeight,
+    TrimToBaseline,
+    TrimToBaselineThenCapHeight,
+}
+
+public enum TextReadingOrder
+{
+    Default,
+    UseFlowDirection,
+    DetectFromContent,
+}
+
+/// <summary>WPF storage form for WinUI's transition collection.</summary>
+public sealed class TransitionCollection : List<Transition>
+{
+    public TransitionCollection() { }
+    public TransitionCollection(IEnumerable<Transition> transitions) : base(transitions) { }
+}
+
+/// <summary>Minimal formatter contract used by NumberBox on WPF.</summary>
+public interface INumberFormatter2
+{
+    string Format(double value);
+}
+
+/// <summary>Marker base for platform backdrop factories.</summary>
+public abstract class SystemBackdrop { }
+
+public sealed record BackdropChoice(BackdropKind? Kind, Func<SystemBackdrop>? Factory)
+{
+    public static BackdropChoice Of(BackdropKind kind) => new(kind, null);
+    public static BackdropChoice Of(Func<SystemBackdrop> factory) =>
+        new(null, factory ?? throw new ArgumentNullException(nameof(factory)));
+}
+
+/// <summary>Declarative layout animation settings used by the WPF renderer.</summary>
+public sealed record LayoutAnimationConfig
+{
+    public TimeSpan Duration { get; init; } = TimeSpan.FromMilliseconds(300);
+    public bool UseSpring { get; init; }
+    public float DampingRatio { get; init; } = 0.6f;
+    public float Period { get; init; } = 0.08f;
+    public bool AnimateOffset { get; init; } = true;
+    public bool AnimateSize { get; init; } = true;
+}
+
+/// <summary>WPF approximation of WinUI's ItemsRepeater surface.</summary>
+public class ItemsRepeater : ListBox
+{
+}
+
+/// <summary>Attached semantic data retained when WPF has no matching property.</summary>
+public sealed record AccessibilityModifiers
+{
+    public string? FullDescription { get; init; }
+    public AutomationLandmarkType? LandmarkType { get; init; }
+    public AccessibilityView? AccessibilityView { get; init; }
+    public int? Level { get; init; }
+    public string? LabeledBy { get; init; }
+    public ElementRef? LabeledByRef { get; init; }
+    public IReadOnlyList<ElementRef>? DescribedByRefs { get; init; }
+    public IReadOnlyList<ElementRef>? FlowsToRefs { get; init; }
+    public IReadOnlyList<ElementRef>? FlowsFromRefs { get; init; }
+}
+
+/// <summary>Portable event argument shims for modifier callbacks whose WinUI
+/// event types do not exist on WPF.</summary>
+public sealed class PointerRoutedEventArgs(EventArgs original) : EventArgs
+{
+    public EventArgs Original { get; } = original;
+}
+
+public sealed class HoldingRoutedEventArgs(EventArgs original) : EventArgs
+{
+    public EventArgs Original { get; } = original;
+}
+
+public sealed class CharacterReceivedRoutedEventArgs(string text) : EventArgs
+{
+    public string Text { get; } = text;
+}
+
+public sealed class AccessKeyDisplayRequestedEventArgs(EventArgs original) : EventArgs
+{
+    public EventArgs Original { get; } = original;
+}

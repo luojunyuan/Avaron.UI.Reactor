@@ -245,20 +245,26 @@ public static partial class ElementExtensions
         element with { IsMoreButtonVisible = visible };
     public static ColorPickerElement ColorSpectrumVisible(this ColorPickerElement element, bool visible = true) =>
         element with { IsColorSpectrumVisible = visible };
-    public static ColorPickerElement ColorSliderVisible(this ColorPickerElement element, bool visible = true) =>
+    public static ColorPickerElement ColorSliderVisible(this ColorPickerElement element) =>
+        element.ColorSliderVisible(true);
+    public static ColorPickerElement ColorSliderVisible(this ColorPickerElement element, bool visible) =>
         element with { IsColorSliderVisible = visible };
-    public static ColorPickerElement ColorChannelTextInputVisible(this ColorPickerElement element, bool visible = true) =>
+    public static ColorPickerElement ColorChannelTextInputVisible(this ColorPickerElement element) =>
+        element.ColorChannelTextInputVisible(true);
+    public static ColorPickerElement ColorChannelTextInputVisible(this ColorPickerElement element, bool visible) =>
         element with { IsColorChannelTextInputVisible = visible };
-    public static ColorPickerElement HexInputVisible(this ColorPickerElement element, bool visible = true) =>
+    public static ColorPickerElement HexInputVisible(this ColorPickerElement element) =>
+        element.HexInputVisible(true);
+    public static ColorPickerElement HexInputVisible(this ColorPickerElement element, bool visible) =>
         element with { IsHexInputVisible = visible };
     public static ColorPickerElement ColorSpectrumShape(this ColorPickerElement element, ColorSpectrumShape shape) =>
         element with { ColorSpectrumShape = shape };
     public static ColorPickerElement HueRange(this ColorPickerElement element, int minHue, int maxHue) =>
         element with { MinHue = minHue, MaxHue = maxHue };
-    public static ColorPickerElement SaturationRange(this ColorPickerElement element, int min, int max) =>
-        element with { MinSaturation = min, MaxSaturation = max };
-    public static ColorPickerElement ValueRange(this ColorPickerElement element, int min, int max) =>
-        element with { MinValue = min, MaxValue = max };
+    public static ColorPickerElement SaturationRange(this ColorPickerElement element, int minSaturation, int maxSaturation) =>
+        element with { MinSaturation = minSaturation, MaxSaturation = maxSaturation };
+    public static ColorPickerElement ValueRange(this ColorPickerElement element, int minValue, int maxValue) =>
+        element with { MinValue = minValue, MaxValue = maxValue };
     public static ColorPickerElement IsEnabled(this ColorPickerElement element, bool enabled = true) =>
         element with { IsEnabled = enabled };
     public static ColorPickerElement Set(this ColorPickerElement element, Action<TextBox> configure) =>
@@ -298,6 +304,8 @@ public static partial class ElementExtensions
     public static RichEditBoxElement AcceptsReturn(this RichEditBoxElement element, bool accepts = true) =>
         element with { AcceptsReturn = accepts };
     public static RichEditBoxElement SelectionHighlightColor(this RichEditBoxElement element, Brush brush) =>
+        element with { SelectionHighlightColor = brush };
+    public static RichEditBoxElement SelectionHighlightColor(this RichEditBoxElement element, SolidColorBrush brush) =>
         element with { SelectionHighlightColor = brush };
     public static RichEditBoxElement Set(this RichEditBoxElement element, Action<RichTextBox> configure) =>
         element.ConfigureNative(control => configure((RichTextBox)control));

@@ -8,6 +8,7 @@ namespace Avaron.UI.Reactor;
 public abstract record RichTextInline
 {
     public Brush? Foreground { get; init; }
+    public FontFamily? FontFamily { get; init; }
     public FontWeight? FontWeight { get; init; }
     public FontStyle? FontStyle { get; init; }
     public FontStretch? FontStretch { get; init; }
@@ -75,6 +76,7 @@ public sealed record RichTextBlockElement(string Text) : WpfElement, IChildPrese
                     _ => throw new ArgumentException($"Unsupported inline type {item.GetType()}")
                 };
                 if ((item.Foreground ?? paragraph.Foreground) is { } brush) inline.Foreground = brush;
+                if (item.FontFamily is { } family) inline.FontFamily = family;
                 if ((item.FontSize ?? paragraph.FontSize) is { } size) inline.FontSize = size;
                 if ((item.FontWeight ?? paragraph.FontWeight) is { } weight) inline.FontWeight = weight;
                 if ((item.FontStyle ?? paragraph.FontStyle) is { } style) inline.FontStyle = style;
