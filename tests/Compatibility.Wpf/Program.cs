@@ -43,6 +43,7 @@ internal static class Program
                 await FormattingChecks.RunAsync(host);
                 await ReferenceChecks.RunAsync(host);
                 await DataGridChecks.RunAsync(host);
+                await CommandPickerChecks.RunAsync(host);
                 await VerifyPresentation(host);
                 File.WriteAllText(args.Single(), json);
                 result = 0;
