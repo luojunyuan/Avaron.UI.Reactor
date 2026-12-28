@@ -87,8 +87,9 @@ internal static class DesktopChecks
         mutation.Reset();
         await host.WaitForIdleAsync();
         if (mutation.IsPending || mutation.LastResult != 0) throw new Exception("Mutation reset failed.");
-        if (Accelerator(VirtualKey.K, VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu)
-            is not { Key: Key.K, Modifiers: ModifierKeys.Control | ModifierKeys.Alt })
+        var chord = Accelerator(VirtualKey.K, VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu);
+        if (chord is not { Key: VirtualKey.K, Modifiers: VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu } ||
+            chord != Accelerator(Key.K, ModifierKeys.Control | ModifierKeys.Alt))
             throw new Exception("Virtual key mapping failed.");
 
         host.Mount(_ => ScrollView(TextBlock("example").Height(450)).ZoomMode(ScrollingZoomMode.Enabled)
