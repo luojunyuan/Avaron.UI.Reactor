@@ -578,7 +578,8 @@
     "source": "src/Reactor/Core/Element.cs",
     "scope": [
       "Core/", "Elements/", "Collections/", "Controls/", "Diagnostics/ReactorHostControl.cs",
-      "Advanced/Charting/", "Advanced/Markdown/MarkdownEnums.cs", "Advanced/Win2D/", "Advanced/Docking/DockManager.cs",
+      "Advanced/Charting/", "Advanced/Markdown/MarkdownEnums.cs", "Advanced/Markdown/MarkdownBuilder.cs",
+      "Advanced/Win2D/", "Advanced/Docking/DockManager.cs",
       "Hosting/", "Navigation/", "Validation/", "Animation/", "Layout/", "Media/"
     ],
     "contracts": [
