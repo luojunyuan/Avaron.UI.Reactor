@@ -1,5 +1,24 @@
 # preview.19 签名差异与处理决定
 
+## PREVIEW19-BRIDGE-001 复核入口
+
+产品提交 `0c73e40`，测试基点 `bc2f947`。原差异中的 237 条签名不同、34 条缺失均已逐行对照。运行 `.\verify.cmd full` 后，7,791 条声明的 `shape` 均为 `match`，27 组双端观察符合固定预期。8,104 条总记录中已有 44 条独立复核，8,060 条待复核，例外为 0。本轮没有新增验收决定，也没有替换签名基线。
+
+1. 用 [271 条复核清单](preview19-luna.csv) 的 `Line` 定位锁定版 `skills/reactor.api.txt`。用 `git diff bc2f947 0c73e40 -- src/Avaron.UI.Reactor` 隔离产品改动。CSV 保存本轮结果。最新结果以 `artifacts/compatibility/report.json` 的 `rows` 为准。
+2. 从仓库根目录运行文末的双端命令，再执行 `.\tools\verify-instruments.ps1` 检查比较器。签名比较会省略类型命名空间，不能据此推断 WinRT 类型身份、程序集兼容性或行为一致。
+3. 先复核 P1 的 34 条调用，再按 P2 的控件与宿主功能核对 119 条平台映射，最后核对 P3 的 118 条声明。逐项记录上游行号、最小调用、两端结果和未决差异。待补场景或未分配的条目仍须按[移植手册](port-status.md)处理。
+
+[共享场景](../tests/Compatibility.Shared/Preview19Calls.cs) 对比命令、记录复制、相等性、构造、行内字体和图表等 19 个值。[WPF 补充检查](../tests/Compatibility.Wpf/Preview19AdapterChecks.cs) 覆盖 40 个 Set 挂载、文件和位图往返、队列、XAML 查找、缓动、连续导航及卸载。后者只验证 WPF。仍需独立核对跨进程拖放、真实设备和不同 DPI 的窗口、第三方 XAML 组件及完整动画效果。
+
+### 旧 WPF 调用迁移
+
+- 具名参数改为 `command → cmd`、`control → ctrl`、`ChartBackground(color) → ChartBackground(background)`、D3 颜色重载 `Brush(color) → Brush(c)`、`index → seriesIndex`、`Fmt/Gray(value) → Fmt/Gray(v)`。透明度 0.5 现在得到 127。
+- `WpfAdapters` 下的回调对象把操作转到实际 WPF 控件，可经 `Native` 取回控件。重载同时可用时优先原生 WPF 回调。事件包装器保留 `Original`，按键使用 `VirtualKey`。宿主、合成器、XAML 和拖放均使用本地实现，直接使用微软平台专有类型的调用须调整。
+- `GetFilesAsync` 与 `GetBitmapAsync` 现在返回存储项和流引用。需要旧类型时调用 `GetFilePathsAsync` 与 `GetBitmapSourceAsync`。同步读取可显式指定 `out IReadOnlyList<string>` 或 `out BitmapSource`。WPF 文件传输依赖本地路径，流引用按快照读取，跨进程延迟提供仍需单测。
+- `RichTextInline.FontFamily` 使用字体名称。选区颜色使用 `SolidColorBrush`。枚举旧别名 `Acrylic` 和 `HostBackdrop` 分别迁移到 `AcrylicThin` 和 `MicaAlt`。99 个记录增加了在本类型声明的相等入口，分派给记录相等实现。14 个继承属性转发到原有状态。
+
+## 改动前的分析快照
+
 本次对照 WPF 代码 `8eedda9` 和微软提交 `2a8138ba741b0c8f300f6346802bd551aa415f98`。在 Windows x64 上使用 .NET SDK 11.0.101。先处理 **34 条已复现的源码编译问题**，其中 32 条在原报告中有同名候选。仅筛选 `missing` 会漏掉它们。
 
 | 优先级 | 处理依据 | different | missing | 合计 |
@@ -38,7 +57,7 @@
 
 另按索引中的接收类型逐项编译了 99 个 `item.Equals(other)` 调用（`other` 的静态类型为 `Element`）和 32 个 `item.Set(configure: _ => { })` 调用，两端均通过。仍需核对实际分派、相等结果、哈希，以及回调中访问具体平台属性时的差异。P2、P3 没有获得批量验收。
 
-## 复现编译差异
+## 复跑共享编译检查
 
 先从仓库根目录完成 `.\verify.cmd full`。下列独立样例使用本次生成的 Debug 程序集，只做编译，不执行回调，也不加入日常解决方案。
 
@@ -47,4 +66,4 @@ dotnet build docs/preview19-calls/Calls.csproj -p:HostUI=WinUI
 dotnet build docs/preview19-calls/Calls.csproj -p:HostUI=Wpf
 ```
 
-在上述快照中，WinUI 成功，WPF 返回非零并报告表中的 34 处错误。先排除程序集缺失和引用错误。修复后按具体调用检查错误是否消失，不以保留某个错误总数为目标。
+在原快照中，WinUI 成功，WPF 报告表中的 34 处错误。当前 [Calls.cs](preview19-calls/Calls.cs) 和 [Related.cs](preview19-calls/Related.cs) 在两端均应编译成功，合计覆盖这 34 处调用、99 个相等入口和 32 个原生控件回调。
