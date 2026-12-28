@@ -1,4 +1,8 @@
 {
+  "preview19.calls": [
+    "sync,async,override", "True", "1/2/2/7", "True", "True", "True", "False", "True", "True",
+    "Arial", "clear", "127/32/64/128", "255/81", "255", "1.2k", "31/119/180", "Dash1_1", "Hexagon", "528140"
+  ],
   "state.persistence": ["1024/2/8", "True:1:False:True:2", "removed:1:False", "ArgumentException", "set", "ArgumentException", "trim:2:6", "pressure:4:2", "recent:True:False", "disposed:0:False"],
   "state.descriptors": ["next:5:next:True", "False:False:False", "19/Center/Wrap/2/5", "Auto,2*,12.5|*,0", "invalid"],
   "state.search": ["Idle::-", "Results:one:-", "Error:one:broken", "Results:two:broken", "Empty::broken", "Idle::broken", "Results:three:broken", "Idle::broken"],

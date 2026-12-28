@@ -24,6 +24,8 @@
     <ProjectReference Include="../../upstream/Microsoft.UI.Reactor/src/Reactor.Advanced/Reactor.Advanced.csproj" />
     <Using Include="Microsoft.UI.Reactor.Controls" Alias="SearchApi" />
     <Using Include="Microsoft.UI.Reactor.Charting.D3" />
+    <Using Include="Microsoft.UI.Reactor.Charting.D3Charts" Alias="ChartHelpers" />
+    <Using Include="Microsoft.UI.Reactor.Core.CommandBindings" Alias="SharedCommands" />
     <Using Include="Microsoft.UI.Reactor.Markdown" />
     <Using Include="Microsoft.UI.Reactor.Controls.MaskEngine" Alias="MaskEngine" />
     <Using Include="Microsoft.UI.Reactor.Controls" Alias="GridControls" />

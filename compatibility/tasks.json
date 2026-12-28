@@ -395,5 +395,198 @@
     "contracts": ["Factories | FitParent(Func<double, double, Element> render, FitParentOptions options = null) → Element"],
     "observations": ["layout.fitparent"],
     "limits": "核对即时、去抖与节流后的最终提交尺寸和卸载。中间测量次数、精确时序和缩放画面另验。"
+  },
+  {
+    "id": "COMMAND-NAMES-001",
+    "goal": "用 cmd 具名调用 Invoke 和 EffectiveCallback，比较同步、异步和显式用户回调的优先级。",
+    "source": "src/Reactor/Core/CommandBindings.cs",
+    "scope": [
+      "Core/V1Protocol/CommandBindings.cs"
+    ],
+    "contracts": [
+      "Public types | static class CommandBindings | EffectiveCallback(Delegate userCallback, Command cmd) → Delegate",
+      "Public types | static class CommandBindings | Invoke(Command cmd) → void"
+    ],
+    "observations": [],
+    "limits": "保留位置调用。旧 WPF 具名参数 command 的迁移需说明。"
+  },
+  {
+    "id": "DESCRIPTOR-NAMES-001",
+    "goal": "用 ctrl 具名调用 Update，核对属性更新和事件只订阅一次。",
+    "source": "src/Reactor/Core/V1Protocol/Descriptor/DescriptorHandler.cs",
+    "scope": [
+      "Core/V1Protocol/Descriptor/DescriptorHandler.cs"
+    ],
+    "contracts": [
+      "Public types | class DescriptorHandler<TElement, TControl> | Update(UpdateContext ctx, TElement oldEl, TElement newEl, TControl ctrl) → void"
+    ],
+    "observations": [],
+    "limits": "核对具体类型与接口调用的差别，不改变更新顺序。"
+  },
+  {
+    "id": "CHART-BACKGROUND-001",
+    "goal": "用 background 分别调用普通图和饼图的三个重载，对照返回对象、颜色和透明度。",
+    "source": "src/Reactor.Advanced/Charting/Charts.cs",
+    "scope": [
+      "Advanced/Charting/Charts.cs"
+    ],
+    "contracts": [
+      "Advanced public types | class ChartElement<T> | ChartBackground(Color background) → ChartElement<T>",
+      "Advanced public types | class ChartElement<T> | ChartBackground(D3Color background) → ChartElement<T>",
+      "Advanced public types | class ChartElement<T> | ChartBackground(string background) → ChartElement<T>",
+      "Advanced public types | class PieChartElement<T> | ChartBackground(Color background) → PieChartElement<T>",
+      "Advanced public types | class PieChartElement<T> | ChartBackground(D3Color background) → PieChartElement<T>",
+      "Advanced public types | class PieChartElement<T> | ChartBackground(string background) → PieChartElement<T>"
+    ],
+    "observations": [],
+    "limits": "两端原生 Color 类型分别导入，签名通过后仍需核对图表背景的模拟透明与真实透明。"
+  },
+  {
+    "id": "CHART-HELPERS-001",
+    "goal": "对齐 c、v、seriesIndex 的具名调用，核对半透明画刷、负序号、灰度默认值和数字格式。",
+    "source": "src/Reactor.Advanced/Charting/D3Charts.cs",
+    "scope": [
+      "Advanced/Charting/D3Charts.cs"
+    ],
+    "contracts": [
+      "Advanced public types | static class D3Charts | Brush(D3Color c) → SolidColorBrush",
+      "Advanced public types | static class D3Charts | Brush(D3Color c, double opacity) → SolidColorBrush",
+      "Advanced public types | static class D3Charts | ChartSeries(int seriesIndex) → SolidColorBrush",
+      "Advanced public types | static class D3Charts | ChartSeriesDash(int seriesIndex) → DashStyle",
+      "Advanced public types | static class D3Charts | ChartSeriesMarker(int seriesIndex) → MarkerShape",
+      "Advanced public types | static class D3Charts | Fmt(double v) → string",
+      "Advanced public types | static class D3Charts | Gray(byte v, byte alpha = 255) → SolidColorBrush"
+    ],
+    "observations": [],
+    "limits": "只对齐接收 D3Color 的 Brush 重载，保留字符串重载的 color 参数名。另测 opacity 为 0.5 时的字节值。"
+  },
+  {
+    "id": "FLYOUT-SET-001",
+    "goal": "验证 Flyout.Set 在打开、重开、配置替换及卸载时作用于实际弹出层。",
+    "source": "src/Reactor/Elements/ElementExtensions.cs",
+    "scope": [
+      "Elements/FluentModifiers.cs",
+      "Elements/Popups.cs"
+    ],
+    "contracts": [
+      "Modifiers | FlyoutElement.Set(Action<Flyout> configure) → FlyoutElement"
+    ],
+    "observations": [],
+    "limits": "区分 Anchor、弹层和内容，验证重挂载不保留旧回调。"
+  },
+  {
+    "id": "COLLECTION-SET-001",
+    "goal": "对照 ItemsView 及四种泛型模板集合的 Set 顺序、目标类型、重绘和回收。",
+    "source": "src/Reactor/Elements/ElementExtensions.cs",
+    "scope": [
+      "Elements/FluentModifiers.cs",
+      "Collections/TemplatedCollectionElements.cs",
+      "Collections/TreeElements.cs"
+    ],
+    "contracts": [
+      "Modifiers | ItemsViewElement<T>.Set<T>(Action<ItemsView> configure) → ItemsViewElement<T>",
+      "Modifiers | TemplatedFlipViewElement<T>.Set<T>(Action<FlipView> configure) → TemplatedFlipViewElement<T>",
+      "Modifiers | TemplatedGridViewElement<T>.Set<T>(Action<GridView> configure) → TemplatedGridViewElement<T>",
+      "Modifiers | TemplatedListViewElement<T>.Set<T>(Action<ListView> configure) → TemplatedListViewElement<T>",
+      "Modifiers | TemplatedTreeViewElement<T>.Set<T>(Action<TreeView> configure) → TemplatedTreeViewElement<T>"
+    ],
+    "observations": [],
+    "limits": "先验证实际控件类型，平台特有 API 分开记录。"
+  },
+  {
+    "id": "LAZY-SET-001",
+    "goal": "验证横向与纵向延迟列表对滚动宿主的 Set 调用，覆盖模板重建和卸载。",
+    "source": "src/Reactor/Elements/ElementExtensions.cs",
+    "scope": [
+      "Elements/FluentModifiers.cs",
+      "Collections/TemplatedCollectionElements.cs"
+    ],
+    "contracts": [
+      "Modifiers | LazyHStackElement<T>.Set<T>(Action<ScrollViewer> configure) → LazyHStackElement<T>",
+      "Modifiers | LazyVStackElement<T>.Set<T>(Action<ScrollViewer> configure) → LazyVStackElement<T>"
+    ],
+    "observations": [],
+    "limits": "不能以 SetRepeater 代替 Set，验证滚动模板替换和回收。"
+  },
+  {
+    "id": "LAYOUT-CHILDREN-001",
+    "goal": "核对七类布局的 Children 数组赋值、with 复制、原对象保留、重排和渲染一致性。",
+    "source": "src/Reactor/Core/Element.cs",
+    "scope": [
+      "Core/Element.cs",
+      "Collections/AdditionalCollectionLayouts.cs",
+      "Collections/FlexElements.cs",
+      "Collections/LayoutElements.cs",
+      "Elements/Composition.cs"
+    ],
+    "contracts": [
+      "Public types | record CanvasElement | Element[] Children { get; init; }",
+      "Public types | record FlexElement | Element[] Children { get; init; }",
+      "Public types | record GridElement | Element[] Children { get; init; }",
+      "Public types | record GroupElement | Element[] Children { get; init; }",
+      "Public types | record RelativePanelElement | Element[] Children { get; init; }",
+      "Public types | record StackElement | Element[] Children { get; init; }",
+      "Public types | record WrapGridElement | Element[] Children { get; init; }"
+    ],
+    "observations": [],
+    "limits": "基类 Children 和具体类型的数据必须一致，不引入两份可分离的子元素状态。"
+  },
+  {
+    "id": "FRAME-CTOR-001",
+    "goal": "核对 FrameElement 的显式无参构造、泛型 new()、反射创建及初始导航状态。",
+    "source": "src/Reactor/Core/Element.cs",
+    "scope": [
+      "Collections/NavigationElements.cs"
+    ],
+    "contracts": [
+      "Public types | record FrameElement | new()"
+    ],
+    "observations": [],
+    "limits": "保留现有页面类型与导航参数的构造路径。"
+  },
+  {
+    "id": "NUMBERBOX-FORMATTER-001",
+    "goal": "验证 NumberFormatter 属性与同名扩展方法对格式的覆盖、复制、清空和失焦解析。",
+    "source": "src/Reactor/Core/Element.cs",
+    "scope": [
+      "Controls/WpfInputControls.cs",
+      "Elements/ModifierExtensions.cs",
+      "Elements/ModifierRuntime.cs"
+    ],
+    "contracts": [
+      "Public types | record NumberBoxElement | INumberFormatter2 NumberFormatter { get; init; }"
+    ],
+    "observations": [],
+    "limits": "同名扩展方法不能替代属性赋值，另验受控与非受控输入。"
+  },
+  {
+    "id": "RICHTEXT-FONT-001",
+    "goal": "验证行内 FontFamily 的字符串赋值、复制、清除和字体继承，核对 WPF 原生字体映射。",
+    "source": "src/Reactor/Core/Element.cs",
+    "scope": [
+      "Elements/RichText.cs"
+    ],
+    "contracts": [
+      "Public types | record RichTextInline | string FontFamily { get; init; }"
+    ],
+    "observations": [],
+    "limits": "先核对现有 FontFamily 对象调用的迁移路径，不扩大到全部文本控件。"
+  },
+  {
+    "id": "PREVIEW19-BRIDGE-001",
+    "goal": "统一处理 preview.19 的跨控件声明与调用，分别记录严格签名和平台行为。各子任务保留独立复核边界。",
+    "source": "src/Reactor/Core/Element.cs",
+    "scope": [
+      "Core/", "Elements/", "Collections/", "Controls/", "Diagnostics/ReactorHostControl.cs",
+      "Advanced/Charting/", "Advanced/Markdown/MarkdownEnums.cs", "Advanced/Win2D/", "Advanced/Docking/DockManager.cs",
+      "Hosting/", "Navigation/", "Validation/", "Animation/", "Layout/", "Media/"
+    ],
+    "contracts": [
+      "Public types | record Element | ElementExtras Extensions { get; }",
+      "Public types | record BackdropChoice | BackdropKind? Kind { get; }",
+      "Public types | record BackdropChoice | Func<SystemBackdrop> Factory { get; }"
+    ],
+    "observations": ["preview19.calls"],
+    "limits": "对照具名调用、记录复制、字体、颜色、构造与命令。原生窗口、路由事件、输入设备等需要独立复核。"
   }
 ]

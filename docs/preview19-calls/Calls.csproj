@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows10.0.22621.0</TargetFramework>
+    <HostUI Condition="'$(HostUI)' == ''">WinUI</HostUI>
+    <UseWPF Condition="'$(HostUI)' == 'Wpf'">true</UseWPF>
+    <DefineConstants Condition="'$(HostUI)' == 'WinUI'">$(DefineConstants);WINUI</DefineConstants>
+    <WinUIPlatform Condition="'$(NETCoreSdkRuntimeIdentifier)' == 'win-arm64'">ARM64</WinUIPlatform>
+    <WinUIPlatform Condition="'$(WinUIPlatform)' == ''">x64</WinUIPlatform>
+    <Outputs>../../tests/Compatibility.WinUI/bin/$(WinUIPlatform)/Debug/$(TargetFramework)/$(NETCoreSdkRuntimeIdentifier)</Outputs>
+    <WpfOutputs>../../tests/Compatibility.Wpf/bin/Debug/net11.0-windows</WpfOutputs>
+    <IsPackable>false</IsPackable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(HostUI)' == 'WinUI'">
+    <Reference Include="$(Outputs)/Microsoft.UI.Reactor.dll" />
+    <Reference Include="$(Outputs)/Microsoft.UI.Reactor.Advanced.dll" />
+    <Reference Include="$(Outputs)/WinRT.Runtime.dll" />
+    <Reference Include="$(Outputs)/Microsoft.WinUI.dll" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(HostUI)' == 'Wpf'">
+    <Reference Include="$(WpfOutputs)/Avaron.UI.Reactor.dll" />
+    <Reference Include="$(WpfOutputs)/Microsoft.Web.WebView2.*.dll" />
+  </ItemGroup>
+  <Target Name="CheckProbeInputs" BeforeTargets="ResolveReferences">
+    <Error Condition="'$(HostUI)' != 'WinUI' and '$(HostUI)' != 'Wpf'" Text="Select -p:HostUI=WinUI or -p:HostUI=Wpf." />
+    <Error Condition="('$(HostUI)' == 'WinUI' and !Exists('$(Outputs)/Microsoft.UI.Reactor.Advanced.dll')) or ('$(HostUI)' == 'Wpf' and !Exists('$(WpfOutputs)/Avaron.UI.Reactor.dll'))"
+           Text="Run verify.cmd full from the repository root to build both hosts." />
+  </Target>
+</Project>

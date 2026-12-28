@@ -10,9 +10,27 @@ internal record Row(Entry Entry, string Delta, string Shape, string[] Candidates
 
 internal static class Report
 {
+    private sealed record GapGroup(string Priority, string Category, string Finding, string Action,
+        int[] Different, int[] Missing);
+    private sealed record GapMap(string Commit, string IndexBlob, GapGroup[] Groups);
+
+    // Review notes describe the pinned upstream lines. They never affect matching or acceptance.
+    private static Dictionary<(int Line, string Shape), GapGroup> ReadGapGroups(Pin target)
+    {
+        var map = Contracts.Read<GapMap>("compatibility/signature-triage.json");
+        var groups = new Dictionary<(int, string), GapGroup>();
+        if (map.Commit != target.Commit || map.IndexBlob != target.IndexBlob) return groups;
+        foreach (var group in map.Groups)
+        {
+            foreach (int line in group.Different) groups.Add((line, "different"), group);
+            foreach (int line in group.Missing) groups.Add((line, "missing"), group);
+        }
+        return groups;
+    }
+
     // Keep one row per active declaration, including overloads. The source index
     // is versioned upstream data, so quote spreadsheet cells and guard formulas.
-    private static void WriteSignatureGaps(string path, IEnumerable<Row> current)
+    private static void WriteSignatureGaps(string path, IEnumerable<Row> current, Pin target)
     {
         static string Cell(string? value)
         {
@@ -21,14 +39,17 @@ internal static class Report
                 value = "'" + value;
             return "\"" + value.Replace("\"", "\"\"") + "\"";
         }
+        var groups = ReadGapGroups(target);
         using var csv = new StreamWriter(path, false, new UTF8Encoding(true));
-        csv.WriteLine("Section,Status,Owner,Upstream signature,WPF candidates,Source,Line,Task");
+        csv.WriteLine("Section,Status,Owner,Upstream signature,WPF candidates,Source,Line,Task,Priority,Category,Finding,Action");
         foreach (var row in current.Where(r => r.Shape is "missing" or "different"))
         {
             var e = row.Entry;
+            var group = e.Path == Baseline.Index ? groups.GetValueOrDefault((e.Line, row.Shape)) : null;
             csv.WriteLine(string.Join(",", Cell(e.Section), Cell(row.Shape), Cell(e.Owner),
                 Cell(e.Signature), Cell(string.Join(" / ", row.Candidates)), Cell(e.Path),
-                e.Line.ToString(System.Globalization.CultureInfo.InvariantCulture), Cell(row.TaskId)));
+                e.Line.ToString(System.Globalization.CultureInfo.InvariantCulture), Cell(row.TaskId),
+                Cell(group?.Priority ?? "unclassified"), Cell(group?.Category), Cell(group?.Finding), Cell(group?.Action)));
         }
     }
 
@@ -89,7 +110,7 @@ internal static class Report
         };
         string json = JsonSerializer.Serialize(result, Contracts.Json);
         File.WriteAllText(Path.Combine(output, "report.json"), json);
-        WriteSignatureGaps(Path.Combine(output, "signature-gaps.csv"), current);
+        WriteSignatureGaps(Path.Combine(output, "signature-gaps.csv"), current, baseline.Target);
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("PortVerifier.Dashboard.html")!;
         using var reader = new StreamReader(stream);
         var page = reader.ReadToEnd().Replace("<!--REPORT-->", json)

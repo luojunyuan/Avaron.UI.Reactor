@@ -16,6 +16,8 @@
     <Compile Include="../Compatibility.Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <Using Include="Avaron.UI.Reactor" />
     <Using Include="Avaron.UI.Reactor.Charting.D3" />
+    <Using Include="Avaron.UI.Reactor.Charting.D3Charts" Alias="ChartHelpers" />
+    <Using Include="Avaron.UI.Reactor.Core.CommandBindings" Alias="SharedCommands" />
     <Using Include="Avaron.UI.Reactor.Advanced.Markdown" />
     <Using Include="Avaron.UI.Reactor.Controls" Alias="GridControls" />
     <Using Include="Avaron.UI.Reactor.Data" Alias="GridData" />
