@@ -182,7 +182,10 @@ public sealed partial class Reconciler
             return node;
         }
 
-        PatchControl(node.Control, element, isNew ? null : previousElement);
+        if (element is NativeControlElement native)
+            PatchNativeControl(node, native, isNew ? null : previousElement as NativeControlElement, parentContext);
+        else
+            PatchControl(node.Control, element, isNew ? null : previousElement);
         if (element is ErrorBoundaryElement boundary)
         {
             node.BoundaryContext = parentContext;
@@ -562,9 +565,6 @@ public sealed partial class Reconciler
                 }
                 break;
 
-            case NativeControlElement nativeElement:
-                PatchNativeControl(control, nativeElement, previousElement as NativeControlElement);
-                break;
         }
     }
 
@@ -823,11 +823,76 @@ public sealed partial class Reconciler
         }
     }
 
-    private void PatchNativeControl(
-        FrameworkElement control,
-        NativeControlElement element,
-        NativeControlElement? previousElement)
+    // Slot visuals belong to the native property, never to the normal Content/Items list.
+    // ProtocolChildScope also follows changes of a nested component's root between parent renders.
+    private void PresentSlot(MountedNode node, object property, WpfElementSlot slot, RenderContext? context)
     {
+        var slots = node.Presenters ??= [];
+        if (!slots.TryGetValue(property, out var presenter))
+        {
+            // A child previously supplied via children belongs to the outgoing render.
+            // Don't let SetCurrentValue preserve it as the property's native default.
+            if (property is DependencyProperty dp && node.Control.ReadLocalValue(dp) is UIElement previous &&
+                node.Children.Any(child => ReferenceEquals(child.Control, previous)))
+                node.Control.ClearValue(dp);
+            if (property is PropertyInfo { Name: nameof(Decorator.Child) } &&
+                node.Control is Decorator { Child: { } child } decorator &&
+                node.Children.Any(item => ReferenceEquals(item.Control, child)))
+                decorator.Child = null;
+            slots.Add(property, presenter = new NativePresenter(node.Control, property));
+        }
+
+        var visual = presenter.Visual is null && slot.Child is null ? null :
+            node.ProtocolChildren.Reconcile(this, presenter.Visual, slot.Child, context, presenter.Write);
+        presenter.Write(visual ?? (object?)slot.Text);
+    }
+
+    internal sealed class NativePresenter(FrameworkElement control, object property)
+    {
+        private object? _written;
+        private object? _prior;
+        internal UIElement? Visual => _written as UIElement;
+
+        internal void Write(object? value)
+        {
+            if (property is DependencyProperty dp)
+            {
+                // Preserve local values, bindings, dynamic resources and style lookup.
+                if (!Equals(control.GetValue(dp), value))
+                    control.SetCurrentValue(dp, value);
+            }
+            else
+            {
+                var clr = (PropertyInfo)property;
+                var current = clr.GetValue(control);
+                if (!ReferenceEquals(current, _written)) _prior = current;
+                if (!Equals(current, value)) clr.SetValue(control, value);
+            }
+            _written = value;
+        }
+
+        internal void Restore()
+        {
+            if (property is DependencyProperty dp)
+            {
+                // Invalidation drops SetCurrentValue's overlay. ClearValue would erase
+                // the constructor's local value or a binding installed by the control.
+                if (ReferenceEquals(control.GetValue(dp), _written) &&
+                    DependencyPropertyHelper.GetValueSource(control, dp).IsCurrent)
+                    control.InvalidateProperty(dp);
+            }
+            else if (property is PropertyInfo clr && ReferenceEquals(clr.GetValue(control), _written))
+                clr.SetValue(control, _prior);
+        }
+    }
+
+    private void PatchNativeControl(
+        MountedNode node,
+        NativeControlElement element,
+        NativeControlElement? previousElement,
+        RenderContext? context)
+    {
+        var control = node.Control;
         var state = GetEventState(control);
         state.IsPatching = true;
         try
@@ -846,34 +911,61 @@ public sealed partial class Reconciler
                 .ToDictionary(static item => item.Property, static item => item.Value)
                 ?? new Dictionary<DependencyProperty, object?>();
 
+            var hasContentChild = element.Items.Count > 0 && control is ContentControl;
+            var hasDecoratorChild = element.Items.Count > 0 && control is Decorator;
+            if (node.Presenters is { Count: > 0 } presenters)
+            {
+                foreach (var (property, presenter) in presenters.ToArray())
+                {
+                    bool keep = property is DependencyProperty dp
+                        ? nextProperties.GetValueOrDefault(dp) is WpfElementSlot &&
+                            !(hasContentChild && dp == ContentControl.ContentProperty)
+                        : nextClrProperties.GetValueOrDefault((PropertyInfo)property) is WpfElementSlot &&
+                            !(hasDecoratorChild && ((PropertyInfo)property).Name == nameof(Decorator.Child));
+                    if (keep) continue;
+                    presenter.Restore();
+                    if (presenter.Visual is { } visual)
+                        node.ProtocolChildren.Reconcile(this, visual, null, context);
+                    presenters.Remove(property);
+                }
+            }
+
             if (previousElement is not null)
             {
-                foreach (var previous in previousElement.Properties)
+                // Retire values assigned by the old factory before a presenter takes over.
+                // Values supplied by the control itself must survive that transition.
+                foreach (var (dp, previous) in previousProperties)
                 {
-                    if (!nextProperties.ContainsKey(previous.Property) &&
-                        !ReferenceEquals(control.ReadLocalValue(previous.Property), DependencyProperty.UnsetValue))
-                    {
-                        control.ClearValue(previous.Property);
-                    }
+                    if (previous is WpfElementSlot) continue;
+                    if (nextProperties.TryGetValue(dp, out var next) &&
+                        (next is not WpfElementSlot || !IsNativeDependencyPropertyValueCurrent(control, dp, previous)))
+                        continue;
+                    if (!ReferenceEquals(control.ReadLocalValue(dp), DependencyProperty.UnsetValue))
+                        control.ClearValue(dp);
                 }
 
                 var defaults = _clrPropertyDefaults.GetValue(control, static _ => new Dictionary<PropertyInfo, object?>());
                 foreach (var previous in previousElement.ClrProperties)
                 {
-                    if (!nextClrProperties.ContainsKey(previous.Property) &&
-                        defaults.TryGetValue(previous.Property, out var defaultValue))
-                    {
+                    if (previous.Value is WpfElementSlot) continue;
+                    if (nextClrProperties.TryGetValue(previous.Property, out var next) &&
+                        (next is not WpfElementSlot || !Equals(previous.Property.GetValue(control), previous.Value)))
+                        continue;
+                    if (defaults.TryGetValue(previous.Property, out var defaultValue))
                         previous.Property.SetValue(control, defaultValue);
-                    }
                 }
             }
 
-            var hasContentChild = element.Items.Count > 0 &&
-                (control is ContentControl or Decorator);
             foreach (var property in nextProperties)
             {
                 if (hasContentChild && property.Key == ContentControl.ContentProperty)
                 {
+                    continue;
+                }
+
+                if (property.Value is WpfElementSlot slot)
+                {
+                    PresentSlot(node, property.Key, slot, context);
                     continue;
                 }
 
@@ -890,15 +982,16 @@ public sealed partial class Reconciler
             var clrDefaults = _clrPropertyDefaults.GetValue(control, static _ => new Dictionary<PropertyInfo, object?>());
             foreach (var property in nextClrProperties)
             {
+                if (hasDecoratorChild && property.Key.Name == nameof(Decorator.Child)) continue;
                 if (!clrDefaults.ContainsKey(property.Key))
                 {
                     clrDefaults.Add(property.Key, property.Key.GetValue(control));
                 }
 
-                if (!Equals(property.Key.GetValue(control), property.Value))
-                {
+                if (property.Value is WpfElementSlot slot)
+                    PresentSlot(node, property.Key, slot, context);
+                else if (!Equals(property.Key.GetValue(control), property.Value))
                     property.Key.SetValue(control, property.Value);
-                }
             }
 
             if (control is Grid grid && (element.GridRows is not null || element.GridColumns is not null))
@@ -1185,7 +1278,7 @@ public sealed partial class Reconciler
     private static IEnumerable<MountedNode> Enumerate(MountedNode root)
     {
         yield return root;
-        foreach (var child in root.Children)
+        foreach (var child in root.Children.Concat(root.ProtocolChildren.Nodes))
         {
             foreach (var descendant in Enumerate(child))
             {
@@ -1574,6 +1667,11 @@ public sealed partial class Reconciler
         if (node.Control is TextBox releasedTextBox)
             TextInputFormattingRuntime.Clear(releasedTextBox);
 
+        if (node.Presenters is { } presenters)
+        {
+            foreach (var presenter in presenters.Values) presenter.Restore();
+            presenters.Clear();
+        }
         node.ProtocolChildren.Release(this);
         node.Children.Clear();
         if (node.Control is { } releasedControl && _eventStates.TryGetValue(releasedControl, out var state))
@@ -1770,6 +1868,7 @@ public sealed partial class Reconciler
         public Element Element { get; set; } = element;
         internal Core.V1Protocol.IHandlerEntry? ProtocolHandler { get; init; }
         internal ProtocolChildScope ProtocolChildren { get; } = new();
+        public Dictionary<object, NativePresenter>? Presenters { get; set; }
         public List<MountedNode> Children { get; set; } = [];
         public Component? Component { get; set; }
         public RenderContext? ComponentContext { get; set; }

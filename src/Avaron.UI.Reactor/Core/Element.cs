@@ -395,6 +395,18 @@ public sealed record ScrollViewerElement(
     public override IReadOnlyList<Element> Children => [Child];
 }
 
+/// <summary>A generated presenter's separately reconciled child. Native values retain their WPF semantics.</summary>
+public sealed record WpfElementSlot(Element? Child, string? Text = null)
+{
+    public static object? From(Element? child, object? value) => (child ?? value) switch
+    {
+        Element element => new WpfElementSlot(element),
+        IconData icon => new WpfElementSlot(new IconElement(icon)),
+        string text => new WpfElementSlot(null, text),
+        var native => native
+    };
+}
+
 /// <summary>Dependency-property value passed to a generated WPF control factory.</summary>
 public readonly record struct WpfDependencyPropertyValue(DependencyProperty Property, object? Value)
 {

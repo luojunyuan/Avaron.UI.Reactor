@@ -336,6 +336,41 @@ public sealed class WpfControlFactoryGenerator : IIncrementalGenerator
         return builder.ToString();
     }
 
+    // See upstream WrapperGenerator.InferSlots (#1797). WPF also uses object for
+    // icon presenters. Keep native object arguments and append the richer overloads
+    // at the end so existing positional factory calls still work.
+    private static string? ElementParameter(FactorySpec factory, PropertySpec property)
+    {
+        var name = property.Name;
+        bool Ends(params string[] suffixes) => suffixes.Any(s => name.EndsWith(s, StringComparison.Ordinal));
+        if (property.Type.SpecialType == SpecialType.System_Object)
+        {
+            if (name is "CommandParameter" or "Tag" or "Value" or "DataContext" ||
+                name.StartsWith("Selected", StringComparison.Ordinal) ||
+                Ends("Source", "Item", "Items", "Value", "Parameter", "Template", "TemplateSelector", "Style"))
+                return null;
+            if (name is not ("Description" or "Title" or "Subtitle") &&
+                !name.StartsWith("Placeholder", StringComparison.Ordinal) &&
+                !Ends("Header", "Footer", "Content", "Icon") &&
+                GetSettableProperty(factory.Control, name + "Template")?.Type.ToDisplayString().TrimEnd('?') != "System.Windows.DataTemplate")
+                return null;
+        }
+        else
+        {
+            if (name.IndexOf("Target", StringComparison.Ordinal) >= 0 || Ends("Owner", "Parent", "Source"))
+                return null;
+            var type = property.Type;
+            while (type is not null && type.ToDisplayString().TrimEnd('?') != "System.Windows.UIElement")
+                type = type.BaseType;
+            if (type is null) return null;
+        }
+
+        var alternate = name + (Ends("Content") ? "Element" : "Content");
+        for (var t = factory.Control; t is not null; t = t.BaseType)
+            if (t.GetMembers(alternate).Length > 0) return null;
+        return ToCamelCase(alternate);
+    }
+
     private static void EmitFactory(StringBuilder builder, FactorySpec factory)
     {
         var controlName = factory.Control.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -350,6 +385,11 @@ public sealed class WpfControlFactoryGenerator : IIncrementalGenerator
             "global::System.Action<" + controlName + ", " + TypeName(@event.EventArgs) + ">? on" + @event.Name + " = null"));
         parameterLines.AddRange(factory.Properties.Select(property =>
             NullableParameterType(property.Type) + " " + ToCamelCase(property.Name) + " = null"));
+
+        var slots = factory.Properties.Select(p => (Property: p, Name: ElementParameter(factory, p)))
+            .Where(p => p.Name is not null).ToDictionary(p => p.Property, p => p.Name!);
+        foreach (var slot in slots.Values)
+            parameterLines.Add("global::Avaron.UI.Reactor.Element? " + slot + " = null");
 
         builder.Append("    public static global::Avaron.UI.Reactor.NativeControlElement ")
             .Append(factory.MethodName).AppendLine("(");
@@ -378,7 +418,14 @@ public sealed class WpfControlFactoryGenerator : IIncrementalGenerator
                 : "typeof(" + TypeName(property.Owner) + ").GetProperty(nameof(" + TypeName(property.Owner) + "." + property.Name + "))!";
             var valueExpression = isNullableValue ? parameter + ".Value" : parameter;
 
-            if (property.Type.IsValueType && !isNullableValue)
+            if (slots.TryGetValue(property, out var slot))
+            {
+                builder.Append("        if (").Append(slot).Append(" is not null || ").Append(parameter).AppendLine(" is not null)");
+                builder.Append("            ").Append(collection).Append(".Add(new(")
+                    .Append(propertyExpression).Append(", global::Avaron.UI.Reactor.WpfElementSlot.From(")
+                    .Append(slot).Append(", ").Append(parameter).AppendLine(")));");
+            }
+            else if (property.Type.IsValueType && !isNullableValue)
             {
                 builder.Append("        if (").Append(parameter).AppendLine(".HasValue)");
                 builder.Append("            ").Append(collection).Append(".Add(new(")
