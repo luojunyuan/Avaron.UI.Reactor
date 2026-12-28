@@ -46,6 +46,7 @@ internal static class Program
                 await DataGridChecks.RunAsync(host);
                 await CommandPickerChecks.RunAsync(host);
                 await FluentChecks.RunAsync(host);
+                await Preview19AdapterChecks.RunAsync(host);
                 await ElementStateChecks.RunAsync(host);
                 await DiagnosticChecks.RunAsync(host);
                 await ProtocolChecks.RunAsync(host);
