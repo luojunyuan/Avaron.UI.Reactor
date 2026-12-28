@@ -32,7 +32,7 @@ public enum SwipeBehaviorOnInvoked
 public sealed record SwipeItemData(
     string Text,
     Action? OnInvoked = null,
-    IconData? IconSource = null,
+    IconSource? IconSource = null,
     Brush? Background = null,
     Brush? Foreground = null,
     SwipeBehaviorOnInvoked BehaviorOnInvoked = SwipeBehaviorOnInvoked.Auto);
@@ -146,6 +146,8 @@ public class RelativePanel : Canvas
 
 public sealed record RelativePanelElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Element[] Items { get; init; }
 
     public RelativePanelElement(Element[] Children)
@@ -155,7 +157,12 @@ public sealed record RelativePanelElement : WpfElement
 
     public void Deconstruct(out Element[] Children) => Children = Items;
 
-    public override IReadOnlyList<Element> Children => Items;
+    public new Element[] Children
+    {
+        get => Items;
+        init => Items = value ?? throw new ArgumentNullException(nameof(value));
+    }
+    internal override IReadOnlyList<Element> ReadChildren() => Items;
     internal override FrameworkElement Create() => new RelativePanel();
     internal override void Patch(FrameworkElement control, Element? previous) => ((RelativePanel)control).CurrentElement = this;
     internal override void AfterChildren(FrameworkElement control)
@@ -210,6 +217,8 @@ public class ParallaxView : Border
 
 public sealed record ParallaxViewElement(Element Child) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public double VerticalShift { get; init; }
     public double HorizontalShift { get; init; }
     public new UIElement? Source { get; init; }
@@ -253,6 +262,8 @@ public class SemanticZoom : Grid
 
 public sealed record SemanticZoomElement(Element ZoomedInView, Element ZoomedOutView) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public override IReadOnlyList<Element> Children => [ZoomedInView.WithKey("semantic-in"), ZoomedOutView.WithKey("semantic-out")];
     internal override FrameworkElement Create() => new SemanticZoom();
     internal override void Patch(FrameworkElement control, Element? previous)
@@ -310,6 +321,8 @@ public class RefreshContainer : Border
 
 public sealed record RefreshContainerElement(Element Content) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Action? OnRefreshRequested { get; init; }
     public RefreshPullDirection PullDirection { get; init; } = RefreshPullDirection.TopToBottom;
     public override IReadOnlyList<Element> Children => [Content.WithKey("refresh-content")];
@@ -410,6 +423,14 @@ public class SwipeControl : Grid
         foreach (var item in items)
         {
             var button = new Button { Content = item.Text, Background = item.Background, Foreground = item.Foreground, Margin = new Thickness(1), Padding = new Thickness(10, 6, 10, 6) };
+            if (item.IconSource is { } source)
+            {
+                var content = new StackPanel { Orientation = Orientation.Horizontal };
+                content.Children.Add(new Image { Source = source.Image, Width = 16, Height = 16, Stretch = Stretch.Uniform });
+                content.Children.Add(new TextBlock { Text = item.Text, Margin = new Thickness(4, 0, 0, 0) });
+                button.Content = content;
+                System.Windows.Automation.AutomationProperties.SetName(button, item.Text);
+            }
             RoutedEventHandler handler = (_, _) =>
             {
                 item.OnInvoked?.Invoke();
@@ -426,6 +447,8 @@ public class SwipeControl : Grid
 
 public sealed record SwipeControlElement(Element Content) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public SwipeItemData[] LeftItems { get; init; } = [];
     public SwipeItemData[] RightItems { get; init; } = [];
     public SwipeMode LeftItemsMode { get; init; } = SwipeMode.Reveal;

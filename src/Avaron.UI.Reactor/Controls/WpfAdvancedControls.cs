@@ -23,6 +23,8 @@ public sealed record ColorPickerElement(
     Optional<Color> Color = default,
     Action<Color>? OnColorChanged = null) : WpfControlElement<TextBox>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public bool IsAlphaEnabled { get; init; }
     public bool IsMoreButtonVisible { get; init; }
     public bool IsColorSpectrumVisible { get; init; } = true;
@@ -65,11 +67,11 @@ public sealed record ColorPickerElement(
         AutomationProperties.SetHelpText(control, "Enter a hexadecimal color");
     }
 
-    private static string FormatColor(Color color, bool alpha) => alpha
+    internal static string FormatColor(Color color, bool alpha) => alpha
         ? $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}"
         : $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
-    private static bool TryParseColor(string text, bool alpha, out Color color)
+    internal static bool TryParseColor(string text, bool alpha, out Color color)
     {
         color = default;
         if (string.IsNullOrWhiteSpace(text)) return false;
@@ -92,6 +94,8 @@ public sealed record RatingControlElement(
     Optional<double> Value = default,
     Action<double>? OnValueChanged = null) : WpfControlElement<Slider>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public int MaxRating { get; init; } = 5;
     public bool IsReadOnly { get; init; }
     public string? Caption { get; init; }
@@ -130,6 +134,8 @@ public sealed record RatingControlElement(
 /// <summary>WPF RichTextBox adapter for WinUI's RichEditBox.</summary>
 public sealed record RichEditBoxElement(Optional<string> Text = default) : WpfControlElement<RichTextBox>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public bool IsReadOnly { get; init; }
     public string? Header { get; init; }
     public string? PlaceholderText { get; init; }
@@ -138,7 +144,12 @@ public sealed record RichEditBoxElement(Optional<string> Text = default) : WpfCo
     public int MaxLength { get; init; }
     public TextWrapping TextWrapping { get; init; } = TextWrapping.Wrap;
     public bool AcceptsReturn { get; init; } = true;
-    public Brush? SelectionHighlightColor { get; init; }
+    internal Brush? SelectionBrush { get; init; }
+    public SolidColorBrush? SelectionHighlightColor
+    {
+        get => SelectionBrush as SolidColorBrush;
+        init => SelectionBrush = value;
+    }
 
     private protected override void AttachEvents(RichTextBox control, WpfControlState state)
     {
@@ -170,9 +181,9 @@ public sealed record RichEditBoxElement(Optional<string> Text = default) : WpfCo
             SpellCheck.SetIsEnabled(control, spell);
         else if (old?.IsSpellCheckEnabled is not null)
             control.ClearValue(SpellCheck.IsEnabledProperty);
-        if (SelectionHighlightColor is not null)
-            control.SelectionBrush = SelectionHighlightColor;
-        else if (old?.SelectionHighlightColor is not null)
+        if (SelectionBrush is not null)
+            control.SelectionBrush = SelectionBrush;
+        else if (old?.SelectionBrush is not null)
             control.ClearValue(TextBoxBase.SelectionBrushProperty);
         if (Text.HasValue)
         {
@@ -197,6 +208,8 @@ public sealed record RichEditBoxElement(Optional<string> Text = default) : WpfCo
 /// <summary>ScrollBar based approximation of WinUI's AnnotatedScrollBar.</summary>
 public sealed record AnnotatedScrollBarElement() : WpfControlElement<ScrollBar>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Orientation Orientation { get; init; } = Orientation.Vertical;
     public double Minimum { get; init; }
     public double Maximum { get; init; } = 100;
@@ -304,7 +317,7 @@ public static partial class ElementExtensions
     public static RichEditBoxElement AcceptsReturn(this RichEditBoxElement element, bool accepts = true) =>
         element with { AcceptsReturn = accepts };
     public static RichEditBoxElement SelectionHighlightColor(this RichEditBoxElement element, Brush brush) =>
-        element with { SelectionHighlightColor = brush };
+        element with { SelectionBrush = brush };
     public static RichEditBoxElement SelectionHighlightColor(this RichEditBoxElement element, SolidColorBrush brush) =>
         element with { SelectionHighlightColor = brush };
     public static RichEditBoxElement Set(this RichEditBoxElement element, Action<RichTextBox> configure) =>

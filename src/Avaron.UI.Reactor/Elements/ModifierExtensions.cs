@@ -32,7 +32,7 @@ public static partial class ElementExtensions
         element with { NineGrid = nineGrid };
 
     public static NumberBoxElement NumberFormatter(this NumberBoxElement element, INumberFormatter2 formatter) =>
-        element.Local(WpfModifierProperties.NumberFormatterProperty, formatter);
+        element with { NumberFormatter = formatter ?? throw new ArgumentNullException(nameof(formatter)) };
 
     public static PasswordBoxElement PasswordRevealMode(this PasswordBoxElement element, PasswordRevealMode mode) =>
         element with { PasswordRevealMode = mode };

@@ -8,6 +8,7 @@ public partial class ReactorApplication : Application
 
     public ReactorApplication()
     {
+        InitializeComponent();
         DispatcherUnhandledException += (_, args) =>
         {
             if (OnUnhandledException?.Invoke(args.Exception) == true) args.Handled = true;

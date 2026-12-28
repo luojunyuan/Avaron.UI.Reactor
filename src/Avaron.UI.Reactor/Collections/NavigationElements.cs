@@ -283,6 +283,8 @@ internal sealed record NavigationActionButtonElement(NavigationActionKind Kind, 
 /// <summary>WPF NavigationView approximation with a real selectable menu pane.</summary>
 public sealed record NavigationViewElement(NavigationViewItemData[] MenuItems, Element? Content = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public const string SettingsTag = "__reactor.navigationview.settings__";
     public NavigationViewItemData[] FooterMenuItems { get; init; } = [];
     public string? SelectedTag { get; init; }
@@ -438,6 +440,8 @@ internal sealed record BreadcrumbBarItemElement(BreadcrumbBarItemData Data, bool
 
 public sealed record BreadcrumbBarElement(BreadcrumbBarItemData[] Items, Action<BreadcrumbBarItemData>? OnItemClicked = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public override IReadOnlyList<Element> Children => Items.Select((item, index) =>
         (Element)new BreadcrumbBarItemElement(item, index == 0, OnItemClicked).WithKey($"breadcrumb-{index}-{item.Label}")).ToArray();
 
@@ -469,6 +473,8 @@ internal sealed record SelectorBarItemElement(SelectorBarItemData Data) : WpfEle
 
 public sealed record SelectorBarElement(SelectorBarItemData[] Items) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Optional<int> SelectedIndex { get; init; }
     public Action<int>? OnSelectedIndexChanged { get; init; }
     public override IReadOnlyList<Element> Children => Items.Select((item, index) =>
@@ -570,6 +576,8 @@ internal sealed record PipsPagerButtonElement(int Index, bool Previous, bool Nex
 
 public sealed record PipsPagerElement(int NumberOfPages) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Optional<int> SelectedPageIndex { get; init; }
     public Action<int>? OnSelectedPageIndexChanged { get; init; }
     public PipsPagerWrapMode WrapMode { get; init; }
@@ -673,6 +681,8 @@ public class SplitView : Grid
 
 public sealed record SplitViewElement(Element? Pane = null, Element? Content = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public bool IsPaneOpen { get; init; } = true;
     public double OpenPaneLength { get; init; } = 320;
     public double CompactPaneLength { get; init; } = 48;
@@ -727,6 +737,10 @@ public sealed record SplitViewElement(Element? Pane = null, Element? Content = n
 /// <summary>A WPF Frame that performs a one-time page navigation on mount.</summary>
 public sealed record FrameElement(Type? SourcePageType = null, object? NavigationParameter = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
+    public FrameElement() : this(null, null) { }
+
     public Action<Type>? OnNavigated { get; init; }
     public Action<Type>? OnNavigating { get; init; }
     public Action<Type, Exception>? OnNavigationFailed { get; init; }
@@ -851,6 +865,8 @@ internal sealed record TitleBarActionButtonElement(bool IsBack, string Text) : W
 
 public sealed record TitleBarElement(string Title) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public string? Subtitle { get; init; }
     public bool IsBackButtonVisible { get; init; }
     public bool IsBackButtonEnabled { get; init; }

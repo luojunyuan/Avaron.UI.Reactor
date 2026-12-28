@@ -123,33 +123,33 @@ public static partial class ElementExtensions
         el with { Modifiers = el.Modifiers with { OnGotFocus = handler } };
     public static T OnLostFocus<T>(this T el, Action<object, RoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnLostFocus = handler } };
-    public static T OnKeyDown<T>(this T el, Action<object, KeyEventArgs> handler) where T : Element =>
+    public static T OnKeyDown<T>(this T el, Action<object, KeyRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnKeyDown = handler } };
-    public static T OnKeyUp<T>(this T el, Action<object, KeyEventArgs> handler) where T : Element =>
+    public static T OnKeyUp<T>(this T el, Action<object, KeyRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnKeyUp = handler } };
-    public static T OnPreviewKeyDown<T>(this T el, Action<object, KeyEventArgs> handler) where T : Element =>
+    public static T OnPreviewKeyDown<T>(this T el, Action<object, KeyRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnPreviewKeyDown = handler } };
-    public static T OnPreviewKeyUp<T>(this T el, Action<object, KeyEventArgs> handler) where T : Element =>
+    public static T OnPreviewKeyUp<T>(this T el, Action<object, KeyRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnPreviewKeyUp = handler } };
-    public static T OnPointerPressed<T>(this T el, Action<object, MouseButtonEventArgs> handler) where T : Element =>
+    public static T OnPointerPressed<T>(this T el, Action<object, PointerRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnPointerPressed = handler } };
-    public static T OnPointerReleased<T>(this T el, Action<object, MouseButtonEventArgs> handler) where T : Element =>
+    public static T OnPointerReleased<T>(this T el, Action<object, PointerRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnPointerReleased = handler } };
-    public static T OnPointerEntered<T>(this T el, Action<object, MouseEventArgs> handler) where T : Element =>
+    public static T OnPointerEntered<T>(this T el, Action<object, PointerRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnPointerEntered = handler } };
-    public static T OnPointerExited<T>(this T el, Action<object, MouseEventArgs> handler) where T : Element =>
+    public static T OnPointerExited<T>(this T el, Action<object, PointerRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnPointerExited = handler } };
-    public static T OnPointerMoved<T>(this T el, Action<object, MouseEventArgs> handler) where T : Element =>
+    public static T OnPointerMoved<T>(this T el, Action<object, PointerRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnPointerMoved = handler } };
-    public static T OnPointerWheelChanged<T>(this T el, Action<object, MouseWheelEventArgs> handler) where T : Element =>
+    public static T OnPointerWheelChanged<T>(this T el, Action<object, PointerRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnPointerWheelChanged = handler } };
-    public static T OnPointerCaptureLost<T>(this T el, Action<object, MouseEventArgs> handler) where T : Element =>
+    public static T OnPointerCaptureLost<T>(this T el, Action<object, PointerRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnPointerCaptureLost = handler } };
-    public static T OnTapped<T>(this T el, Action<object, MouseButtonEventArgs> handler) where T : Element =>
+    public static T OnTapped<T>(this T el, Action<object, TappedRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnTapped = handler } };
-    public static T OnRightTapped<T>(this T el, Action<object, MouseButtonEventArgs> handler) where T : Element =>
+    public static T OnRightTapped<T>(this T el, Action<object, RightTappedRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnRightTapped = handler } };
-    public static T OnDoubleTapped<T>(this T el, Action<object, MouseButtonEventArgs> handler) where T : Element =>
+    public static T OnDoubleTapped<T>(this T el, Action<object, DoubleTappedRoutedEventArgs> handler) where T : Element =>
         el with { Modifiers = el.Modifiers with { OnDoubleTapped = handler } };
 
     public static T OnDoubleTap<T>(this T el, Action handler) where T : Element =>

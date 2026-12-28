@@ -22,13 +22,13 @@ public class DescriptorHandler<TElement, TControl>(ControlDescriptor<TElement, T
         return control;
     }
 
-    public void Update(UpdateContext ctx, TElement oldEl, TElement newEl, TControl control)
+    public void Update(UpdateContext ctx, TElement oldEl, TElement newEl, TControl ctrl)
     {
-        ProtocolState.SetCurrent(control, newEl);
-        Subscribe(ctx.BindFor(control, newEl), control, newEl);
+        ProtocolState.SetCurrent(ctrl, newEl);
+        Subscribe(ctx.BindFor(ctrl, newEl), ctrl, newEl);
         foreach (var entry in Descriptor.Properties)
-            entry.Update(in ctx, control, oldEl, newEl);
-        ApplySetters(newEl, control);
+            entry.Update(in ctx, ctrl, oldEl, newEl);
+        ApplySetters(newEl, ctrl);
     }
 
     public void AfterChildrenMount(MountContext ctx, TElement element, TControl control) =>

@@ -11,12 +11,12 @@ namespace Avaron.UI.Reactor;
 public abstract record RichTextInline
 {
     public Brush? Foreground { get; init; }
-    public FontFamily? FontFamily { get; init; }
+    public string? FontFamily { get; init; }
     public FontWeight? FontWeight { get; init; }
     public FontStyle? FontStyle { get; init; }
     public FontStretch? FontStretch { get; init; }
     public double? FontSize { get; init; }
-    public TextDecorationCollection? TextDecorations { get; init; }
+    public Typography.TextDecorations? TextDecorations { get; init; }
     public bool? IsTextScaleFactorEnabled { get; init; }
     public int? CharacterSpacing { get; init; }
     public string? Language { get; init; }
@@ -61,7 +61,7 @@ public sealed record RichTextParagraph(RichTextInline[] Inlines)
     public double? FontSize { get; init; }
     public string? FontFamily { get; init; }
     public int? CharacterSpacing { get; init; }
-    public TextDecorationCollection? TextDecorations { get; init; }
+    public Typography.TextDecorations? TextDecorations { get; init; }
     public bool? IsTextScaleFactorEnabled { get; init; }
     public string? Language { get; init; }
 }
@@ -74,6 +74,8 @@ public sealed record RichTextParagraph(RichTextInline[] Inlines)
 /// </summary>
 public sealed record RichTextBlockElement(string Text) : WpfElement, IChildPresenter
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Brush? Foreground { get; init; }
     public FontFamily? FontFamily { get; init; }
     public FontWeight? FontWeight { get; init; }
@@ -89,7 +91,7 @@ public sealed record RichTextBlockElement(string Text) : WpfElement, IChildPrese
     public TextAlignment? HorizontalTextAlignment { get; init; }
     public TextTrimming? TextTrimming { get; init; }
     public int CharacterSpacing { get; init; }
-    public TextDecorationCollection? TextDecorations { get; init; }
+    public Typography.TextDecorations? TextDecorations { get; init; }
     public LineStackingStrategy? LineStackingStrategy { get; init; }
     public double? TextIndent { get; init; }
     public TextLineBounds? TextLineBounds { get; init; }
@@ -97,7 +99,12 @@ public sealed record RichTextBlockElement(string Text) : WpfElement, IChildPrese
     public bool? IsTextScaleFactorEnabled { get; init; }
     public bool? IsColorFontEnabled { get; init; }
     public OpticalMarginAlignment? OpticalMarginAlignment { get; init; }
-    public Brush? SelectionHighlightColor { get; init; }
+    internal Brush? SelectionBrush { get; init; }
+    public SolidColorBrush? SelectionHighlightColor
+    {
+        get => SelectionBrush as SolidColorBrush;
+        init => SelectionBrush = value;
+    }
 
     public override IReadOnlyList<Element> Children
     {
@@ -268,7 +275,7 @@ internal static class TextBlockRendering
         ApplyNullable(target, TextBlock.TextAlignmentProperty, element.TextAlignment, previous?.TextAlignment);
         ApplyNullable(target, TextBlock.TextTrimmingProperty, element.TextTrimming, previous?.TextTrimming);
         ApplyNullable(target, TextBlock.LineHeightProperty, element.LineHeight, previous?.LineHeight);
-        ApplyNullable(target, TextBlock.TextDecorationsProperty, element.TextDecorations, previous?.TextDecorations);
+        ApplyNullable(target, TextBlock.TextDecorationsProperty, element.TextDecorations.Native, previous?.TextDecorations.Native);
         ApplyNullableAttached(target, WpfModifierProperties.IsTextSelectionEnabledProperty,
             element.IsTextSelectionEnabled, previous?.IsTextSelectionEnabled);
     }
@@ -291,7 +298,7 @@ internal static class TextBlockRendering
         ApplyNullable(target, TextBlock.TextTrimmingProperty, element.TextTrimming, previous?.TextTrimming);
         ApplyNullable(target, TextBlock.LineHeightProperty, element.LineHeight, previous?.LineHeight);
         ApplyNullable(target, TextBlock.LineStackingStrategyProperty, element.LineStackingStrategy, previous?.LineStackingStrategy);
-        ApplyNullable(target, TextBlock.TextDecorationsProperty, element.TextDecorations, previous?.TextDecorations);
+        ApplyNullable(target, TextBlock.TextDecorationsProperty, element.TextDecorations?.Native, previous?.TextDecorations?.Native);
         ApplyNullableAttached(target, WpfModifierProperties.IsTextSelectionEnabledProperty,
             element.IsTextSelectionEnabled, previous?.IsTextSelectionEnabled);
         ApplyNullableAttached(target, WpfModifierProperties.IsColorFontEnabledProperty,
@@ -305,7 +312,7 @@ internal static class TextBlockRendering
         ApplyNullableAttached(target, WpfModifierProperties.TextReadingOrderProperty,
             element.TextReadingOrder, previous?.TextReadingOrder);
         ApplyNullableAttached(target, WpfModifierProperties.SelectionHighlightColorProperty,
-            element.SelectionHighlightColor, previous?.SelectionHighlightColor);
+            element.SelectionBrush, previous?.SelectionBrush);
     }
 
     internal static void ApplyInline(Inline target, RichTextInline inline,
@@ -314,7 +321,7 @@ internal static class TextBlockRendering
         var foreground = inline.Foreground ?? paragraph.Foreground ?? block.Foreground;
         if (foreground is not null)
             target.Foreground = foreground;
-        var family = inline.FontFamily ?? (paragraph.FontFamily is { } name ? new FontFamily(name) : block.FontFamily);
+        var family = (inline.FontFamily ?? paragraph.FontFamily) is { } name ? new FontFamily(name) : block.FontFamily;
         if (family is not null)
             target.FontFamily = family;
         var size = inline.FontSize ?? paragraph.FontSize ?? block.FontSize;
@@ -334,7 +341,7 @@ internal static class TextBlockRendering
         if (inline is RichTextRun { FlowDirection: { } direction })
             target.FlowDirection = direction;
 
-        var decorations = inline.TextDecorations ?? paragraph.TextDecorations ?? block.TextDecorations;
+        var decorations = (inline.TextDecorations ?? paragraph.TextDecorations ?? block.TextDecorations)?.Native;
         if (inline is RichTextRun richRun && richRun.IsStrikethrough)
             decorations = AddDecoration(decorations, TextDecorations.Strikethrough[0]);
         if (decorations is not null)
@@ -463,6 +470,14 @@ public static partial class ElementExtensions
         el with { LineStackingStrategy = strategy };
     public static RichTextBlockElement TextDecorations(this RichTextBlockElement el, TextDecorationCollection decorations) =>
         el with { TextDecorations = decorations };
+    public static RichTextBlockElement TextDecorations(this RichTextBlockElement el, Typography.TextDecorations decorations) =>
+        el with { TextDecorations = decorations };
+    public static RichTextParagraph TextDecorations(this RichTextParagraph paragraph, Typography.TextDecorations decorations) =>
+        paragraph with { TextDecorations = decorations };
+    public static RichTextRun TextDecorations(this RichTextRun run, Typography.TextDecorations decorations) =>
+        run with { TextDecorations = decorations };
+    public static RichTextHyperlink TextDecorations(this RichTextHyperlink link, Typography.TextDecorations decorations) =>
+        link with { TextDecorations = decorations };
     public static RichTextBlockElement TextIndent(this RichTextBlockElement el, double indent) =>
         el with { TextIndent = indent };
     public static RichTextBlockElement IsTextSelectionEnabled(this RichTextBlockElement el, bool enabled = true) =>
@@ -476,6 +491,8 @@ public static partial class ElementExtensions
     public static RichTextBlockElement CharacterSpacing(this RichTextBlockElement el, int spacing) =>
         (el with { CharacterSpacing = spacing }).Local(WpfModifierProperties.CharacterSpacingProperty, spacing);
     public static RichTextBlockElement SelectionHighlightColor(this RichTextBlockElement el, Brush brush) =>
+        el with { SelectionBrush = brush };
+    public static RichTextBlockElement SelectionHighlightColor(this RichTextBlockElement el, SolidColorBrush brush) =>
         el with { SelectionHighlightColor = brush };
     public static RichTextBlockElement OpticalMarginAlignment(this RichTextBlockElement el, OpticalMarginAlignment alignment) =>
         (el with { OpticalMarginAlignment = alignment }).Local(WpfModifierProperties.OpticalMarginAlignmentProperty, alignment);
@@ -526,8 +543,8 @@ public static partial class ElementExtensions
 
     public static RichTextRun FontSize(this RichTextRun run, double size) => run with { FontSize = size };
     public static RichTextHyperlink FontSize(this RichTextHyperlink link, double size) => link with { FontSize = size };
-    public static RichTextRun FontFamily(this RichTextRun run, string family) => run with { FontFamily = new FontFamily(family) };
-    public static RichTextHyperlink FontFamily(this RichTextHyperlink link, string family) => link with { FontFamily = new FontFamily(family) };
+    public static RichTextRun FontFamily(this RichTextRun run, string family) => run with { FontFamily = family };
+    public static RichTextHyperlink FontFamily(this RichTextHyperlink link, string family) => link with { FontFamily = family };
     public static RichTextRun FontWeight(this RichTextRun run, FontWeight weight) => run with { FontWeight = weight };
     public static RichTextHyperlink FontWeight(this RichTextHyperlink link, FontWeight weight) => link with { FontWeight = weight };
     public static RichTextRun FontStyle(this RichTextRun run, FontStyle style) => run with { FontStyle = style };

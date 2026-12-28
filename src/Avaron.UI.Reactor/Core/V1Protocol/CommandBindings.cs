@@ -9,22 +9,22 @@ namespace Avaron.UI.Reactor.Core;
 
 public static class CommandBindings
 {
-    public static void Invoke(Command command)
+    public static void Invoke(Command cmd)
     {
-        ArgumentNullException.ThrowIfNull(command);
-        if (command.Execute is not null)
-            command.Execute();
-        else if (command.ExecuteAsync is not null)
-            _ = command.ExecuteAsync();
+        ArgumentNullException.ThrowIfNull(cmd);
+        if (cmd.Execute is not null)
+            cmd.Execute();
+        else if (cmd.ExecuteAsync is not null)
+            _ = cmd.ExecuteAsync();
     }
 
-    public static Delegate? EffectiveCallback(Delegate? userCallback, Command? command)
+    public static Delegate? EffectiveCallback(Delegate? userCallback, Command? cmd)
     {
         if (userCallback is not null)
             return userCallback;
-        if (command is null)
+        if (cmd is null)
             return null;
-        return command.Execute is not null ? command.Execute : command.ExecuteAsync;
+        return cmd.Execute is not null ? cmd.Execute : cmd.ExecuteAsync;
     }
 
     public static ControlDescriptor<TElement, TControl> BindCommand<TElement, TControl>(
@@ -63,7 +63,7 @@ public static class CommandBindings
                 return;
 
             var key = args.Key == Key.System ? args.SystemKey : args.Key;
-            if (key == accelerator.Key && Keyboard.Modifiers == accelerator.Modifiers)
+            if (accelerator.Matches(key, Keyboard.Modifiers))
             {
                 Factories.InvokeCommand(command);
                 args.Handled = true;

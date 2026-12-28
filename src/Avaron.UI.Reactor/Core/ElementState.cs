@@ -412,20 +412,20 @@ public sealed partial record ElementModifiers
     public Action<object, SizeChangedEventArgs>? OnSizeChanged { get; init; }
     public Action<object, RoutedEventArgs>? OnGotFocus { get; init; }
     public Action<object, RoutedEventArgs>? OnLostFocus { get; init; }
-    public Action<object, KeyEventArgs>? OnKeyDown { get; init; }
-    public Action<object, KeyEventArgs>? OnKeyUp { get; init; }
-    public Action<object, KeyEventArgs>? OnPreviewKeyDown { get; init; }
-    public Action<object, KeyEventArgs>? OnPreviewKeyUp { get; init; }
-    public Action<object, MouseButtonEventArgs>? OnPointerPressed { get; init; }
-    public Action<object, MouseButtonEventArgs>? OnPointerReleased { get; init; }
-    public Action<object, MouseEventArgs>? OnPointerEntered { get; init; }
-    public Action<object, MouseEventArgs>? OnPointerExited { get; init; }
-    public Action<object, MouseEventArgs>? OnPointerMoved { get; init; }
-    public Action<object, MouseWheelEventArgs>? OnPointerWheelChanged { get; init; }
-    public Action<object, MouseEventArgs>? OnPointerCaptureLost { get; init; }
-    public Action<object, MouseButtonEventArgs>? OnTapped { get; init; }
-    public Action<object, MouseButtonEventArgs>? OnRightTapped { get; init; }
-    public Action<object, MouseButtonEventArgs>? OnDoubleTapped { get; init; }
+    public Action<object, KeyRoutedEventArgs>? OnKeyDown { get; init; }
+    public Action<object, KeyRoutedEventArgs>? OnKeyUp { get; init; }
+    public Action<object, KeyRoutedEventArgs>? OnPreviewKeyDown { get; init; }
+    public Action<object, KeyRoutedEventArgs>? OnPreviewKeyUp { get; init; }
+    public Action<object, PointerRoutedEventArgs>? OnPointerPressed { get; init; }
+    public Action<object, PointerRoutedEventArgs>? OnPointerReleased { get; init; }
+    public Action<object, PointerRoutedEventArgs>? OnPointerEntered { get; init; }
+    public Action<object, PointerRoutedEventArgs>? OnPointerExited { get; init; }
+    public Action<object, PointerRoutedEventArgs>? OnPointerMoved { get; init; }
+    public Action<object, PointerRoutedEventArgs>? OnPointerWheelChanged { get; init; }
+    public Action<object, PointerRoutedEventArgs>? OnPointerCaptureLost { get; init; }
+    public Action<object, TappedRoutedEventArgs>? OnTapped { get; init; }
+    public Action<object, RightTappedRoutedEventArgs>? OnRightTapped { get; init; }
+    public Action<object, DoubleTappedRoutedEventArgs>? OnDoubleTapped { get; init; }
     public Action<UIElement, CharacterReceivedRoutedEventArgs>? OnCharacterReceived { get; init; }
     public Action<UIElement, AccessKeyDisplayRequestedEventArgs>? OnAccessKeyDisplayRequested { get; init; }
     public Action<object, PointerRoutedEventArgs>? OnPointerCanceled { get; init; }

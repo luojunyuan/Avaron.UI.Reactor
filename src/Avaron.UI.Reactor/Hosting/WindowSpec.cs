@@ -153,8 +153,19 @@ public sealed class WindowDipPositionChangedEventArgs((double X, double Y) posit
     public (double X, double Y) Position { get; } = position;
 }
 
-public sealed class WindowDipSizeChangedEventArgs((double Width, double Height) size, System.Windows.SizeChangedEventArgs raw) : EventArgs
+public sealed class WindowSizeChangedEventArgs(System.Windows.SizeChangedEventArgs native) : EventArgs
 {
+    public System.Windows.SizeChangedEventArgs Native { get; } = native;
+    public System.Windows.Size Size => Native.NewSize;
+    public System.Windows.Size NewSize => Native.NewSize;
+    public System.Windows.Size PreviousSize => Native.PreviousSize;
+    public bool Handled { get => Native.Handled; set => Native.Handled = value; }
+}
+
+public sealed class WindowDipSizeChangedEventArgs((double Width, double Height) size, WindowSizeChangedEventArgs raw) : EventArgs
+{
+    public WindowDipSizeChangedEventArgs((double Width, double Height) size, System.Windows.SizeChangedEventArgs raw)
+        : this(size, new WindowSizeChangedEventArgs(raw)) { }
     public (double Width, double Height) Size { get; } = size;
-    public System.Windows.SizeChangedEventArgs Raw { get; } = raw;
+    public WindowSizeChangedEventArgs Raw { get; } = raw;
 }

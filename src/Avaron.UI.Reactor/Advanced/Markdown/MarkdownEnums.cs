@@ -134,6 +134,8 @@ public enum MarkdownAlign
 public enum MarkdownParserFlags : uint
 {
     None = 0,
+    /// <summary>CommonMark dialect (no extensions).</summary>
+    DialectCommonMark = 0,
     /// <summary>In MD_TEXT_NORMAL, collapse non-trivial whitespace into single ' '.</summary>
     CollapseWhitespace = 0x0001,
     /// <summary>Do not require space in ATX headers ( ###header ).</summary>
@@ -148,12 +150,16 @@ public enum MarkdownParserFlags : uint
     NoHtmlBlocks = 0x0020,
     /// <summary>Disable raw HTML (inline).</summary>
     NoHtmlSpans = 0x0040,
+    /// <summary>Disable all raw HTML.</summary>
+    NoHtml = NoHtmlBlocks | NoHtmlSpans,
     /// <summary>Enable tables extension.</summary>
     Tables = 0x0100,
     /// <summary>Enable strikethrough extension.</summary>
     Strikethrough = 0x0200,
     /// <summary>Enable WWW autolinks (even without scheme prefix, if they begin with 'www.').</summary>
     PermissiveWwwAutolinks = 0x0400,
+    /// <summary>All permissive autolinks.</summary>
+    PermissiveAutolinks = PermissiveEmailAutolinks | PermissiveUrlAutolinks | PermissiveWwwAutolinks,
     /// <summary>Enable task list extension.</summary>
     TaskLists = 0x0800,
     /// <summary>Enable $ and $$ containing LaTeX equations.</summary>
@@ -170,14 +176,6 @@ public enum MarkdownParserFlags : uint
     /// <c>[!CAUTION]</c> (case-insensitive) becomes a <see cref="MarkdownBlockType.Admonition"/>.
     /// </summary>
     Admonitions = 0x80000,
-
-    /// <summary>All permissive autolinks.</summary>
-    PermissiveAutolinks = PermissiveEmailAutolinks | PermissiveUrlAutolinks | PermissiveWwwAutolinks,
-    /// <summary>Disable all raw HTML.</summary>
-    NoHtml = NoHtmlBlocks | NoHtmlSpans,
-
-    /// <summary>CommonMark dialect (no extensions).</summary>
-    DialectCommonMark = 0,
     /// <summary>GitHub-flavored Markdown dialect.</summary>
     DialectGitHub = PermissiveAutolinks | Tables | Strikethrough | TaskLists | Admonitions,
 }

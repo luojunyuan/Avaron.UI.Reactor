@@ -42,8 +42,6 @@ public enum BackdropKind
     DesktopAcrylic,
     AcrylicThin,
     Transparent,
-    Acrylic = AcrylicThin,
-    HostBackdrop = MicaAlt,
 }
 
 public enum ElementSoundMode
@@ -98,6 +96,9 @@ public abstract class SystemBackdrop { }
 
 public sealed record BackdropChoice(BackdropKind? Kind, Func<SystemBackdrop>? Factory)
 {
+    public BackdropKind? Kind { get; } = Kind;
+    public Func<SystemBackdrop>? Factory { get; } = Factory;
+
     public static BackdropChoice Of(BackdropKind kind) => new(kind, null);
     public static BackdropChoice Of(Func<SystemBackdrop> factory) =>
         new(null, factory ?? throw new ArgumentNullException(nameof(factory)));
@@ -205,13 +206,6 @@ public sealed record AccessibilityModifiers
             ItemStatus = other.ItemStatus ?? ItemStatus,
         };
     }
-}
-
-/// <summary>Portable event argument shims for modifier callbacks whose WinUI
-/// event types do not exist on WPF.</summary>
-public sealed class PointerRoutedEventArgs(EventArgs original) : EventArgs
-{
-    public EventArgs Original { get; } = original;
 }
 
 public sealed class HoldingRoutedEventArgs(EventArgs original) : EventArgs

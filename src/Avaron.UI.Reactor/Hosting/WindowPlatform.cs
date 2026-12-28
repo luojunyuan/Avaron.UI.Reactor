@@ -107,7 +107,7 @@ public sealed partial class ReactorWindow
             BackdropKind.None or BackdropKind.Transparent => 1,
             BackdropKind.Mica => 2,
             BackdropKind.MicaAlt => 4,
-            BackdropKind.Acrylic or BackdropKind.DesktopAcrylic => 3,
+            BackdropKind.AcrylicThin or BackdropKind.DesktopAcrylic => 3,
             _ => 0
         });
     }

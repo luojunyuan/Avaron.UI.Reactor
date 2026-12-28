@@ -11,6 +11,8 @@ namespace Avaron.UI.Reactor;
 /// </summary>
 public sealed record FlexElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Element[] Items { get; init; }
 
     public FlexElement(Element[] Children)
@@ -29,7 +31,12 @@ public sealed record FlexElement : WpfElement
     public double RowGap { get; init; }
     public Thickness FlexPadding { get; init; }
 
-    public override IReadOnlyList<Element> Children => Items;
+    public new Element[] Children
+    {
+        get => Items;
+        init => Items = value ?? throw new ArgumentNullException(nameof(value));
+    }
+    internal override IReadOnlyList<Element> ReadChildren() => Items;
 
     internal override FrameworkElement Create() => new FlexPanel();
 

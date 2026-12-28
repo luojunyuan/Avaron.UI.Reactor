@@ -7,6 +7,8 @@ namespace Avaron.UI.Reactor;
 /// <summary>A WPF WrapPanel equivalent of WinUI's VariableSizedWrapGrid.</summary>
 public sealed record WrapGridElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Element[] Items { get; init; }
 
     public WrapGridElement(Element[] Children)
@@ -21,7 +23,12 @@ public sealed record WrapGridElement : WpfElement
     public double ItemWidth { get; init; } = double.NaN;
     public double ItemHeight { get; init; } = double.NaN;
 
-    public override IReadOnlyList<Element> Children => Items;
+    public new Element[] Children
+    {
+        get => Items;
+        init => Items = value ?? throw new ArgumentNullException(nameof(value));
+    }
+    internal override IReadOnlyList<Element> ReadChildren() => Items;
 
     internal override FrameworkElement Create() => new WrapGridPanel();
 
@@ -63,6 +70,8 @@ public sealed record WrapGridElement : WpfElement
 /// <summary>A content scaling container backed by WPF <see cref="Viewbox"/>.</summary>
 public sealed record ViewboxElement(Element Child) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Stretch? Stretch { get; init; }
     public StretchDirection? StretchDirection { get; init; }
 
@@ -106,6 +115,8 @@ internal sealed class WrapGridPanel : WrapPanel
 /// <summary>Canvas layout descriptor. Child coordinates are applied by the reconciler.</summary>
 public sealed record CanvasElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Element[] Items { get; init; }
 
     public CanvasElement(Element[] Children)
@@ -119,7 +130,12 @@ public sealed record CanvasElement : WpfElement
     public double? Height { get; init; }
     public Brush? Background { get; init; }
 
-    public override IReadOnlyList<Element> Children => Items;
+    public new Element[] Children
+    {
+        get => Items;
+        init => Items = value ?? throw new ArgumentNullException(nameof(value));
+    }
+    internal override IReadOnlyList<Element> ReadChildren() => Items;
 
     internal override FrameworkElement Create() => new Canvas();
 

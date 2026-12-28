@@ -5,6 +5,20 @@ namespace Avaron.UI.Reactor.Hosting;
 
 public sealed class ReactorHostControl : ReactorHost
 {
+    public new Action<double, double, double>? OnRenderComplete
+    {
+        get => base.OnRenderComplete;
+        set => base.OnRenderComplete = value;
+    }
+    public new RenderErrorHandler? RenderErrorHandler
+    {
+        get => base.RenderErrorHandler;
+        set => base.RenderErrorHandler = value;
+    }
+    public new RenderErrorHandler? EffectiveRenderErrorHandler => base.EffectiveRenderErrorHandler;
+    public new bool IsIdle => base.IsIdle;
+    public new Task WaitForIdleAsync(int maxYields = 50) => base.WaitForIdleAsync(maxYields);
+
     private Type? _componentType;
     private bool _configurationMounted;
 

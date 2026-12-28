@@ -162,6 +162,8 @@ public sealed record ValidationRuleElement(
     string Message,
     Severity Severity = Severity.Error) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Func<Task<bool>>? AsyncPredicate { get; init; }
     internal override FrameworkElement Create() => new Border { Visibility = Visibility.Collapsed };
     internal override void Patch(FrameworkElement control, Element? previous) => control.Visibility = Visibility.Collapsed;

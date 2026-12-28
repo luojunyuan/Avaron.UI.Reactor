@@ -13,7 +13,24 @@ public sealed record BitmapIconData(Uri Source, bool ShowAsMonochrome = true) : 
 public sealed record PathIconData(string Data) : IconData;
 public sealed record ImageIconData(Uri Source) : IconData;
 
-public sealed record KeyboardAcceleratorData(Key Key, ModifierKeys Modifiers = ModifierKeys.None);
+public sealed record KeyboardAcceleratorData(VirtualKey Key, VirtualKeyModifiers Modifiers = VirtualKeyModifiers.None)
+{
+    public KeyboardAcceleratorData(Key Key, ModifierKeys Modifiers = ModifierKeys.None)
+        : this((VirtualKey)KeyInterop.VirtualKeyFromKey(Key), ToVirtualModifiers(Modifiers)) { }
+
+    internal bool Matches(Key key, ModifierKeys modifiers) =>
+        Key != VirtualKey.None && (int)Key == KeyInterop.VirtualKeyFromKey(key) && Modifiers == ToVirtualModifiers(modifiers);
+
+    internal static VirtualKeyModifiers ToVirtualModifiers(ModifierKeys modifiers)
+    {
+        var result = VirtualKeyModifiers.None;
+        if ((modifiers & ModifierKeys.Control) != 0) result |= VirtualKeyModifiers.Control;
+        if ((modifiers & ModifierKeys.Alt) != 0) result |= VirtualKeyModifiers.Menu;
+        if ((modifiers & ModifierKeys.Shift) != 0) result |= VirtualKeyModifiers.Shift;
+        if ((modifiers & ModifierKeys.Windows) != 0) result |= VirtualKeyModifiers.Windows;
+        return result;
+    }
+}
 
 public sealed record MenuBarItemData(string Title, MenuFlyoutItemBase[] Items);
 
@@ -195,6 +212,8 @@ internal sealed record MenuBarEntryElement(
 /// <summary>A WPF Menu populated from declarative menu data.</summary>
 public sealed record MenuBarElement(MenuBarItemData[] Items) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public override IReadOnlyList<Element> Children =>
         Items.Select((item, index) => (Element)new MenuBarEntryElement(item, index)
         {
@@ -208,6 +227,8 @@ public sealed record MenuBarElement(MenuBarItemData[] Items) : WpfElement
 /// <summary>Wraps a target in a WPF ContextMenu populated from menu data.</summary>
 public sealed record MenuFlyoutElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Element Target { get; init; }
     public MenuFlyoutItemBase[] Items { get; init; }
 
@@ -247,6 +268,8 @@ public sealed record MenuFlyoutElement : WpfElement
 /// <summary>Standalone menu item collection, useful as a ContentControl slot.</summary>
 public sealed record MenuFlyoutContentElement(MenuFlyoutItemBase[] Items) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public FlyoutPlacementMode Placement { get; init; } = FlyoutPlacementMode.Auto;
     public override IReadOnlyList<Element> Children =>
         Items.Select(item => (Element)new MenuNativeItemElement(item)).ToArray();
