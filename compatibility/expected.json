@@ -11,7 +11,10 @@
   "advanced.grid": ["23/5", "3", "updated", "item-1", "denied"],
   "advanced.scaling": ["6", "3", "12", "8", "4", "-1", "-4"],
   "advanced.markdown": ["h2", "rule", "cs=42", "limit:markdown"],
-  "input.formatting": ["12*-**", "False", "123-45", "12345", "True", "4", "2", "TEST", "4", "TEST"],
+  "input.formatting": [
+    "12*-**", "False", "123-45", "12345", "True", "4", "2", "TEST", "4", "TEST",
+    "12", "-_B3-", "True", "5", "-1", "([x])", "x"
+  ],
   "navigation.stack": [
     "home/1/False/False", "details/3/True/False", "editor/2/True/True",
     "about/3/True/False", "start/1/False/False", "details/3/True/False", "details"

@@ -180,7 +180,7 @@
   },
   {
     "id": "INPUT-FORMATTING-001",
-    "goal": "验证掩码占位符、数字补全、光标跨分隔符、格式化器顺序和截断后的插入点。",
+    "goal": "验证掩码占位符、可选位、数字补全、光标跨分隔符与边界、格式化和逆序解析、截断后的插入点。",
     "source": "src/Reactor/Controls/MaskedTextBox/MaskEngine.cs",
     "scope": ["Controls/MaskedTextBox/", "Controls/Formatting/"],
     "contracts": [
@@ -193,6 +193,7 @@
       "Public types | class FormatterPipeline | Parse(string formatted) → string"
     ],
     "observations": ["input.formatting"],
+    "review": "INPUT-FORMATTING-001.md",
     "limits": "同源检查只比较掩码和格式化算法。WPF 编辑、失焦和卸载单独检查，输入法仍待实测。"
   },
   {

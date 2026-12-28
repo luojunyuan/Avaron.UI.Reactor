@@ -51,7 +51,7 @@ dotnet restore .\artifacts\nuget-test\QuickStart --source "$PWD\artifacts\packag
 
 ## 查看进度
 
-开发包 `0.1.0-dev.19.3` 的 26 组同源观察项已在两端运行。7,791 条 API 声明中，7,520 条已匹配签名，237 条签名有差异，34 条未在目标类型上找到。独立行为复核已覆盖字符串 key 和 36 个主题资源键。完整记录见随包的 `index.html`，正式兼容版本仍待验收。
+开发包 `0.1.0-dev.19.3` 的 26 组同源观察项已在两端运行。7,791 条 API 声明中，7,520 条已匹配签名，237 条签名有差异，34 条未在目标类型上找到。独立行为复核已覆盖 44 条声明，包括字符串 key、36 个主题资源键和 [7 个输入掩码与格式化方法](compatibility/decisions/INPUT-FORMATTING-001.md)。完整记录见随包的 `index.html`，正式兼容版本仍待验收。
 
 在 Windows x64 或 ARM64 上安装 .NET 11 SDK 和 .NET 10 运行时。在仓库根目录运行下列命令。首次运行会取回微软子模块和两个固定 tag，并还原 NuGet 包。
 
