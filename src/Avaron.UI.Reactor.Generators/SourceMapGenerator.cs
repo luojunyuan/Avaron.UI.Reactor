@@ -43,7 +43,7 @@ public sealed class SourceMapGenerator : IIncrementalGenerator
         }
 
         var location = invocation.Expression.GetLocation();
-        var span = location.GetLineSpan();
+        var span = location.GetMappedLineSpan();
         if (span.Path.StartsWith("<", StringComparison.Ordinal))
         {
             return null;
@@ -94,9 +94,9 @@ public sealed class SourceMapGenerator : IIncrementalGenerator
         builder.Append("internal static class ").AppendLine(registrationType);
         builder.AppendLine("{");
         builder.AppendLine("    [global::System.Runtime.CompilerServices.ModuleInitializer]");
-        builder.AppendLine("    internal static void Register() => global::Avaron.UI.Reactor.Diagnostics.AvaronSourceMap.Register(");
-        builder.Append("        typeof(").Append(registrationType).AppendLine(").Assembly,");
-        builder.AppendLine("        new global::Avaron.UI.Reactor.Diagnostics.SourceMapEntry[]");
+        builder.AppendLine("    internal static void Register()");
+        builder.AppendLine("    {");
+        builder.AppendLine("        var entries = new global::Avaron.UI.Reactor.Diagnostics.SourceMapEntry[]");
         builder.AppendLine("        {");
         foreach (var entry in ordered)
         {
@@ -106,7 +106,21 @@ public sealed class SourceMapGenerator : IIncrementalGenerator
                 .Append(entry.Line).Append(", ")
                 .Append(entry.Column).AppendLine("),");
         }
+        builder.AppendLine("        };");
+        builder.Append("        var assembly = typeof(").Append(registrationType).AppendLine(").Assembly;");
+        builder.AppendLine("        global::Avaron.UI.Reactor.Diagnostics.AvaronSourceMap.Register(assembly, entries);");
+        builder.AppendLine("        global::Avaron.UI.Reactor.Diagnostics.ReactorSourceMap.RegisterStaticInfo(assembly, static info =>");
+        builder.AppendLine("        {");
+        foreach (var entry in ordered)
+        {
+            builder.Append("            info.Name(")
+                .Append(Literal(entry.FilePath)).Append(", ")
+                .Append(entry.Line).Append(", ")
+                .Append(entry.Column).Append(", ")
+                .Append(Literal(entry.Factory)).AppendLine(");");
+        }
         builder.AppendLine("        });");
+        builder.AppendLine("    }");
         builder.AppendLine("}");
         context.AddSource("AvaronSourceMap.g.cs", SourceText.From(builder.ToString(), Encoding.UTF8));
     }

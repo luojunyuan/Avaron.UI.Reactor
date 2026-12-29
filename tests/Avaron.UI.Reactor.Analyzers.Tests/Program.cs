@@ -61,6 +61,7 @@ Require(ids.Contains(HookRulesAnalyzer.AsyncEffectId), "async-void effect callba
 Require(diagnostics.Length == 3, "only the three unsafe fixture calls produce diagnostics");
 
 Console.WriteLine("PASS: conditional hooks, hooks outside render, and async UseEffect diagnostics.");
+await CustomEventDelegateTypeAnalyzerTests.RunAsync();
 
 static void Require(bool condition, string description)
 {
