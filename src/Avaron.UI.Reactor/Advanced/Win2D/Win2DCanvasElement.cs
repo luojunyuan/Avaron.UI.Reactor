@@ -247,6 +247,8 @@ public sealed class CanvasVirtualControl : CanvasControl
 
 public sealed record Win2DCanvasElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Action<CanvasDrawingSession, CanvasDrawEventArgs>? OnDraw { get; init; }
     public Func<CanvasControl, Task>? OnCreateResources { get; init; }
     public Color ClearColor { get; init; } = Colors.Transparent;
@@ -273,6 +275,8 @@ public sealed record Win2DCanvasElement : WpfElement
 
 public sealed record Win2DAnimatedCanvasElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Action<CanvasAnimatedUpdateEventArgs, object?>? OnUpdate { get; init; }
     public Action<CanvasDrawingSession, CanvasAnimatedDrawEventArgs, object?>? OnDraw { get; init; }
     public Func<CanvasAnimatedControl, Task>? OnCreateResources { get; init; }
@@ -299,6 +303,8 @@ public sealed record Win2DAnimatedCanvasElement : WpfElement
 
 public sealed record Win2DVirtualCanvasElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Action<CanvasDrawingSession, Rect>? OnRegionDraw { get; init; }
     public Func<CanvasVirtualControl, Task>? OnCreateResources { get; init; }
     public Size ContentSize { get; init; } = new(800, 600);

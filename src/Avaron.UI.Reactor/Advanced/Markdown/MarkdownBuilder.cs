@@ -625,7 +625,7 @@ internal sealed class MarkdownBuilder
                 RichTextBlock("") with
                 {
                     Paragraphs = [new RichTextParagraph([
-                        new RichTextRun(code) { FontFamily = new FontFamily(_options.CodeFontFamily) }
+                        new RichTextRun(code) { FontFamily = _options.CodeFontFamily }
                     ])],
                 })
             )
@@ -1090,7 +1090,7 @@ internal sealed class MarkdownBuilder
             FontWeight = _boldDepth > 0 ? FontWeights.Bold : null,
             FontStyle = _italicDepth > 0 ? FontStyles.Italic : null,
             TextDecorations = _isStrikethrough ? TextDecorations.Strikethrough : null,
-            FontFamily = _isCode ? new FontFamily(_options.CodeFontFamily) : null,
+            FontFamily = _isCode ? _options.CodeFontFamily : null,
         });
     }
 

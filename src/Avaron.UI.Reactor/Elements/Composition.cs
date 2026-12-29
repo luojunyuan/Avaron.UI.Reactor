@@ -19,6 +19,8 @@ public sealed record GridDefinition(GridSize[] Columns, GridSize[] Rows)
 
 public sealed record EmptyElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public static EmptyElement Instance { get; } = new();
     internal override FrameworkElement Create() => new Border();
     internal override void Patch(FrameworkElement control, Element? previous) => control.Visibility = Visibility.Collapsed;
@@ -26,6 +28,7 @@ public sealed record EmptyElement : WpfElement
 
 public sealed record GroupElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
     /// <summary>Children are retained as an array so record construction and
     /// deconstruction stay compatible with the upstream Group(Children) shape.</summary>
     public Element[] Items { get; init; }
@@ -37,13 +40,20 @@ public sealed record GroupElement : WpfElement
 
     public void Deconstruct(out Element[] Children) => Children = Items;
 
-    public override IReadOnlyList<Element> Children => Items;
+    public new Element[] Children
+    {
+        get => Items;
+        init => Items = value ?? throw new ArgumentNullException(nameof(value));
+    }
+    internal override IReadOnlyList<Element> ReadChildren() => Items;
     internal override FrameworkElement Create() => new StackPanel();
     internal override void Patch(FrameworkElement control, Element? previous) { /* Children are reconciled as a panel at the root. */ }
 }
 
 public sealed record ProgressElement(double? Value = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public bool IsIndeterminate => Value is null;
     public double Minimum { get; init; }
     public double Maximum { get; init; } = 100;

@@ -15,8 +15,6 @@ public enum ChartType { Line, Bar, Area }
 public enum ChartAxisType { X, Y }
 public record ChartRange(double Start, double End);
 public record ChartAxisDescriptor(ChartAxisType AxisType, string? Label, double Min, double Max, string? Units = null);
-public record ChartPointDescriptor(string XLabel, double YValue, string? FormattedLabel = null);
-public record ChartSeriesDescriptor(string Name, IReadOnlyList<ChartPointDescriptor> Points);
 public record ChartViewport(double XMin, double XMax, double YMin, double YMax);
 
 public static partial class Charts
@@ -51,8 +49,8 @@ public static partial class Charts
             .IsTabStop()
             .OnPreviewKeyDown((sender, args) =>
             {
-                var toggle = args.Key == Key.T ||
-                    (args.Key == Key.F11 && (Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Shift)) == (ModifierKeys.Alt | ModifierKeys.Shift));
+                var toggle = args.Key == VirtualKey.T ||
+                    (args.Key == VirtualKey.F11 && (Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Shift)) == (ModifierKeys.Alt | ModifierKeys.Shift));
                 if (!toggle || sender is not Grid grid || grid.Children.Count < 2) return;
                 showingChart = !showingChart;
                 grid.Children[0].Visibility = showingChart ? Visibility.Visible : Visibility.Collapsed;
@@ -133,9 +131,9 @@ public sealed class ChartElement<T>
     public ChartElement<T> OnBrushChanged(Action<ChartRange> handler) { _onBrush = handler ?? throw new ArgumentNullException(nameof(handler)); _interactive = true; return this; }
     public ChartElement<T> OnReady(Action<ChartHandle<T>> callback) { _onReady = callback ?? throw new ArgumentNullException(nameof(callback)); return this; }
     public ChartElement<T> AlternateView(Element view) { _alternateView = view ?? throw new ArgumentNullException(nameof(view)); return this; }
-    public ChartElement<T> ChartBackground(string color) { _background = D3Charts.Brush(color); return this; }
-    public ChartElement<T> ChartBackground(D3Color color) { _background = D3Charts.Brush(color); return this; }
-    public ChartElement<T> ChartBackground(Color color) { _background = new SolidColorBrush(color); return this; }
+    public ChartElement<T> ChartBackground(string background) { _background = D3Charts.Brush(background); return this; }
+    public ChartElement<T> ChartBackground(D3Color background) { _background = D3Charts.Brush(background); return this; }
+    public ChartElement<T> ChartBackground(Color background) { _background = new SolidColorBrush(background); return this; }
     public Element ToElement()
     {
         ChartingRuntime.Activate();
@@ -263,7 +261,7 @@ public sealed class ChartElement<T>
         {
             bool brushing = false;
             double brushStart = 0;
-            ChartRange CurrentRange(object sender, MouseEventArgs args)
+            ChartRange CurrentRange(object sender, PointerRoutedEventArgs args)
             {
                 var input = (IInputElement)sender;
                 var current = xs.Invert(args.GetPosition(input).X);
@@ -318,7 +316,7 @@ public sealed class ChartElement<T>
         if (!_disableKeyboard && _onPoint is not null)
             result = result.OnKeyDown((_, args) =>
             {
-                if (args.Key is Key.Enter or Key.Space)
+                if (args.Key is VirtualKey.Enter or VirtualKey.Space)
                 {
                     _onPoint(item, index);
                     args.Handled = true;
@@ -372,7 +370,7 @@ public sealed class PieChartElement<T>
     public PieChartElement<T> LabelView(Func<T, PieSliceLayout, Element> render, Func<T, string>? name = null, bool interactive = false) { _labelView = render ?? throw new ArgumentNullException(nameof(render)); _labelName = name; _labelInteractive = interactive; return this; }
     public PieChartElement<T> OnReady(Action<PieChartHandle<T>> callback) { _onReady = callback ?? throw new ArgumentNullException(nameof(callback)); return this; }
     public PieChartElement<T> AlternateView(Element view) { _alternateView = view ?? throw new ArgumentNullException(nameof(view)); return this; }
-    public PieChartElement<T> ChartBackground(string color) { _background = D3Charts.Brush(color); return this; } public PieChartElement<T> ChartBackground(D3Color color) { _background = D3Charts.Brush(color); return this; } public PieChartElement<T> ChartBackground(Color color) { _background = new SolidColorBrush(color); return this; }
+    public PieChartElement<T> ChartBackground(string background) { _background = D3Charts.Brush(background); return this; } public PieChartElement<T> ChartBackground(D3Color background) { _background = D3Charts.Brush(background); return this; } public PieChartElement<T> ChartBackground(Color background) { _background = new SolidColorBrush(background); return this; }
     public Element ToElement()
     {
         ChartingRuntime.Activate();

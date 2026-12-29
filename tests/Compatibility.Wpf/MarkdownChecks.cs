@@ -14,7 +14,7 @@ internal static class MarkdownChecks
     {
         var markdown = "# Heading\n\nA **bold** and *italic* [link](https://example.com).\n\n- one\n- two\n\n```csharp\nvar x = 1;\n```";
         var root = Markdown(markdown);
-        if (root is not StackElement document || document.Children.Count < 4)
+        if (root is not StackElement document || document.Children.Length < 4)
             throw new Exception($"Markdown did not produce the expected block element tree ({root.GetType().Name}).");
         if (document.Children[0] is not RichTextBlockElement heading || heading.Paragraphs is not { Length: 1 })
             throw new Exception("Markdown heading did not produce rich text.");
@@ -36,13 +36,13 @@ internal static class MarkdownChecks
             throw new Exception("Markdown heading callback was not invoked.");
 
         var table = Markdown("| A | B |\n| :- | -: |\n| 1 | 2 |", new MarkdownOptions { ParserFlags = MarkdownParserFlags.DialectGitHub });
-        if (table is not StackElement tableDocument || tableDocument.Children.OfType<GridElement>().SingleOrDefault() is not { } grid || grid.Children.Count != 4)
+        if (table is not StackElement tableDocument || tableDocument.Children.OfType<GridElement>().SingleOrDefault() is not { } grid || grid.Children.Length != 4)
             throw new Exception("Markdown table did not produce a populated WPF grid.");
         if (grid.Children[0].GridColumn != 0 || grid.Children[1].GridColumn != 1)
             throw new Exception("Markdown table cell coordinates were not preserved.");
 
         var alerts = Markdown("> [!WARNING]\n> Be careful.");
-        if (alerts is not StackElement alertDocument || alertDocument.Children.Count != 1 || alertDocument.Children[0] is not BorderElement)
+        if (alerts is not StackElement alertDocument || alertDocument.Children.Length != 1 || alertDocument.Children[0] is not BorderElement)
             throw new Exception("Markdown admonition did not produce the default WPF chrome.");
 
         var threw = false;

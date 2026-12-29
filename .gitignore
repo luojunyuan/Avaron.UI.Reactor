@@ -1,6 +1,7 @@
 **/bin/
 **/obj/
 /artifacts/compatibility/
+/artifacts/independent-review/
 /artifacts/port-dev/
 /artifacts/packages/
 /artifacts/nuget-test/

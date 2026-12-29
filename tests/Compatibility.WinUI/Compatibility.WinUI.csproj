@@ -13,6 +13,7 @@
     <!-- Bundle the Windows App Runtime so the loose executable also runs on a
          clean GitHub-hosted Windows image without a machine-wide App Runtime. -->
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <DefineConstants>$(DefineConstants);WINUI</DefineConstants>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -24,10 +25,15 @@
     <ProjectReference Include="../../upstream/Microsoft.UI.Reactor/src/Reactor.Advanced/Reactor.Advanced.csproj" />
     <Using Include="Microsoft.UI.Reactor.Controls" Alias="SearchApi" />
     <Using Include="Microsoft.UI.Reactor.Charting.D3" />
+    <Using Include="Microsoft.UI.Reactor.Charting.D3Charts" Alias="ChartHelpers" />
+    <Using Include="Microsoft.UI.Reactor.Core.CommandBindings" Alias="SharedCommands" />
     <Using Include="Microsoft.UI.Reactor.Markdown" />
     <Using Include="Microsoft.UI.Reactor.Controls.MaskEngine" Alias="MaskEngine" />
     <Using Include="Microsoft.UI.Reactor.Controls" Alias="GridControls" />
     <Using Include="Microsoft.UI.Reactor.Data" Alias="GridData" />
+    <Using Include="Microsoft.UI.Reactor.Data" />
+    <Using Include="Microsoft.UI.Reactor.Data.Providers" />
+    <Using Include="Microsoft.UI.Reactor.Core.CommandInterop" Alias="Interop" />
     <Using Include="Microsoft.UI.Reactor.Controls.FormatterPipeline" Alias="FormatterPipeline" />
     <Using Include="Microsoft.UI.Reactor.Controls.InputFormatter" Alias="InputFormatter" />
     <Using Include="Microsoft.UI.Reactor.Advanced.Factories" Static="true" />
@@ -37,6 +43,7 @@
     <Using Include="Microsoft.UI.Reactor.Input.DragOperations" Alias="DragOperations" />
     <Using Include="Microsoft.UI.Reactor.Input.DragOperationNegotiation" Alias="DragOperationNegotiation" />
     <Compile Include="../Compatibility.Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../../tools/PortVerifier/ApiFormatting.cs" Link="Review/ApiFormatting.cs" />
     <Using Include="Microsoft.UI.Reactor" />
     <Using Include="Microsoft.UI.Reactor.Core" />
     <Using Include="Microsoft.UI.Reactor.Hosting" />

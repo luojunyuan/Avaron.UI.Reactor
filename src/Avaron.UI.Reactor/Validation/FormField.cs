@@ -11,6 +11,8 @@ public sealed record FormFieldElement(
     bool Required = false,
     string? Description = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public string? FieldName { get; init; }
     public ShowWhen ShowWhen { get; init; } = ShowWhen.WhenTouched;
 
@@ -155,6 +157,8 @@ public sealed record ValidationVisualizerElement(
     VisualizerStyle Style,
     Element Content) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Func<IReadOnlyList<ValidationMessage>, Element>? CustomRender { get; init; }
     public Severity? SeverityFilter { get; init; }
     public ShowWhen ShowWhen { get; init; } = ShowWhen.Always;

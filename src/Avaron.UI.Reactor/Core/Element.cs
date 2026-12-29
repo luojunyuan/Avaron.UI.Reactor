@@ -43,7 +43,7 @@ public abstract partial record Element
     /// <summary>Properties shared by all WPF elements.</summary>
     public ElementModifiers Modifiers { get; init; } = new();
 
-    public ElementExtras? Extensions { get; init; }
+    public ElementExtras? Extensions { get; internal init; }
     public Thickness? Margin { get => Modifiers.Margin; init => Modifiers = Modifiers with { Margin = value }; }
     public Thickness? Padding { get => Modifiers.Padding; init => Modifiers = Modifiers with { Padding = value }; }
 
@@ -77,7 +77,9 @@ public abstract partial record Element
     }
 
     /// <summary>Child elements rendered inside this element.</summary>
-    public virtual IReadOnlyList<Element> Children => Array.Empty<Element>();
+    public virtual IReadOnlyList<Element> Children => ReadChildren();
+    // Array descriptors expose an init accessor while the renderer reads through Element.
+    internal virtual IReadOnlyList<Element> ReadChildren() => Array.Empty<Element>();
 }
 
 public sealed partial record TextBlockElement(string Content) : Element
@@ -275,6 +277,16 @@ public record StackPanelElement(
 
 public sealed record StackElement : StackPanelElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
+    public new Orientation Orientation { get => base.Orientation; init => base.Orientation = value; }
+    public new double Spacing { get => base.Spacing; init => base.Spacing = value; }
+    public new Element[] Children
+    {
+        get => Items as Element[] ?? Items.ToArray();
+        init => Items = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
     public StackElement(Orientation Orientation, Element[] Children)
         : this(Orientation, Children, 8) { }
 
@@ -282,7 +294,7 @@ public sealed record StackElement : StackPanelElement
         : base(Orientation, Children ?? throw new ArgumentNullException(nameof(Children)), Spacing) { }
 
     public StackElement(Orientation Orientation, IReadOnlyList<Element> Items, double Spacing = 8)
-        : base(Orientation, Items ?? throw new ArgumentNullException(nameof(Items)), Spacing) { }
+        : base(Orientation, Items as Element[] ?? Items?.ToArray() ?? throw new ArgumentNullException(nameof(Items)), Spacing) { }
 
     public void Deconstruct(out Orientation Orientation, out Element[] Children) =>
         (Orientation, Children) = (this.Orientation, Items as Element[] ?? Items.ToArray());
@@ -329,7 +341,12 @@ public sealed record GridElement(
         static GridSize ToTrack(GridLength length) => length.IsAuto ? GridSize.Auto
             : length.IsStar ? GridSize.Star(length.Value) : GridSize.Px(length.Value);
     }
-    public override IReadOnlyList<Element> Children => Items;
+    public new Element[] Children
+    {
+        get => Items as Element[] ?? Items.ToArray();
+        init => Items = value ?? throw new ArgumentNullException(nameof(value));
+    }
+    internal override IReadOnlyList<Element> ReadChildren() => Items;
 }
 
 public sealed record BorderElement(Element? Child) : Element

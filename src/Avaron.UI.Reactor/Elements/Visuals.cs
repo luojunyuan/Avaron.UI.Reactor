@@ -94,6 +94,8 @@ public sealed class AnimatedIcon : AnimatedVisualPlayer
 
 public sealed record AnimatedIconElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public new object? Source { get; init; }
     public IconSource? FallbackIconSource { get; init; }
     internal override FrameworkElement Create() => new AnimatedIcon();
@@ -107,6 +109,8 @@ public sealed record AnimatedIconElement : WpfElement
 
 public sealed record AnimatedVisualPlayerElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public bool AutoPlay { get; init; } = true;
     internal override FrameworkElement Create() => new AnimatedVisualPlayer();
     internal override void Patch(FrameworkElement control, Element? previous) => ((AnimatedVisualPlayer)control).AutoPlay = AutoPlay;

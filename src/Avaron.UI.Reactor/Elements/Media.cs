@@ -8,6 +8,8 @@ namespace Avaron.UI.Reactor;
 
 public sealed record XamlHostElement(Func<FrameworkElement> Factory, Action<FrameworkElement>? Updater = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public string? TypeKey { get; init; }
     internal override bool OwnsVisualChildren => true;
     internal override FrameworkElement Create() => Factory() ?? throw new InvalidOperationException("XamlHost returned null.");
@@ -16,6 +18,8 @@ public sealed record XamlHostElement(Func<FrameworkElement> Factory, Action<Fram
 
 public sealed record XamlPageElement(Type PageType, object? Parameter = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     internal override bool OwnsVisualChildren => true;
     internal override FrameworkElement Create() => new Frame { NavigationUIVisibility = System.Windows.Navigation.NavigationUIVisibility.Hidden };
     internal override void Patch(FrameworkElement control, Element? previous)
@@ -29,6 +33,8 @@ public sealed record XamlPageElement(Type PageType, object? Parameter = null) : 
 
 public sealed record ImageElement(string Source) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public new string Source { get; init; } = Source;
     public double? Width { get; init; }
     public double? Height { get; init; }
@@ -157,6 +163,8 @@ public sealed record ImageElement(string Source) : WpfElement
 
 public sealed record MediaPlayerElementElement(string? Source = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public new string? Source { get; init; } = Source;
     public bool AreTransportControlsEnabled { get; init; } = true;
     public bool AutoPlay { get; init; }
@@ -247,6 +255,8 @@ public sealed record MediaPlayerElementElement(string? Source = null) : WpfEleme
 
 public sealed record IconElement(IconData Data) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     internal override bool OwnsVisualChildren => true;
     internal override FrameworkElement Create() => new Viewbox { StretchDirection = System.Windows.Controls.StretchDirection.DownOnly };
     internal override void Patch(FrameworkElement control, Element? previous)

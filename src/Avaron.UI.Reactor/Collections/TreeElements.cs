@@ -87,6 +87,8 @@ internal sealed record TreeNodeElement(
 /// <summary>Node-mode WPF TreeView descriptor.</summary>
 public sealed record TreeViewElement(TreeViewNodeData[] Nodes) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Action<TreeViewNodeData>? OnItemInvoked { get; init; }
     public Action<TreeViewNodeData>? OnExpanding { get; init; }
     public TreeViewSelectionMode SelectionMode { get; init; } = TreeViewSelectionMode.Single;
@@ -110,6 +112,8 @@ public sealed record TreeViewElement(TreeViewNodeData[] Nodes) : WpfElement
 /// <summary>Base for a typed, hierarchical TreeView.</summary>
 public abstract record TemplatedTreeViewElementBase : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public abstract IReadOnlyList<object> GetRoots();
     public abstract IReadOnlyList<object>? GetChildren(object item);
     public abstract string GetKey(object item);

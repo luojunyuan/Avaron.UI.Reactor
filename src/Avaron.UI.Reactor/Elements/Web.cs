@@ -8,6 +8,8 @@ namespace Avaron.UI.Reactor;
 
 public sealed record WebView2Element(Uri? Source = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public new Uri? Source { get; init; } = Source;
     public Action<Uri>? OnNavigationStarting { get; init; }
     public Action<Uri>? OnNavigationCompleted { get; init; }
@@ -109,6 +111,8 @@ public sealed class MapControl : ContentControl, IDisposable
 
 public sealed record MapControlElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public string? MapServiceToken { get; init; }
     public double ZoomLevel { get; init; } = 1;
     internal override bool OwnsVisualChildren => true;

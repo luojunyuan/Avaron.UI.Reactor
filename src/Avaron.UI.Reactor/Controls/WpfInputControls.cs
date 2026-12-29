@@ -151,6 +151,8 @@ public sealed record ComboBoxElement(
     Optional<int> SelectedIndex = default,
     Action<int>? OnSelectedIndexChanged = null) : WpfControlElement<ComboBox>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public string? PlaceholderText { get; init; }
     public string? Header { get; init; }
     public bool IsEditable { get; init; }
@@ -238,6 +240,8 @@ public sealed record ComboBoxElement(
 /// <summary>WPF ListBox equivalent of WinUI's ListBoxElement.</summary>
 public sealed record ListBoxElement(string[] Items) : WpfControlElement<ListBox>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Optional<int> SelectedIndex { get; init; }
     public Action<int>? OnSelectedIndexChanged { get; init; }
     public Action<IReadOnlyList<int>>? OnSelectionChanged { get; init; }
@@ -310,6 +314,8 @@ public sealed record RadioButtonElement(
     Action<bool>? OnIsCheckedChanged = null,
     string? GroupName = null) : WpfControlElement<System.Windows.Controls.RadioButton>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Element? ContentElement { get; init; }
     public bool IsEnabled { get; init; } = true;
 
@@ -363,6 +369,8 @@ public sealed record RadioButtonsElement(
     Optional<int> SelectedIndex = default,
     Action<int>? OnSelectedIndexChanged = null) : WpfControlElement<ListBox>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public string? Header { get; init; }
     public Element[]? ItemElements { get; init; }
     public bool IsEnabled { get; init; } = true;
@@ -418,6 +426,8 @@ public sealed record PasswordBoxElement(
     Action<string>? OnPasswordChanged = null,
     string? PlaceholderText = null) : WpfControlElement<System.Windows.Controls.PasswordBox>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public int MaxLength { get; init; }
     public string? Header { get; init; }
     public PasswordRevealMode PasswordRevealMode { get; init; } = PasswordRevealMode.Peek;
@@ -486,6 +496,9 @@ public sealed record NumberBoxElement(
     Action<double>? OnValueChanged = null,
     string? Header = null) : WpfControlElement<TextBox>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
+    public INumberFormatter2? NumberFormatter { get; init; }
     public double Minimum { get; init; } = double.MinValue;
     public double Maximum { get; init; } = double.MaxValue;
     public string? PlaceholderText { get; init; }
@@ -524,7 +537,7 @@ public sealed record NumberBoxElement(
         if (Value.HasValue)
         {
             var value = Value.Value;
-            var text = value.ToString(CultureInfo.CurrentCulture);
+            var text = NumberFormatter?.Format(value) ?? value.ToString(CultureInfo.CurrentCulture);
             if (!StringComparer.Ordinal.Equals(control.Text, text))
             {
                 control.Text = text;
@@ -546,6 +559,8 @@ public sealed record DatePickerElement(
     Optional<DateTimeOffset> Date = default,
     Action<DateTimeOffset>? OnDateChanged = null) : WpfControlElement<System.Windows.Controls.DatePicker>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public string? Header { get; init; }
     public DateTimeOffset? MinYear { get; init; }
     public DateTimeOffset? MaxYear { get; init; }
@@ -656,6 +671,8 @@ public sealed record CalendarDatePickerElement(
     Optional<DateTimeOffset?> Date = default,
     Action<DateTimeOffset?>? OnDateChanged = null) : WpfControlElement<System.Windows.Controls.DatePicker>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public string? PlaceholderText { get; init; }
     public string? Header { get; init; }
     public DateTimeOffset? MinDate { get; init; }
@@ -714,6 +731,13 @@ public sealed record ExpanderElement(
     Optional<bool> IsExpanded = default,
     Action<bool>? OnIsExpandedChanged = null) : WpfControlElement<Expander>, IChildPresenter
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
+    public new TransitionCollection? ContentTransitions
+    {
+        get => base.ContentTransitions;
+        init => base.ContentTransitions = value;
+    }
     public ExpandDirection ExpandDirection { get; init; } = ExpandDirection.Down;
     public bool IsEnabled { get; init; } = true;
     /// <summary>Custom Element content assigned to the native Expander header.</summary>
@@ -770,6 +794,8 @@ public sealed record ExpanderElement(
 /// <summary>WPF RepeatButton equivalent of WinUI's RepeatButtonElement.</summary>
 public sealed record RepeatButtonElement(string Label, Action? OnClick = null) : WpfControlElement<System.Windows.Controls.Primitives.RepeatButton>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Command? Command { get; init; }
     public int Delay { get; init; } = 250;
     public int Interval { get; init; } = 50;
@@ -818,6 +844,8 @@ public sealed record ToggleButtonElement(
     bool IsChecked = false,
     Action<bool>? OnIsCheckedChanged = null) : WpfControlElement<System.Windows.Controls.Primitives.ToggleButton>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Command? Command { get; init; }
     public bool IsThreeState { get; init; }
     public bool? CheckedState { get; init; }
@@ -878,6 +906,8 @@ public sealed record ToggleSwitchElement(
     string? OnContent = null,
     string? OffContent = null) : WpfControlElement<System.Windows.Controls.Primitives.ToggleButton>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public string? Header { get; init; }
     public bool IsEnabled { get; init; } = true;
 
@@ -922,6 +952,8 @@ public sealed record AutoSuggestBoxElement(
     Action<string>? OnQuerySubmitted = null,
     Action<string>? OnSuggestionChosen = null) : WpfControlElement<ComboBox>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public string[] Suggestions { get; init; } = [];
     public string? PlaceholderText { get; init; }
     public string? Header { get; init; }
@@ -997,6 +1029,8 @@ public sealed record TimePickerElement(
     Optional<TimeSpan> Time = default,
     Action<TimeSpan>? OnTimeChanged = null) : WpfControlElement<TextBox>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public string? Header { get; init; }
     public int MinuteIncrement { get; init; } = 1;
     public int ClockIdentifier { get; init; } = 12;
@@ -1053,6 +1087,8 @@ public enum CalendarViewDisplayMode
 /// </summary>
 public sealed record CalendarViewElement() : WpfControlElement<System.Windows.Controls.Calendar>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public CalendarViewSelectionMode SelectionMode { get; init; } = CalendarViewSelectionMode.Single;
     public bool IsGroupLabelVisible { get; init; } = true;
     public bool IsOutOfScopeEnabled { get; init; } = true;
@@ -1133,6 +1169,8 @@ public sealed record HyperlinkButtonElement(
     Uri? NavigateUri = null,
     Action? OnClick = null) : WpfControlElement<Button>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Command? Command { get; init; }
     public Element? ContentElement { get; init; }
     public bool IsEnabled { get; init; } = true;

@@ -124,30 +124,30 @@ public readonly struct ReactorBinding<TElement>
         Wire(UIElement.MouseWheelEvent, state => new MouseWheelEventHandler((_, e) =>
             Dispatch(state, handler, new PointerRoutedEventArgs(e))));
 
-    public void OnTapped(Action<TElement, MouseButtonEventArgs> handler) =>
+    public void OnTapped(Action<TElement, TappedRoutedEventArgs> handler) =>
         Wire(UIElement.MouseLeftButtonUpEvent, state => new MouseButtonEventHandler((_, e) =>
-            Dispatch(state, handler, e)));
+            Dispatch(state, handler, new TappedRoutedEventArgs(e))));
 
-    public void OnDoubleTapped(Action<TElement, MouseButtonEventArgs> handler) =>
+    public void OnDoubleTapped(Action<TElement, DoubleTappedRoutedEventArgs> handler) =>
         Wire(UIElement.MouseLeftButtonDownEvent, state => new MouseButtonEventHandler((_, e) =>
         {
             if (e.ClickCount == 2)
-                Dispatch(state, handler, e);
+                Dispatch(state, handler, new DoubleTappedRoutedEventArgs(e));
         }));
 
-    public void OnRightTapped(Action<TElement, MouseButtonEventArgs> handler) =>
+    public void OnRightTapped(Action<TElement, RightTappedRoutedEventArgs> handler) =>
         Wire(UIElement.MouseRightButtonUpEvent, state => new MouseButtonEventHandler((_, e) =>
-            Dispatch(state, handler, e)));
+            Dispatch(state, handler, new RightTappedRoutedEventArgs(e))));
 
     public void OnHolding(Action<TElement, HoldingRoutedEventArgs> handler) =>
         Wire(UIElement.MouseDownEvent, state => new MouseButtonEventHandler((_, e) =>
             Dispatch(state, handler, new HoldingRoutedEventArgs(e))));
 
-    public void OnKeyDown(Action<TElement, KeyEventArgs> handler) =>
-        Wire(UIElement.KeyDownEvent, state => new KeyEventHandler((_, e) => Dispatch(state, handler, e)));
+    public void OnKeyDown(Action<TElement, KeyRoutedEventArgs> handler) =>
+        Wire(UIElement.KeyDownEvent, state => new KeyEventHandler((_, e) => Dispatch(state, handler, new KeyRoutedEventArgs(e))));
 
-    public void OnKeyUp(Action<TElement, KeyEventArgs> handler) =>
-        Wire(UIElement.KeyUpEvent, state => new KeyEventHandler((_, e) => Dispatch(state, handler, e)));
+    public void OnKeyUp(Action<TElement, KeyRoutedEventArgs> handler) =>
+        Wire(UIElement.KeyUpEvent, state => new KeyEventHandler((_, e) => Dispatch(state, handler, new KeyRoutedEventArgs(e))));
 
     public void OnGotFocus(Action<TElement, RoutedEventArgs> handler) =>
         Wire(UIElement.GotFocusEvent, state => new RoutedEventHandler((_, e) => Dispatch(state, handler, e)));

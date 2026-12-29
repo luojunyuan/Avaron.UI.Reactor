@@ -254,6 +254,48 @@ public sealed class DragData
         return this;
     }
 
+    public DragData WithFiles(IEnumerable<IStorageItem> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        SetEager(DataFormats.FileDrop, files.ToArray());
+        return this;
+    }
+
+    public DragData WithFiles(Func<IEnumerable<IStorageItem>> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetSyncProvider(DataFormats.FileDrop, () => provider().ToArray());
+        return this;
+    }
+
+    public DragData WithFiles(Func<CancellationToken, Task<IEnumerable<IStorageItem>>> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetAsyncProvider(DataFormats.FileDrop, async ct => (await provider(ct).ConfigureAwait(false)).ToArray());
+        return this;
+    }
+
+    public DragData WithBitmap(RandomAccessStreamReference bitmap)
+    {
+        ArgumentNullException.ThrowIfNull(bitmap);
+        SetEager(DataFormats.Bitmap, bitmap);
+        return this;
+    }
+
+    public DragData WithBitmap(Func<RandomAccessStreamReference> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetSyncProvider(DataFormats.Bitmap, () => provider());
+        return this;
+    }
+
+    public DragData WithBitmap(Func<CancellationToken, Task<RandomAccessStreamReference>> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        SetAsyncProvider(DataFormats.Bitmap, async ct => await provider(ct).ConfigureAwait(false));
+        return this;
+    }
+
     /// <summary>Stores local file paths. WPF's native file-drop format is path based.</summary>
     public DragData WithFiles(IEnumerable<string> files)
     {
@@ -324,53 +366,86 @@ public sealed class DragData
     public bool TryGetUri(out Uri value) => TryGetAs(UriFormatId, out value!);
     public bool TryGetHtml(out string value) => TryGetAs(DataFormats.Html, out value!);
     public bool TryGetRtf(out string value) => TryGetAs(DataFormats.Rtf, out value!);
-    public bool TryGetBitmap(out BitmapSource value) => TryGetAs(DataFormats.Bitmap, out value!);
-
-    public bool TryGetFiles(out IReadOnlyList<string> value)
+    private static RandomAccessStreamReference? BitmapReference(object? value) => value switch
     {
-        if (_formatEntries.TryGetValue(DataFormats.FileDrop, out var entry))
-        {
-            var resolved = entry.ResolveSync();
-            if (resolved is string[] paths)
-            {
-                value = paths;
-                return true;
-            }
-            if (resolved is IEnumerable<string> enumerable)
-            {
-                value = enumerable.ToArray();
-                return true;
-            }
-        }
-        value = Array.Empty<string>();
-        return false;
+        RandomAccessStreamReference reference => reference,
+        BitmapSource source => RandomAccessStreamReference.CreateFromBitmap(source),
+        _ => null,
+    };
+
+    private static BitmapSource? BitmapImageSource(object? value) => value switch
+    {
+        BitmapSource bitmap => bitmap,
+        RandomAccessStreamReference reference => reference.ToBitmapSource(),
+        _ => null,
+    };
+
+    private static IReadOnlyList<IStorageItem>? StorageItems(object? value) => value switch
+    {
+        IReadOnlyList<IStorageItem> items => items,
+        IEnumerable<IStorageItem> items => items.ToArray(),
+        IEnumerable<string> paths => paths.Select(path => new StorageItem(path)).ToArray(),
+        _ => null,
+    };
+
+    public bool TryGetBitmap(out RandomAccessStreamReference value)
+    {
+        value = BitmapReference(_formatEntries.GetValueOrDefault(DataFormats.Bitmap)?.ResolveSync())!;
+        return value is not null;
     }
 
-    public bool TryGetSafeLocalFiles(out IReadOnlyList<string> value)
+    [OverloadResolutionPriority(-1)]
+    public bool TryGetBitmap(out BitmapSource value)
     {
-        if (!TryGetFiles(out var files))
+        value = BitmapImageSource(_formatEntries.GetValueOrDefault(DataFormats.Bitmap)?.ResolveSync())!;
+        return value is not null;
+    }
+
+    public bool TryGetFiles(out IReadOnlyList<IStorageItem> value)
+    {
+        var files = StorageItems(_formatEntries.GetValueOrDefault(DataFormats.FileDrop)?.ResolveSync());
+        value = files ?? [];
+        return files is not null;
+    }
+
+    [OverloadResolutionPriority(-1)]
+    public bool TryGetFiles(out IReadOnlyList<string> value)
+    {
+        var found = TryGetFiles(out IReadOnlyList<IStorageItem> files);
+        value = files.Select(file => file.Path).ToArray();
+        return found;
+    }
+
+    public bool TryGetSafeLocalFiles(out IReadOnlyList<IStorageItem> value)
+    {
+        TryGetFiles(out IReadOnlyList<IStorageItem> files);
+        var safe = new List<IStorageItem>(files.Count);
+        foreach (var file in files)
         {
-            value = Array.Empty<string>();
-            return false;
-        }
-        var safe = new List<string>(files.Count);
-        foreach (var path in files)
-        {
-            if (string.IsNullOrWhiteSpace(path) || path.StartsWith(@"\\", StringComparison.Ordinal))
-                continue;
             try
             {
-                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                var path = file.Path;
+                // Reject UNC, device and ambiguous paths before any network-capable filesystem operation.
+                if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
+                    path[0] is '\\' or '/' || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                     continue;
+                safe.Add(file);
             }
             catch
             {
-                continue;
+                // A foreign storage item can fail even when reading Path.
             }
-            safe.Add(path);
         }
         value = safe;
         return safe.Count > 0;
+    }
+
+    [OverloadResolutionPriority(-1)]
+    public bool TryGetSafeLocalFiles(out IReadOnlyList<string> value)
+    {
+        var found = TryGetSafeLocalFiles(out IReadOnlyList<IStorageItem> files);
+        value = files.Select(file => file.Path).ToArray();
+        return found;
     }
 
     public bool TryGetCustomFormat<T>(string formatId, out T value)
@@ -396,21 +471,17 @@ public sealed class DragData
     public Task<string?> GetRtfAsync(CancellationToken cancellationToken = default) =>
         GetAsAsync<string>(DataFormats.Rtf, cancellationToken);
 
-    public async Task<IReadOnlyList<string>> GetFilesAsync(CancellationToken cancellationToken = default)
-    {
-        if (!_formatEntries.TryGetValue(DataFormats.FileDrop, out var entry))
-            return Array.Empty<string>();
-        var resolved = await entry.ResolveAsync(cancellationToken).ConfigureAwait(false);
-        return resolved switch
-        {
-            string[] paths => paths,
-            IEnumerable<string> paths => paths.ToArray(),
-            _ => Array.Empty<string>(),
-        };
-    }
+    public async Task<IReadOnlyList<IStorageItem>> GetFilesAsync(CancellationToken cancellationToken = default) =>
+        StorageItems(await GetAsAsync<object>(DataFormats.FileDrop, cancellationToken).ConfigureAwait(false)) ?? [];
 
-    public Task<BitmapSource?> GetBitmapAsync(CancellationToken cancellationToken = default) =>
-        GetAsAsync<BitmapSource>(DataFormats.Bitmap, cancellationToken);
+    public async Task<IReadOnlyList<string>> GetFilePathsAsync(CancellationToken cancellationToken = default) =>
+        (await GetFilesAsync(cancellationToken).ConfigureAwait(false)).Select(file => file.Path).ToArray();
+
+    public async Task<RandomAccessStreamReference?> GetBitmapAsync(CancellationToken cancellationToken = default) =>
+        BitmapReference(await GetAsAsync<object>(DataFormats.Bitmap, cancellationToken).ConfigureAwait(false));
+
+    public async Task<BitmapSource?> GetBitmapSourceAsync(CancellationToken cancellationToken = default) =>
+        BitmapImageSource(await GetAsAsync<object>(DataFormats.Bitmap, cancellationToken).ConfigureAwait(false));
 
     public async Task<T?> GetCustomFormatAsync<T>(string formatId, CancellationToken cancellationToken = default)
     {
@@ -510,14 +581,14 @@ public sealed class DragData
             dataObject.SetData(DataFormats.Rtf, rtf);
             return;
         }
-        if (formatId == DataFormats.FileDrop && value is IEnumerable<string> paths)
+        if (formatId == DataFormats.FileDrop && StorageItems(value) is { Count: > 0 } items)
         {
             var files = new StringCollection();
-            files.AddRange(paths.ToArray());
+            files.AddRange(items.Select(item => item.Path).ToArray());
             dataObject.SetFileDropList(files);
             return;
         }
-        if (formatId == DataFormats.Bitmap && value is BitmapSource bitmap)
+        if (formatId == DataFormats.Bitmap && BitmapImageSource(value) is { } bitmap)
         {
             dataObject.SetData(DataFormats.Bitmap, bitmap);
             return;

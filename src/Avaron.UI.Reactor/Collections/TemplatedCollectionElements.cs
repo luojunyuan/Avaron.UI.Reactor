@@ -36,6 +36,8 @@ internal static class TemplatedChildren
 /// <summary>Base type for typed ListView, GridView and FlipView descriptors.</summary>
 public abstract record TemplatedListElementBase : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public abstract TemplatedControlKind ControlKind { get; }
     public abstract int ItemCount { get; }
     public abstract Element BuildItemView(int index);
@@ -305,6 +307,8 @@ public sealed record TemplatedFlipViewElement<T>(
 /// <summary>Virtualized stack descriptor base. WPF's ItemsControl supplies the item host.</summary>
 public abstract record LazyStackElementBase : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public abstract int ItemCount { get; }
     public abstract Element BuildItemView(int index);
     public abstract string GetKeyAt(int index);
@@ -412,10 +416,12 @@ public sealed record LazyHStackElement<T>(
 /// <summary>Non-generic base for typed ItemsRepeater descriptors.</summary>
 public abstract record ItemsRepeaterElementBase : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public abstract int ItemCount { get; }
     public abstract Element BuildItemView(int index);
     public abstract string GetKeyAt(int index);
-    public object? Layout { get; init; }
+    public Controls.Layout? Layout { get; init; }
     public virtual IElementFactory CreateFactory(
         Reconciler reconciler, Action requestRerender, ElementPool? pool) =>
         throw new NotSupportedException($"{GetType().Name} does not expose a typed row factory.");
@@ -427,8 +433,10 @@ public abstract record ItemsRepeaterElementBase : WpfElement
     internal override FrameworkElement Create() => new ItemsRepeater();
     internal override void Patch(FrameworkElement control, Element? previous)
     {
-        if (control is ItemsControl items)
-            LazyStackElementBase.UpdateItemsPanel(items, Orientation.Vertical, 0);
+        if (previous is ItemsRepeaterElementBase old && Equals(old.Layout, Layout)) return;
+        var repeater = (ItemsRepeater)control;
+        repeater.Layout = Layout;
+        (Layout ?? Controls.Layout.Default).Apply(repeater);
     }
 }
 
@@ -470,6 +478,8 @@ public enum ItemsViewLayoutKind
 /// <summary>Non-generic base for typed ItemsView descriptors.</summary>
 public abstract record ItemsViewElementBase : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public ItemsViewLayoutKind LayoutKind { get; init; } = ItemsViewLayoutKind.StackLayout;
     public ItemsViewSelectionMode SelectionMode { get; init; } = ItemsViewSelectionMode.Single;
     public bool IsItemInvokedEnabled { get; init; }
@@ -587,6 +597,8 @@ public sealed record ItemsViewElement<T>(
 /// </summary>
 public sealed record ItemContainerElement(Element? Child) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public bool IsSelected { get; init; }
     public override IReadOnlyList<Element> Children => Child is null ? Array.Empty<Element>() : [Child];
 

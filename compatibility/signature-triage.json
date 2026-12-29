@@ -1,0 +1,299 @@
+{
+  "commit": "2a8138ba741b0c8f300f6346802bd551aa415f98",
+  "indexBlob": "83da9480cd5e843bf3fa347ea6719029f2059927",
+  "groups": [
+    {
+      "priority": "P1",
+      "category": "具名参数·命令",
+      "finding": "CS1739，CommandBindings 的 cmd 在 WPF 命名为 command。",
+      "action": "对齐 cmd，复核同步、异步命令和优先使用用户回调的分支。",
+      "different": [1724, 1725],
+      "missing": []
+    },
+    {
+      "priority": "P1",
+      "category": "具名参数·描述器",
+      "finding": "CS1739，DescriptorHandler.Update 的 ctrl 在 WPF 命名为 control。",
+      "action": "只改公开参数名及方法内引用，验证属性更新与事件解绑。",
+      "different": [1955],
+      "missing": []
+    },
+    {
+      "priority": "P1",
+      "category": "具名参数·图表背景",
+      "finding": "CS1739，两个图表的三种 ChartBackground 重载均用 color 代替 background。",
+      "action": "改为 background，分别复核字符串、D3Color、平台 Color 和透明度。",
+      "different": [6787, 6788, 6789, 8090, 8091, 8092],
+      "missing": []
+    },
+    {
+      "priority": "P1",
+      "category": "具名参数·画刷",
+      "finding": "CS1739，两个 D3Color 重载使用 color 代替 c。",
+      "action": "仅改 D3Color 重载。比较透明度 0.5 时截断和四舍五入的差异。",
+      "different": [6985, 6986],
+      "missing": []
+    },
+    {
+      "priority": "P1",
+      "category": "具名参数·系列",
+      "finding": "CS1739，系列颜色、线型、标记使用 index 代替 seriesIndex。",
+      "action": "改为 seriesIndex，复核负序号与调色板回绕。",
+      "different": [6989, 6990, 6991],
+      "missing": []
+    },
+    {
+      "priority": "P1",
+      "category": "具名参数·数值",
+      "finding": "CS1739，Fmt 和 Gray 使用 value 代替 v。",
+      "action": "改为 v，保留 alpha 默认值并对照数字格式化边界。",
+      "different": [7007, 7008],
+      "missing": []
+    },
+    {
+      "priority": "P1",
+      "category": "弹出层 Set",
+      "finding": "CS1929，FlyoutElement 的锚点不是浮层内容。",
+      "action": "确定原生弹层配置时机，验证打开、重开和卸载，不将回调绑定到 Anchor。",
+      "different": [337],
+      "missing": []
+    },
+    {
+      "priority": "P1",
+      "category": "集合 Set",
+      "finding": "CS1929，缺少适用于该泛型接收类型的 Set 重载。",
+      "action": "用实际创建的 WPF 控件实现强类型配置，核对连续 Set 的顺序和回收后解绑。",
+      "different": [377, 794, 798, 802, 805],
+      "missing": []
+    },
+    {
+      "priority": "P1",
+      "category": "延迟列表 Set",
+      "finding": "CS1929，SetRepeater 与上游 Set 的滚动宿主不同。",
+      "action": "先取得真实 ScrollViewer，验证模板重建和重复挂载，不把 ItemsRepeater 强转成 ScrollViewer。",
+      "different": [378, 380],
+      "missing": []
+    },
+    {
+      "priority": "P1",
+      "category": "子元素数组",
+      "finding": "CS0200，Children 在 WPF 为只读列表，上游支持 Element[] 初始化。",
+      "action": "统一子元素存储，在 with、基类读取、渲染和重排时保持一致，避免派生类另存副本。",
+      "different": [1550, 2628, 2868, 2920, 4897, 6544],
+      "missing": [5551]
+    },
+    {
+      "priority": "P1",
+      "category": "无参构造",
+      "finding": "CS0310，普通 new FrameElement() 可编译，但可选参数构造函数不满足 new() 约束。",
+      "action": "显式无参构造委托给现有构造，保留现有具名调用，检查工厂和反射创建。",
+      "different": [2821],
+      "missing": []
+    },
+    {
+      "priority": "P1",
+      "category": "数字格式化属性",
+      "finding": "CS0117，NumberBoxElement 有扩展方法，缺少可初始化的 NumberFormatter 属性。",
+      "action": "让属性和扩展方法共用状态，对照更新、清空与失焦解析。",
+      "different": [],
+      "missing": [4056]
+    },
+    {
+      "priority": "P1",
+      "category": "富文本字体",
+      "finding": "CS0029，RichTextInline.FontFamily 在 WPF 要求 FontFamily 对象，上游接受字符串。",
+      "action": "将平台对象转换放到渲染端，先评估已有 WPF 调用迁移和字体回退。",
+      "different": [5125],
+      "missing": []
+    },
+    {
+      "priority": "P2",
+      "category": "原生 Set",
+      "finding": "同一接收类型已有 Set，配置回调的原生控件类型不同。",
+      "action": "保留真实控件类型，核对推断式回调、原生属性可用性、重用和配置顺序。",
+      "different": [
+        243, 249, 270, 278, 293, 304, 305, 318, 332, 351, 355, 357,
+        362, 370, 374, 400, 401, 402, 441, 471, 479, 487, 492, 498,
+        516, 536, 570, 778, 841, 869, 873, 888
+      ],
+      "missing": []
+    },
+    {
+      "priority": "P2",
+      "category": "输入事件",
+      "finding": "同一输入事件在修饰器、状态或绑定层使用不同的路由事件参数。",
+      "action": "按事件族验证预览与冒泡顺序、Handled、捕获丢失和卸载；鼠标结果不能覆盖触摸或笔。",
+      "different": [
+        669, 680, 681, 690, 691, 692, 693, 694, 695, 696, 697, 698,
+        699, 702, 2301, 2303, 2304, 2305, 2306, 2308, 2309, 2310, 2311, 2312,
+        2313, 2314, 2315, 2319, 4589, 4592, 4593, 4602, 4603
+      ],
+      "missing": []
+    },
+    {
+      "priority": "P2",
+      "category": "快捷键",
+      "finding": "Key 和 ModifierKeys 对应 WinRT 的 VirtualKey 和 VirtualKeyModifiers。",
+      "action": "保留 WPF 类型，按键义映射并验证组合键、禁用、解绑，禁止直接强转整数。",
+      "different": [3320, 3321, 3322, 3323],
+      "missing": []
+    },
+    {
+      "priority": "P2",
+      "category": "滑动命令图标",
+      "finding": "构造、属性和解构均使用 IconData 代替 IconSource。",
+      "action": "在平台边界转换，验证无图标、前景和图标更新。",
+      "different": [5630, 5634, 5637],
+      "missing": []
+    },
+    {
+      "priority": "P2",
+      "category": "文件拖放",
+      "finding": "WPF 使用文件路径，上游为 IStorageItem。",
+      "action": "分开核对本地、非本地和拒绝路径，验证延迟读取、取消和安全过滤。",
+      "different": [2030, 2039, 2042, 2054, 2055, 2056],
+      "missing": []
+    },
+    {
+      "priority": "P2",
+      "category": "位图拖放",
+      "finding": "BitmapSource 与 RandomAccessStreamReference 的所有权和加载时机不同。",
+      "action": "验证同步与异步提供者、取消和流释放，再决定是否引入跨平台图像载荷。",
+      "different": [2028, 2037, 2048, 2049, 2050],
+      "missing": []
+    },
+    {
+      "priority": "P2",
+      "category": "文字装饰",
+      "finding": "TextDecorationCollection 代替平台标志枚举。",
+      "action": "验证下划线、删除线、组合和清除；区分行内与段落继承。",
+      "different": [538, 818, 2233, 2252, 2265, 5080, 5121, 5160, 5945],
+      "missing": []
+    },
+    {
+      "priority": "P2",
+      "category": "选区画刷",
+      "finding": "WPF 接受更宽的 Brush，富文本的附加值与实际选区绘制需要分开核对。",
+      "action": "验证 SolidColorBrush 具名调用、状态重置和可见选择，优先复核 RichTextBlock。",
+      "different": [535, 5052, 5077],
+      "missing": []
+    },
+    {
+      "priority": "P2",
+      "category": "列表布局",
+      "finding": "WPF 的 Layout 为 object，无法保证上游布局对象可执行。",
+      "action": "核对布局是否实际参与测量、滚动和虚拟化，再收窄支持范围。",
+      "different": [3237],
+      "missing": []
+    },
+    {
+      "priority": "P2",
+      "category": "导航缓动",
+      "finding": "IEasingFunction 与 CompositionEasingFunction 分属不同动画系统。",
+      "action": "用共同的位移、时长和取消场景对照，保留原生缓动适配。",
+      "different": [3974, 5442],
+      "missing": []
+    },
+    {
+      "priority": "P2",
+      "category": "窗口与调度",
+      "finding": "WinUI 的 DispatcherQueue、AppWindow 和窗口事件参数绑定到平台宿主。",
+      "action": "验证 UI 线程调度、DIP 大小和关闭清理，应用入口负责访问原生窗口。",
+      "different": [4539, 6446, 6448],
+      "missing": [4750]
+    },
+    {
+      "priority": "P2",
+      "category": "合成器",
+      "finding": "WPF 没有相同的 WinUI CompositorProvider。",
+      "action": "先确定需要的合成与动画行为，再评估平台实现和例外；不提供空对象。",
+      "different": [],
+      "missing": [1787, 1788, 1789]
+    },
+    {
+      "priority": "P2",
+      "category": "XAML 元数据",
+      "finding": "WinUI 控件注册、XAML 连接及生成的元数据提供程序依赖 WinUI 宿主。",
+      "action": "用控件加载和启动场景判断 WPF 等价路径，原生接口逐项交独立复核。",
+      "different": [],
+      "missing": [
+        4555, 4556, 4562, 4574, 4575, 4576, 4577, 4578, 4579, 6571, 6572, 6573,
+        6574, 6575
+      ]
+    },
+    {
+      "priority": "P3",
+      "category": "记录相等性",
+      "finding": "记录类型生成的 Equals 使用实际直接基类。严格声明仍与上游有差异。",
+      "action": "保留继承结构，对照同值副本、不同派生类型、基类引用及哈希一致性。",
+      "different": [
+        1156, 1176, 1204, 1371, 1392, 1438, 1501, 1521, 1555, 1612, 1653, 1703,
+        1717, 1733, 1814, 1825, 1925, 2128, 2432, 2452, 2471, 2506, 2638, 2684,
+        2702, 2792, 2827, 2837, 2912, 2922, 2939, 3023, 3039, 3107, 3126, 3200,
+        3241, 3275, 3349, 3478, 3516, 3539, 3566, 3653, 3683, 3698, 3709, 3719,
+        3740, 3751, 3949, 4016, 4069, 4180, 4196, 4218, 4267, 4309, 4322, 4353,
+        4379, 4393, 4488, 4501, 4532, 4827, 4864, 4899, 5000, 5061, 5095, 5347,
+        5382, 5412, 5503, 5521, 5557, 5623, 5686, 5741, 5840, 5922, 6038, 6062,
+        6079, 6108, 6122, 6175, 6341, 6360, 6372, 6430, 6550, 6562, 6582, 7477,
+        8458, 8477, 8496
+      ],
+      "missing": []
+    },
+    {
+      "priority": "P3",
+      "category": "继承·宿主",
+      "finding": "ReactorHostControl 继承 ReactorHost 的公开成员，调用可编译。",
+      "action": "保留继承，复核渲染完成、错误回调和空闲等待。",
+      "different": [],
+      "missing": [4686, 4689, 4690, 4693, 4698]
+    },
+    {
+      "priority": "P3",
+      "category": "继承·按钮",
+      "finding": "两个分裂按钮继承 DropDownButtonElement 的属性，with 初始化可编译。",
+      "action": "保留继承，对照复制后内容、标签和弹层。",
+      "different": [],
+      "missing": [5499, 5500, 5501, 6103, 6104, 6106]
+    },
+    {
+      "priority": "P3",
+      "category": "继承·堆叠布局",
+      "finding": "StackElement 的 Orientation 和 Spacing 继承自 StackPanelElement，with 初始化可编译。",
+      "action": "保留继承，复核默认间距和重排。Children 另有写入问题。",
+      "different": [],
+      "missing": [5553, 5555]
+    },
+    {
+      "priority": "P3",
+      "category": "继承·展开过渡",
+      "finding": "ExpanderElement 继承 Element.ContentTransitions，属性赋值可编译。",
+      "action": "保留声明位置，另验实际展开与过渡清理。",
+      "different": [],
+      "missing": [2503]
+    },
+    {
+      "priority": "P3",
+      "category": "额外初始化入口",
+      "finding": "上游只读，WPF 额外暴露 init。已有读取路径可用。",
+      "action": "复核 with 复制、互斥状态和扩展数据，不为消除差异直接删除公共写入入口。",
+      "different": [1398, 1399, 2195],
+      "missing": []
+    },
+    {
+      "priority": "P3",
+      "category": "枚举别名",
+      "finding": "BackdropKind 多出 Acrylic、HostBackdrop 两个同值别名。",
+      "action": "保留已有名称，验证序列化、数值和别名反向解析。",
+      "different": [1032],
+      "missing": []
+    },
+    {
+      "priority": "P3",
+      "category": "枚举排序",
+      "finding": "MarkdownParserFlags 两端源码相同，索引顺序与反射声明顺序不同。",
+      "action": "逐名核对底层数值、零值别名和组合位，保留原始严格差异。",
+      "different": [6679],
+      "missing": []
+    }
+  ]
+}

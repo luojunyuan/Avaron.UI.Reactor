@@ -34,7 +34,7 @@ button,select,summary{cursor:pointer}button:enabled:hover{background:#edf9f4}but
 <div id="rows"></div>
 </section>
 <section><details><summary id="fileCount"></summary><p class="sub">签名没有变动的行为修正也可能出现在这些文件中。M 为修改，A 为新增，D 为删除。</p><pre id="files"></pre></details>
-<details><summary>如何理解结果</summary><p>同名、文本签名相符、WPF 单端通过、双端场景通过和完成复核分别记录。只有双端通过并具备当前目标的复核记录才计入验收。例外单列，不能计入已验收。</p>
+<details><summary>如何理解结果</summary><p>同名、文本签名相符、WPF 单端通过、双端场景通过和完成复核分别记录。带行为场景的复核只有双端通过并具备当前目标的复核记录才计入已验收。签名批次单独显示为“签名已复核”，不代表运行时行为等价。例外单列，不能计入已验收。</p>
 <p>Hooks 候选来自 WPF Component 的受保护方法，按上游索引的 RenderContext 形式显示。该映射仅便于核对调用形状。API 索引不能证明真实调用、平台类型、泛型约束、外观或性能等价。</p></details>
 <details><summary>Microsoft.UI.Reactor · MIT</summary><pre><!--LICENSE--></pre></details></section>
 <footer class="sub">独立的离线快照 · 运行 verify.ps1 full 重新核对 · 上游链接需要网络</footer></main>
@@ -44,14 +44,14 @@ const $=id=>document.getElementById(id), D=JSON.parse($('data').textContent);
 const {previous,target}=D.baseline;
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const all=D.rows, active=all.filter(x=>x.delta!=='removed');
-const statuses={unassigned:'未分配','needs-scenario':'缺验收场景',pending:'等待运行',wpf:'WPF 场景通过',both:'双端场景通过',accepted:'已验收',failed:'失败',exception:'已批例外',removed:'旧版条目'};
+const statuses={unassigned:'未分配','needs-scenario':'缺验收场景',pending:'等待运行',wpf:'WPF 场景通过',both:'双端场景通过',accepted:'已验收','accepted-signature':'签名已复核','accepted-scope':'范围已核对',failed:'失败',exception:'已批例外',removed:'旧版条目'};
 const shapes={match:'签名文本相符',different:'同名有差异',missing:'未找到同名',unassessed:'待比对'};
 const tag=(s,cls='')=>'<span class="tag '+cls+'">'+esc(s)+'</span>';
-const badge=s=>tag(statuses[s],s==='failed'?'bad':['accepted','both'].includes(s)?'good':s==='wpf'?'blue':'');
+const badge=s=>tag(statuses[s],s==='failed'?'bad':['accepted','accepted-signature','accepted-scope','both'].includes(s)?'good':s==='wpf'?'blue':'');
 const link=(p,line,old=false)=>'https://github.com/microsoft/microsoft-ui-reactor/blob/'+(old?previous:target).commit+'/'+encodeURI(p)+'#L'+line;
 $('heading').textContent='WPF 移植核对 · '+target.tag;
 $('snapshot').textContent='Avaron '+D.commit.slice(0,10)+(D.dirty?'（含本地改动）':'')+'　/　'+previous.tag+' → '+target.tag+' @ '+target.commit.slice(0,10)+'　/　'+D.mode+' · '+new Date(D.generated).toLocaleString();
-const accepted=active.filter(x=>x.status==='accepted').length;
+const accepted=active.filter(x=>['accepted','accepted-signature','accepted-scope'].includes(x.status)).length;
 $('metrics').innerHTML=[['纳入核对的条目',active.length],['待验收',D.pending],['完成复核',accepted],['已批平台例外',D.exceptions.length]].map(([name,n])=>'<div class="tile">'+name+'<b>'+n.toLocaleString()+'</b></div>').join('');
 $('checks').innerHTML=D.checks.length?D.checks.map(c=>tag(c.name+' · '+(c.passed?'通过':c.detail),c.passed?'good':'bad')).join(''):'本次只盘点接口，未运行行为检查。';
 const trace=x=>esc(x==null?'未运行':JSON.stringify(x));

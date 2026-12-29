@@ -43,14 +43,25 @@ internal static class AdvancedCases
         var mask = new MaskEngine("000-00");
         var partial = mask.Apply("12", placeholder: '*');
         var full = mask.Apply("12345");
+        var optional = new MaskEngine("-9A0-");
+        var skipped = optional.Apply("B3");
         var pipeline = new FormatterPipeline(InputFormatter.TrimWhitespace, InputFormatter.UpperCase,
             InputFormatter.MaxLength(4));
         var edited = pipeline.Format("  tests   ", cursorPos: 7);
+        // The outer parentheses must be removed before the inner brackets.
+        var nested = new FormatterPipeline(
+            InputFormatter.Custom(s => $"[{s}]", s => s.Trim('[', ']')),
+            InputFormatter.Custom(s => $"({s})", s => s.Trim('(', ')')));
+        var wrapped = nested.Format("x", cursorPos: 1);
         return [
             partial, mask.IsComplete(partial, '*').ToString(), full, mask.GetRawValue(full),
             mask.IsComplete(full).ToString(), mask.NextInputPosition(3).ToString(CultureInfo.InvariantCulture),
             mask.PreviousInputPosition(3).ToString(CultureInfo.InvariantCulture),
-            edited.Output, edited.CursorPos.ToString(CultureInfo.InvariantCulture), pipeline.Parse(edited.Output)
+            edited.Output, edited.CursorPos.ToString(CultureInfo.InvariantCulture), pipeline.Parse(edited.Output),
+            mask.GetRawValue(partial, '*'), skipped, optional.IsComplete(skipped).ToString(),
+            optional.NextInputPosition(4).ToString(CultureInfo.InvariantCulture),
+            optional.PreviousInputPosition(0).ToString(CultureInfo.InvariantCulture),
+            wrapped.Output, nested.Parse(wrapped.Output)
         ];
     }
 

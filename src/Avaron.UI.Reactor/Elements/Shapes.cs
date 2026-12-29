@@ -12,6 +12,8 @@ public sealed record RectangleElement(
     Brush? Stroke = null,
     double? StrokeThickness = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Action<Rectangle>[] Setters { get; init; } = [];
     public RectangleElement Set(Action<Rectangle> configure) => this with { Setters = [.. Setters, configure] };
     public static RectangleElement Rectangle(Brush? fill = null, double? radiusX = null,
@@ -38,6 +40,8 @@ public sealed record EllipseElement(
     Brush? Stroke = null,
     double? StrokeThickness = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Action<Ellipse>[] Setters { get; init; } = [];
     public EllipseElement Set(Action<Ellipse> configure) => this with { Setters = [.. Setters, configure] };
     public static EllipseElement Ellipse(Brush? fill = null, Brush? stroke = null,
@@ -58,6 +62,8 @@ public sealed record EllipseElement(
 
 public sealed record LineElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Brush? Stroke { get; init; }
     public double StrokeThickness { get; init; } = 1;
     public double X1 { get; init; }
@@ -80,6 +86,8 @@ public sealed record LineElement : WpfElement
 
 public sealed record PathElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Brush? Fill { get; init; }
     public Brush? Stroke { get; init; }
     public double StrokeThickness { get; init; } = 1;
