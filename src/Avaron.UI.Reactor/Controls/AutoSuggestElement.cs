@@ -29,6 +29,8 @@ public sealed record AutoSuggestElement<T>(
     Func<T, string>? DisplayText = null,
     string? PlaceholderText = null) : WpfControlElement<ComboBox>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     /// <summary>Debounce delay in milliseconds before triggering a search.</summary>
     public int DebounceMs { get; init; } = 300;
 

@@ -80,20 +80,20 @@ public static partial class ElementExtensions
         if (m.OnSizeChanged is { } OnSizeChanged) Listen(FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler(OnSizeChanged.Invoke));
         if (m.OnGotFocus is { } OnGotFocus) Listen(UIElement.GotFocusEvent, new RoutedEventHandler(OnGotFocus.Invoke));
         if (m.OnLostFocus is { } OnLostFocus) Listen(UIElement.LostFocusEvent, new RoutedEventHandler(OnLostFocus.Invoke));
-        if (m.OnKeyDown is { } OnKeyDown) Listen(UIElement.KeyDownEvent, new KeyEventHandler(OnKeyDown.Invoke));
-        if (m.OnKeyUp is { } OnKeyUp) Listen(UIElement.KeyUpEvent, new KeyEventHandler(OnKeyUp.Invoke));
-        if (m.OnPreviewKeyDown is { } OnPreviewKeyDown) Listen(UIElement.PreviewKeyDownEvent, new KeyEventHandler(OnPreviewKeyDown.Invoke));
-        if (m.OnPreviewKeyUp is { } OnPreviewKeyUp) Listen(UIElement.PreviewKeyUpEvent, new KeyEventHandler(OnPreviewKeyUp.Invoke));
-        if (m.OnPointerPressed is { } OnPointerPressed) Listen(UIElement.MouseDownEvent, new MouseButtonEventHandler(OnPointerPressed.Invoke));
-        if (m.OnPointerReleased is { } OnPointerReleased) Listen(UIElement.MouseUpEvent, new MouseButtonEventHandler(OnPointerReleased.Invoke));
-        if (m.OnPointerEntered is { } OnPointerEntered) Listen(UIElement.MouseEnterEvent, new MouseEventHandler(OnPointerEntered.Invoke));
-        if (m.OnPointerExited is { } OnPointerExited) Listen(UIElement.MouseLeaveEvent, new MouseEventHandler(OnPointerExited.Invoke));
-        if (m.OnPointerMoved is { } OnPointerMoved) Listen(UIElement.MouseMoveEvent, new MouseEventHandler(OnPointerMoved.Invoke));
-        if (m.OnPointerWheelChanged is { } OnPointerWheelChanged) Listen(UIElement.MouseWheelEvent, new MouseWheelEventHandler(OnPointerWheelChanged.Invoke));
-        if (m.OnPointerCaptureLost is { } OnPointerCaptureLost) Listen(UIElement.LostMouseCaptureEvent, new MouseEventHandler(OnPointerCaptureLost.Invoke));
-        if (m.OnTapped is { } OnTapped) Listen(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler(OnTapped.Invoke));
-        if (m.OnRightTapped is { } OnRightTapped) Listen(UIElement.MouseRightButtonUpEvent, new MouseButtonEventHandler(OnRightTapped.Invoke));
-        if (m.OnDoubleTapped is { } OnDoubleTapped) Listen(Control.MouseDoubleClickEvent, new MouseButtonEventHandler(OnDoubleTapped.Invoke));
+        if (m.OnKeyDown is { } OnKeyDown) Listen(UIElement.KeyDownEvent, new KeyEventHandler((sender, e) => OnKeyDown(sender, new(e))));
+        if (m.OnKeyUp is { } OnKeyUp) Listen(UIElement.KeyUpEvent, new KeyEventHandler((sender, e) => OnKeyUp(sender, new(e))));
+        if (m.OnPreviewKeyDown is { } OnPreviewKeyDown) Listen(UIElement.PreviewKeyDownEvent, new KeyEventHandler((sender, e) => OnPreviewKeyDown(sender, new(e))));
+        if (m.OnPreviewKeyUp is { } OnPreviewKeyUp) Listen(UIElement.PreviewKeyUpEvent, new KeyEventHandler((sender, e) => OnPreviewKeyUp(sender, new(e))));
+        if (m.OnPointerPressed is { } OnPointerPressed) Listen(UIElement.MouseDownEvent, new MouseButtonEventHandler((sender, e) => OnPointerPressed(sender, new(e))));
+        if (m.OnPointerReleased is { } OnPointerReleased) Listen(UIElement.MouseUpEvent, new MouseButtonEventHandler((sender, e) => OnPointerReleased(sender, new(e))));
+        if (m.OnPointerEntered is { } OnPointerEntered) Listen(UIElement.MouseEnterEvent, new MouseEventHandler((sender, e) => OnPointerEntered(sender, new(e))));
+        if (m.OnPointerExited is { } OnPointerExited) Listen(UIElement.MouseLeaveEvent, new MouseEventHandler((sender, e) => OnPointerExited(sender, new(e))));
+        if (m.OnPointerMoved is { } OnPointerMoved) Listen(UIElement.MouseMoveEvent, new MouseEventHandler((sender, e) => OnPointerMoved(sender, new(e))));
+        if (m.OnPointerWheelChanged is { } OnPointerWheelChanged) Listen(UIElement.MouseWheelEvent, new MouseWheelEventHandler((sender, e) => OnPointerWheelChanged(sender, new(e))));
+        if (m.OnPointerCaptureLost is { } OnPointerCaptureLost) Listen(UIElement.LostMouseCaptureEvent, new MouseEventHandler((sender, e) => OnPointerCaptureLost(sender, new(e))));
+        if (m.OnTapped is { } OnTapped) Listen(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((sender, e) => OnTapped(sender, new(e))));
+        if (m.OnRightTapped is { } OnRightTapped) Listen(UIElement.MouseRightButtonUpEvent, new MouseButtonEventHandler((sender, e) => OnRightTapped(sender, new(e))));
+        if (m.OnDoubleTapped is { } OnDoubleTapped) Listen(Control.MouseDoubleClickEvent, new MouseButtonEventHandler((sender, e) => OnDoubleTapped(sender, new(e))));
         if (m.OnPointerCanceled is { } canceled)
             Listen(UIElement.LostMouseCaptureEvent, new MouseEventHandler((sender, args) => canceled(sender, new(args))));
         if (m.OnCharacterReceived is { } character)

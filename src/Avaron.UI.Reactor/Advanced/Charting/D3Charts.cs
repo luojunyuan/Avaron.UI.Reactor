@@ -23,32 +23,32 @@ public static class D3Charts
 
     public static SolidColorBrush Brush(string color) => Brush(D3Color.Parse(color));
     public static SolidColorBrush Brush(string color, double opacity) => Brush(D3Color.Parse(color), opacity);
-    public static SolidColorBrush Brush(D3Color color) =>
-        new(Color.FromArgb(ToAlpha(color.Opacity), color.R, color.G, color.B));
-    public static SolidColorBrush Brush(D3Color color, double opacity) =>
-        new(Color.FromArgb(ToAlpha(opacity), color.R, color.G, color.B));
-    public static SolidColorBrush Gray(byte value, byte alpha = 255) => new(Color.FromArgb(alpha, value, value, value));
+    public static SolidColorBrush Brush(D3Color c) =>
+        new(Color.FromArgb(ToAlpha(c.Opacity), c.R, c.G, c.B));
+    public static SolidColorBrush Brush(D3Color c, double opacity) =>
+        new(Color.FromArgb(ToAlpha(opacity), c.R, c.G, c.B));
+    public static SolidColorBrush Gray(byte v, byte alpha = 255) => new(Color.FromArgb(alpha, v, v, v));
 
     private static byte ToAlpha(double value) =>
-        double.IsFinite(value) ? (byte)Math.Clamp(Math.Round(value * 255), 0, 255) : (byte)0;
+        double.IsFinite(value) ? (byte)Math.Clamp(value * 255, 0, 255) : (byte)0;
 
     private static double Finite(double value, double fallback = 0) =>
         double.IsFinite(value) ? value : fallback;
 
     private static SolidColorBrush ForcedBrush(Color color) => new(color);
-    public static SolidColorBrush ChartSeries(int index)
+    public static SolidColorBrush ChartSeries(int seriesIndex)
     {
         if (_isForcedColors)
         {
             var colors = (_forcedColors ?? ForcedColorsTheme.Default).SeriesColors;
-            return ForcedBrush(colors[((index % colors.Length) + colors.Length) % colors.Length]);
+            return ForcedBrush(colors[((seriesIndex % colors.Length) + colors.Length) % colors.Length]);
         }
-        return Brush(Palette[((index % Palette.Count) + Palette.Count) % Palette.Count]);
+        return Brush(Palette[((seriesIndex % Palette.Count) + Palette.Count) % Palette.Count]);
     }
-    public static Accessibility.DashStyle ChartSeriesDash(int index) =>
-        Accessibility.ChartPalette.DefaultDashCycle[((index % Accessibility.ChartPalette.DefaultDashCycle.Length) + Accessibility.ChartPalette.DefaultDashCycle.Length) % Accessibility.ChartPalette.DefaultDashCycle.Length];
-    public static Accessibility.MarkerShape ChartSeriesMarker(int index) =>
-        Accessibility.ChartPalette.DefaultMarkerCycle[((index % Accessibility.ChartPalette.DefaultMarkerCycle.Length) + Accessibility.ChartPalette.DefaultMarkerCycle.Length) % Accessibility.ChartPalette.DefaultMarkerCycle.Length];
+    public static Accessibility.DashStyle ChartSeriesDash(int seriesIndex) =>
+        Accessibility.ChartPalette.DefaultDashCycle[((seriesIndex % Accessibility.ChartPalette.DefaultDashCycle.Length) + Accessibility.ChartPalette.DefaultDashCycle.Length) % Accessibility.ChartPalette.DefaultDashCycle.Length];
+    public static Accessibility.MarkerShape ChartSeriesMarker(int seriesIndex) =>
+        Accessibility.ChartPalette.DefaultMarkerCycle[((seriesIndex % Accessibility.ChartPalette.DefaultMarkerCycle.Length) + Accessibility.ChartPalette.DefaultMarkerCycle.Length) % Accessibility.ChartPalette.DefaultMarkerCycle.Length];
     public static SolidColorBrush ChartForeground => _isForcedColors ? ForcedBrush((_forcedColors ?? ForcedColorsTheme.Default).Foreground) : (_isDarkTheme ? Gray(235) : Gray(40));
     public static SolidColorBrush ChartMutedForeground => _isForcedColors ? ForcedBrush((_forcedColors ?? ForcedColorsTheme.Default).Foreground) : (_isDarkTheme ? Gray(190) : Gray(90));
     public static SolidColorBrush ChartAxis => _isForcedColors ? ForcedBrush((_forcedColors ?? ForcedColorsTheme.Default).Foreground) : (_isDarkTheme ? Gray(190, 200) : Gray(100, 180));
@@ -60,7 +60,7 @@ public static class D3Charts
     public static SolidColorBrush ChartSelection => _isForcedColors ? ForcedBrush((_forcedColors ?? ForcedColorsTheme.Default).Highlight) : Brush("#4285f4");
     public static SolidColorBrush ChartSelectionText => _isForcedColors ? ForcedBrush((_forcedColors ?? ForcedColorsTheme.Default).HighlightText) : new(Colors.White);
     public static SolidColorBrush ChartDisabled => _isForcedColors ? ForcedBrush((_forcedColors ?? ForcedColorsTheme.Default).GrayText) : Gray(160);
-    public static string Fmt(double value) => Math.Abs(value) >= 1e6 ? (value / 1e6).ToString("0.#", CultureInfo.InvariantCulture) + "M" : Math.Abs(value) >= 1e3 ? (value / 1e3).ToString("0.#", CultureInfo.InvariantCulture) + "k" : value == Math.Floor(value) ? value.ToString("F0", CultureInfo.InvariantCulture) : value.ToString("G4", CultureInfo.InvariantCulture);
+    public static string Fmt(double v) => Math.Abs(v) >= 1e6 ? (v / 1e6).ToString("0.#", CultureInfo.InvariantCulture) + "M" : Math.Abs(v) >= 1e3 ? (v / 1e3).ToString("0.#", CultureInfo.InvariantCulture) + "k" : v == Math.Floor(v) ? v.ToString("F0", CultureInfo.InvariantCulture) : v.ToString("G4", CultureInfo.InvariantCulture);
 
     public static CanvasElement D3Canvas(double width, double height, params Element?[] children)
     {

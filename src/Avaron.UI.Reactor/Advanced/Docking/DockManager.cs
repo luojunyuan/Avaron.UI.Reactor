@@ -48,6 +48,8 @@ namespace Avaron.UI.Reactor.Docking;
 /// </remarks>
 public sealed record DockManager : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     /// <summary>The root of the dock node tree. Null = empty layout.</summary>
     public DockNode? Layout { get; init; }
 

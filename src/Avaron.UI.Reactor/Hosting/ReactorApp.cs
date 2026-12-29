@@ -22,6 +22,7 @@ public sealed partial class ReactorWindow : IDisposable
         spec.Validate();
         Spec = spec;
         NativeWindow = new Window();
+        AppWindow = new AppWindow(this);
         NativeWindow.SourceInitialized += (_, _) => InitializePlatformWindow();
         TaskbarItem = new(NativeWindow);
         Host = new ReactorHost(NativeWindow) { OwningWindow = this };
@@ -76,6 +77,7 @@ public sealed partial class ReactorWindow : IDisposable
 
     public WindowSpec Spec { get; private set; }
     public Window NativeWindow { get; }
+    public AppWindow AppWindow { get; }
     public ReactorHost Host { get; }
     public TaskbarItem TaskbarItem { get; }
     public WindowKey? Key => Spec.Key;
@@ -230,7 +232,8 @@ public static partial class ReactorApp
     private static IReadOnlyList<ReactorWindow> _windows = Array.Empty<ReactorWindow>();
     public static IReadOnlyList<ReactorWindow> Windows => Volatile.Read(ref _windows);
     public static ReactorWindow? PrimaryWindow => _primaryWindow;
-    public static Dispatcher? UIDispatcher => Application.Current?.Dispatcher;
+    public static DispatcherQueue? UIDispatcher => Application.Current?.Dispatcher is { } d
+        ? DispatcherQueue.For(d) : null;
     public static event EventHandler<ReactorWindow>? WindowOpened;
     public static event EventHandler<ReactorWindow>? WindowClosed;
     public static ShutdownPolicy ShutdownPolicy

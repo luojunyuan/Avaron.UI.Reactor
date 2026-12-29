@@ -108,6 +108,8 @@ public sealed class ContentDialog : FrameworkElement
 
 public sealed record ContentDialogElement(string Title, Element Content, string PrimaryButtonText = "OK") : WpfElement, IChildPresenter
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public bool IsOpen { get; init; }
     public string? SecondaryButtonText { get; init; }
     public string? CloseButtonText { get; init; }
@@ -209,6 +211,8 @@ public sealed class TeachingTip : Popup
 
 public sealed record TeachingTipElement(string Title, string? Subtitle = null) : WpfElement, IChildPresenter
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public ElementRef? Target { get; init; }
     public bool IsOpen { get; init; }
     public Element? Content { get; init; }

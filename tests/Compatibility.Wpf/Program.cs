@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -27,6 +28,11 @@ internal static class Program
             try
             {
                 var json = await Scenarios.RunAsync(new WpfDriver(host));
+                await Preview19BehaviorChecks.RunAsync(host);
+                var observations = JsonSerializer.Deserialize<Dictionary<string, string[]>>(json)
+                    ?? throw new InvalidOperationException("The WPF compatibility payload could not be decoded.");
+                observations["review.preview19.behavior"] = await Preview19BehaviorCases.ObserveAsync();
+                json = JsonSerializer.Serialize(observations);
                 await ComponentChecks.RunAsync(host);
                 await HookChecks.RunAsync(host);
                 await PlatformChecks.RunAsync(host);
@@ -46,6 +52,7 @@ internal static class Program
                 await DataGridChecks.RunAsync(host);
                 await CommandPickerChecks.RunAsync(host);
                 await FluentChecks.RunAsync(host);
+                await Preview19AdapterChecks.RunAsync(host);
                 await ElementStateChecks.RunAsync(host);
                 await DiagnosticChecks.RunAsync(host);
                 await ProtocolChecks.RunAsync(host);

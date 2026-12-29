@@ -288,6 +288,8 @@ public sealed record SemanticDescription(
 /// <summary>Element wrapper that exposes a composite child as one automation control.</summary>
 public sealed record SemanticElement(Element Child, SemanticDescription Semantics) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public override IReadOnlyList<Element> Children => [Child];
 
     internal override FrameworkElement Create() => new SemanticPanel();

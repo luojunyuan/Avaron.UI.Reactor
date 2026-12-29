@@ -13,6 +13,21 @@ namespace Avaron.UI.Reactor;
 /// </summary>
 public static partial class ElementExtensions
 {
+    public static ItemsViewElement<T> Set<T>(this ItemsViewElement<T> element, Action<ListBox> configure) =>
+        element.ConfigureNative(control => configure((ListBox)control));
+    public static TemplatedListViewElement<T> Set<T>(this TemplatedListViewElement<T> element, Action<ListView> configure) =>
+        element.ConfigureNative(control => configure((ListView)control));
+    public static TemplatedGridViewElement<T> Set<T>(this TemplatedGridViewElement<T> element, Action<ListView> configure) =>
+        element.ConfigureNative(control => configure((ListView)control));
+    public static TemplatedFlipViewElement<T> Set<T>(this TemplatedFlipViewElement<T> element, Action<TabControl> configure) =>
+        element.ConfigureNative(control => configure((TabControl)control));
+    public static TemplatedTreeViewElement<T> Set<T>(this TemplatedTreeViewElement<T> element, Action<TreeView> configure) =>
+        element.ConfigureNative(control => configure((TreeView)control));
+    public static LazyHStackElement<T> Set<T>(this LazyHStackElement<T> element, Action<ScrollViewer> configure) =>
+        element.ConfigureNative(control => configure((ScrollViewer)control));
+    public static LazyVStackElement<T> Set<T>(this LazyVStackElement<T> element, Action<ScrollViewer> configure) =>
+        element.ConfigureNative(control => configure((ScrollViewer)control));
+
     public static CommandBarElement Set(this CommandBarElement element, Action<ToolBar> configure) =>
         element.ConfigureNative(control => configure((ToolBar)control));
     public static CommandBarFlyoutElement Set(this CommandBarFlyoutElement element, Action<Border> configure) =>

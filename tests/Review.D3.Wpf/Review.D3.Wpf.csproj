@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ReviewPlatform>Wpf</ReviewPlatform>
+  </PropertyGroup>
+  <Import Project="../Review.D3/Review.D3.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../src/Avaron.UI.Reactor/Avaron.UI.Reactor.csproj" />
+  </ItemGroup>
+</Project>

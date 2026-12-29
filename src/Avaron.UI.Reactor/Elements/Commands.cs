@@ -56,6 +56,8 @@ public enum CommandBarDefaultLabelPosition
 
 public sealed record CommandBarElement(AppBarItemBase[]? PrimaryCommands = null, AppBarItemBase[]? SecondaryCommands = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public CommandBarDefaultLabelPosition DefaultLabelPosition { get; init; } = CommandBarDefaultLabelPosition.Bottom;
     public Element? Content { get; init; }
     public bool IsOpen { get; init; }
@@ -71,6 +73,8 @@ public sealed record CommandBarElement(AppBarItemBase[]? PrimaryCommands = null,
 
 public sealed record CommandHostElement(Command[] Commands, Element Child) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public override IReadOnlyList<Element> Children => [Child];
     internal override FrameworkElement Create() => new Border();
     private void HandleKey(object sender, KeyEventArgs args)
@@ -79,7 +83,7 @@ public sealed record CommandHostElement(Command[] Commands, Element Child) : Wpf
         foreach (var command in Commands)
         {
             if (!command.IsEnabled || command.Accelerator is not { } accelerator ||
-                accelerator.Key != key || accelerator.Modifiers != Keyboard.Modifiers) continue;
+                !accelerator.Matches(key, Keyboard.Modifiers)) continue;
             Factories.InvokeCommand(command);
             args.Handled = true;
             return;
@@ -102,15 +106,8 @@ public static partial class Factories
         else command.Execute?.Invoke();
     }
     public static KeyboardAcceleratorData Accelerator(Key key, ModifierKeys modifiers = ModifierKeys.None) => new(key, modifiers);
-    public static KeyboardAcceleratorData Accelerator(VirtualKey key, VirtualKeyModifiers modifiers = VirtualKeyModifiers.None)
-    {
-        var mapped = ModifierKeys.None;
-        if (modifiers.HasFlag(VirtualKeyModifiers.Control)) mapped |= ModifierKeys.Control;
-        if (modifiers.HasFlag(VirtualKeyModifiers.Menu)) mapped |= ModifierKeys.Alt;
-        if (modifiers.HasFlag(VirtualKeyModifiers.Shift)) mapped |= ModifierKeys.Shift;
-        if (modifiers.HasFlag(VirtualKeyModifiers.Windows)) mapped |= ModifierKeys.Windows;
-        return new KeyboardAcceleratorData(KeyInterop.KeyFromVirtualKey((int)key), mapped);
-    }
+    public static KeyboardAcceleratorData Accelerator(VirtualKey key, VirtualKeyModifiers modifiers = VirtualKeyModifiers.None) =>
+        new(key, modifiers);
     public static ButtonElement Button(Command command) => Button(command.Label).Command(command);
     public static RepeatButtonElement RepeatButton(Command command) =>
         RepeatButton(command.Label, () => InvokeCommand(command)).IsEnabled(command.IsEnabled);

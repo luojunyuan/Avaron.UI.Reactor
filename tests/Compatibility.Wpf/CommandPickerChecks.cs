@@ -26,7 +26,7 @@ internal static class CommandPickerChecks
         var invoked = 0;
         var command = StandardCommand.Delete(() => invoked++);
         Check(command.Label == "Delete" && command.Icon is SymbolIconData { Symbol: "Delete" } &&
-            command.Accelerator is { Key: Key.Delete, Modifiers: ModifierKeys.None } && command.IsEnabled,
+            command.Accelerator is { Key: VirtualKey.Delete, Modifiers: VirtualKeyModifiers.None } && command.IsEnabled,
             "Standard Delete command metadata is incomplete.");
 
         host.Mount(_ => CommandHost([command], TextBox("command target")));
@@ -63,7 +63,7 @@ internal static class CommandPickerChecks
 
         var asyncCommand = StandardCommand.Save(() => Task.CompletedTask, canExecute: false);
         Check(asyncCommand.ExecuteAsync is not null && !asyncCommand.IsEnabled &&
-            asyncCommand.Accelerator is { Key: Key.S, Modifiers: ModifierKeys.Control },
+            asyncCommand.Accelerator is { Key: VirtualKey.S, Modifiers: VirtualKeyModifiers.Control },
             "Standard async command did not preserve disabled state or accelerator metadata.");
     }
 

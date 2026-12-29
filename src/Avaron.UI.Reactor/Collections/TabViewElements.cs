@@ -83,6 +83,8 @@ internal sealed record TabViewItemElement(
 /// <summary>WPF TabControl implementation of the preview.19 TabView surface.</summary>
 public sealed record TabViewElement(TabViewItemData[] Tabs) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Optional<int> SelectedIndex { get; init; }
     public Action<int>? OnSelectedIndexChanged { get; init; }
     public Action<int>? OnTabCloseRequested { get; init; }

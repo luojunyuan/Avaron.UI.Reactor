@@ -11,6 +11,8 @@ namespace Avaron.UI.Reactor;
 
 public sealed record ProgressRingElement(double? Value = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public double Minimum { get; init; }
     public double Maximum { get; init; } = 100;
     public bool IsActive { get; init; } = true;
@@ -19,8 +21,9 @@ public sealed record ProgressRingElement(double? Value = null) : WpfElement
     internal override void Patch(FrameworkElement control, Element? previous) => ((Ring)control).Update(this);
     internal override void Release(FrameworkElement control) => ((Ring)control).Stop();
 
-    private sealed class Ring : Control
+    internal sealed class Ring : Control
     {
+        internal ProgressRingElement State { get; private set; } = new();
         private double _fraction;
         private readonly RotateTransform _spin = new();
         private bool _spinning;
@@ -33,6 +36,7 @@ public sealed record ProgressRingElement(double? Value = null) : WpfElement
         }
         internal void Update(ProgressRingElement state)
         {
+            State = state;
             _fraction = !state.IsActive ? 0 : state.Value is not double value ? 0.72 :
                 Math.Clamp((value - state.Minimum) / Math.Max(0.001, state.Maximum - state.Minimum), 0, 1);
             var spin = state.IsActive && state.IsIndeterminate && SystemParameters.ClientAreaAnimation;
@@ -75,6 +79,8 @@ public sealed record ProgressRingElement(double? Value = null) : WpfElement
 
 public sealed record InfoBadgeElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public int? Value { get; init; }
     public string? Icon { get; init; }
     public override IReadOnlyList<Element> Children => Icon is { } symbol ? [Factories.Icon(symbol)] :
@@ -86,6 +92,8 @@ public sealed record InfoBadgeElement : WpfElement
 
 public sealed record PersonPictureElement : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public string? DisplayName { get; init; }
     public string? Initials { get; init; }
     public string? ProfilePicture { get; init; }
@@ -115,6 +123,8 @@ public sealed record PersonPictureElement : WpfElement
 public enum InfoBarSeverity { Informational, Success, Warning, Error }
 public sealed record InfoBarElement(string? Title = null, string? Message = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public InfoBarSeverity Severity { get; init; }
     public bool IsOpen { get; init; } = true;
     public bool IsClosable { get; init; } = true;
@@ -123,7 +133,7 @@ public sealed record InfoBarElement(string? Title = null, string? Message = null
     public string? ActionButtonContent { get; init; }
     public Action? OnActionButtonClick { get; init; }
     public Action? OnClosed { get; init; }
-    private sealed class Notice : Border
+    internal sealed class Notice : Border
     {
         internal bool Dismissed;
         internal Action? Callback;

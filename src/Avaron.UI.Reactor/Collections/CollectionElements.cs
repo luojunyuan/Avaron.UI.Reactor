@@ -182,6 +182,8 @@ internal static class CollectionSelectorPatching
 /// <summary>A WPF ListView with declarative child elements and selected-index callbacks.</summary>
 public sealed record ListViewElement(Element[] Items) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Optional<int> SelectedIndex { get; init; }
     public Action<int>? OnSelectedIndexChanged { get; init; }
     public Action<int>? OnItemClick { get; init; }
@@ -225,6 +227,8 @@ public sealed record ListViewElement(Element[] Items) : WpfElement
 /// </summary>
 public sealed record GridViewElement(Element[] Items) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Optional<int> SelectedIndex { get; init; }
     public Action<int>? OnSelectedIndexChanged { get; init; }
     public Action<int>? OnItemClick { get; init; }
@@ -268,6 +272,8 @@ public sealed record GridViewElement(Element[] Items) : WpfElement
 /// <summary>A tabbed WPF approximation of WinUI's FlipView.</summary>
 public sealed record FlipViewElement(Element[] Items) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Optional<int> SelectedIndex { get; init; }
     public Action<int>? OnSelectedIndexChanged { get; init; }
 
@@ -299,6 +305,8 @@ public sealed record FlipViewElement(Element[] Items) : WpfElement
 /// <summary>A WPF TabControl whose tab headers and contents come from PivotItemData.</summary>
 public sealed record PivotElement(PivotItemData[] Items) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Optional<int> SelectedIndex { get; init; }
     public Action<int>? OnSelectedIndexChanged { get; init; }
     public string? Title { get; init; }

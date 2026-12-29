@@ -1,0 +1,30 @@
+<Project>
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>15</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
+    <ReviewGeneratedSources Include="$(MSBuildThisFileDirectory)../../artifacts/port-dev/d3-review/$(ReviewPlatform)/*.cs" />
+    <Compile Include="@(ReviewGeneratedSources)" />
+    <Compile Include="$(MSBuildThisFileDirectory)ReviewCulture.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ScaleCoverageTests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Compatibility.Shared/ReviewScales.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Compatibility.Shared/ReviewScaleFamilies.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Compatibility.Shared/ReviewD3Math.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Compatibility.Shared/ReviewD3ColorFormat.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Compatibility.Shared/ReviewD3Arrays.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Compatibility.Shared/ReviewD3Random.cs" />
+    <Using Include="Avaron.UI.Reactor.Charting.D3" Condition="'$(ReviewPlatform)' == 'Wpf'" />
+    <Using Include="Microsoft.UI.Reactor.Charting.D3" Condition="'$(ReviewPlatform)' == 'WinUI'" />
+  </ItemGroup>
+  <Target Name="RequireReviewSources" BeforeTargets="CoreCompile">
+    <Error Condition="'@(ReviewGeneratedSources)' == ''" Text="Run tools/run-upstream-d3-review.ps1 to prepare the pinned test sources." />
+  </Target>
+</Project>

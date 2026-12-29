@@ -13,6 +13,8 @@ public enum FlyoutShowMode { Auto, Standard, Transient, TransientWithDismissOnPo
 
 public sealed record PopupElement(Element Child) : WpfElement, IChildPresenter
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public bool IsOpen { get; init; }
     public bool IsLightDismissEnabled { get; init; }
     public double HorizontalOffset { get; init; }
@@ -55,6 +57,8 @@ public sealed record PopupElement(Element Child) : WpfElement, IChildPresenter
 
 public sealed record ContentFlyoutElement(Element Content) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public ContentFlyoutElement(Element content, FlyoutPlacementMode placement) : this(content) => Placement = placement;
 
     public FlyoutPlacementMode Placement { get; init; } = FlyoutPlacementMode.Auto;
@@ -67,6 +71,9 @@ public sealed record ContentFlyoutElement(Element Content) : WpfElement
 
 public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfElement, IChildPresenter
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
+    internal Action<Popup>? ConfigureSurface { get; init; }
     public FlyoutPlacementMode Placement { get; init; } = FlyoutPlacementMode.Auto;
     public FlyoutShowMode ShowMode { get; init; }
     public bool AreOpenCloseAnimationsEnabled { get; init; } = true;
@@ -80,7 +87,7 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
     internal bool RightClick { get; init; }
     public override IReadOnlyList<Element> Children => [Target, FlyoutContent];
 
-    private sealed class Anchor : Border
+    internal sealed class Anchor : Border
     {
         public FlyoutElement? Current;
         public readonly Popup Surface = new() { StaysOpen = false, AllowsTransparency = true };
@@ -173,6 +180,7 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
             anchor.Surface.PopupAnimation = AreOpenCloseAnimationsEnabled ? PopupAnimation.Fade : PopupAnimation.None;
             anchor.Surface.IsHitTestVisible = OverlayInputPassThroughElement is null && OverlayInputPassThrough is null;
             anchor.Surface.Child = children[1];
+            ConfigureSurface?.Invoke(anchor.Surface);
         }
         if (IsOpen) anchor.Show();
     }
@@ -193,6 +201,8 @@ public sealed record FlyoutElement(Element Target, Element FlyoutContent) : WpfE
 
 public record DropDownButtonElement(string Label, Element? Flyout = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public Element? ContentElement { get; init; }
     public override IReadOnlyList<Element> Children
     {
@@ -209,6 +219,11 @@ public record DropDownButtonElement(string Label, Element? Flyout = null) : WpfE
 public sealed record SplitButtonElement(string Label, Action? OnClick = null, Element? Flyout = null)
     : DropDownButtonElement(Label, Flyout)
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
+    public new string Label { get => base.Label; init => base.Label = value; }
+    public new Element? Flyout { get => base.Flyout; init => base.Flyout = value; }
+    public new Element? ContentElement { get => base.ContentElement; init => base.ContentElement = value; }
     public Command? Command { get; init; }
     public override IReadOnlyList<Element> Children =>
         [HStack(0, Command is not null ? Button(Command) : Button(ContentElement ?? TextBlock(Label), OnClick),
@@ -218,6 +233,11 @@ public sealed record SplitButtonElement(string Label, Action? OnClick = null, El
 public sealed record ToggleSplitButtonElement(string Label, Optional<bool> IsChecked = default,
     Action<bool>? OnIsCheckedChanged = null, Element? Flyout = null) : DropDownButtonElement(Label, Flyout)
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
+    public new string Label { get => base.Label; init => base.Label = value; }
+    public new Element? Flyout { get => base.Flyout; init => base.Flyout = value; }
+    public new Element? ContentElement { get => base.ContentElement; init => base.ContentElement = value; }
     public Command? Command { get; init; }
     public override IReadOnlyList<Element> Children =>
         [HStack(0, Command is { } command
@@ -229,6 +249,8 @@ public sealed record ToggleSplitButtonElement(string Label, Optional<bool> IsChe
 public sealed record CommandBarFlyoutElement(Element Target, AppBarItemBase[]? PrimaryCommands = null,
     AppBarItemBase[]? SecondaryCommands = null) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public FlyoutPlacementMode Placement { get; init; } = FlyoutPlacementMode.Auto;
     public bool IsOpen { get; init; }
     public override IReadOnlyList<Element> Children =>
@@ -275,6 +297,8 @@ public static partial class Factories
 
 public static partial class ElementExtensions
 {
+    public static FlyoutElement Set(this FlyoutElement el, Action<Popup> configure) =>
+        el with { ConfigureSurface = el.ConfigureSurface + (configure ?? throw new ArgumentNullException(nameof(configure))) };
     public static PopupElement Set(this PopupElement el, Action<Popup> configure) => el.ConfigureNative(c => configure((Popup)c));
     public static PopupElement Opened(this PopupElement el, Action handler) => el with { OnOpened = handler };
     public static PopupElement Closed(this PopupElement el, Action handler) => el with { OnClosed = handler };

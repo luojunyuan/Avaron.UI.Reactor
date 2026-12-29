@@ -12,6 +12,8 @@ public sealed record MaskedTextBoxElement(
     string? Header = null,
     char Placeholder = '_') : WpfControlElement<TextBox>
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     /// <summary>The value without mask literals and placeholder characters.</summary>
     public string RawValue
     {

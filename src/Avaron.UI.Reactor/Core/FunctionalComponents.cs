@@ -1,13 +1,22 @@
 namespace Avaron.UI.Reactor;
 
 public record FuncElement(Func<RenderContext, Element> RenderFunc)
-    : ComponentElement(typeof(InlineRenderer), new InlineProps(RenderFunc, null, AlwaysRender: true));
+    : ComponentElement(typeof(InlineRenderer), new InlineProps(RenderFunc, null, AlwaysRender: true))
+{
+    public new bool Equals(Element? other) => Equals((object?)other);
+}
 
 public sealed record MemoElement(Func<RenderContext, Element> RenderFunc, object?[]? Dependencies = null)
-    : ComponentElement(typeof(InlineRenderer), new InlineProps(RenderFunc, Dependencies));
+    : ComponentElement(typeof(InlineRenderer), new InlineProps(RenderFunc, Dependencies))
+{
+    public new bool Equals(Element? other) => Equals((object?)other);
+}
 
 public sealed record KeyedMemoElement(object MemoKey, Func<Element> Factory)
-    : ComponentElement(typeof(InlineRenderer), new InlineProps(_ => Factory(), [MemoKey]));
+    : ComponentElement(typeof(InlineRenderer), new InlineProps(_ => Factory(), [MemoKey]))
+{
+    public new bool Equals(Element? other) => Equals((object?)other);
+}
 
 internal sealed record InlineProps(Func<RenderContext, Element> Render, object?[]? Dependencies,
     bool AlwaysRender = false);
@@ -27,6 +36,8 @@ internal sealed class InlineRenderer : Component<InlineProps>
 
 public sealed record ErrorBoundaryElement(Element Child, Func<Exception, Element> Fallback) : WpfElement
 {
+    public new bool Equals(Element? other) => Equals((object?)other);
+
     public override IReadOnlyList<Element> Children => [Child];
     internal override System.Windows.FrameworkElement Create() => new System.Windows.Controls.Border();
     internal override void Patch(System.Windows.FrameworkElement control, Element? previous) => control.ClipToBounds = false;

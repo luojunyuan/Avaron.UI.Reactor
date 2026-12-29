@@ -3,6 +3,14 @@ using System.Windows.Media.Animation;
 
 namespace Avaron.UI.Reactor.Navigation;
 
+/// <summary>Maps normalized slide progress through a native WPF easing curve.</summary>
+public sealed class CompositionEasingFunction(IEasingFunction native) : IEasingFunction
+{
+    public IEasingFunction Native { get; } = native ?? throw new ArgumentNullException(nameof(native));
+    public double Ease(double normalizedTime) => Native.Ease(normalizedTime);
+    public static implicit operator CompositionEasingFunction(EasingFunctionBase native) => new(native);
+}
+
 /// <summary>
 /// Direction for slide-based transitions.
 /// </summary>
@@ -72,7 +80,7 @@ public abstract record NavigationTransition
     public static NavigationTransition Slide(
         SlideDirection direction = SlideDirection.FromBottom,
         TimeSpan? duration = null,
-        IEasingFunction? easing = null,
+        CompositionEasingFunction? easing = null,
         float? distance = null)
         => new SlideTransition
         {
@@ -129,7 +137,7 @@ public sealed record SlideTransition : NavigationTransition
 {
     public SlideDirection Direction { get; init; } = SlideDirection.FromBottom;
     public TimeSpan? Duration { get; init; }
-    public IEasingFunction? Easing { get; init; }
+    public CompositionEasingFunction? Easing { get; init; }
     /// <summary>
     /// Custom slide distance in pixels. Supplying one selects Reactor's customizable slide,
     /// where it is the distance travelled; leaving it null keeps whichever path the other

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 
 namespace Compatibility;
 
@@ -62,6 +63,11 @@ internal static class Program
         try
         {
             string json = await Scenarios.RunAsync(new WinUiDriver(host));
+            await Preview19BehaviorChecks.RunAsync(host);
+            var observations = JsonSerializer.Deserialize<Dictionary<string, string[]>>(json)
+                ?? throw new InvalidOperationException("The WinUI compatibility payload could not be decoded.");
+            observations["review.preview19.behavior"] = await Preview19BehaviorCases.ObserveAsync();
+            json = JsonSerializer.Serialize(observations);
             File.WriteAllText(output, json);
             ReactorApp.Exit();
         }

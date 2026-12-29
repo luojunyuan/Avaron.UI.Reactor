@@ -65,7 +65,6 @@ public static class WpfModifierProperties
     public static readonly DependencyProperty ContentTransitionsProperty = Register<TransitionCollection?>();
     public static readonly DependencyProperty ItemContainerTransitionsProperty = Register<TransitionCollection?>();
     public static readonly DependencyProperty OverlayInputPassThroughElementProperty = Register<FrameworkElement?>();
-    public static readonly DependencyProperty NumberFormatterProperty = Register<INumberFormatter2?>();
     public static readonly DependencyProperty PasswordRevealModeProperty = Register<PasswordRevealMode>();
     public static readonly DependencyProperty InteractionStatesProperty = Register<InteractionStatesConfig?>();
     public static readonly DependencyProperty KeyframesProperty = Register<IReadOnlyList<KeyframeEntry>?>();
@@ -287,16 +286,6 @@ internal static class ModifierRuntime
                 ? passwordChar[0]
                 : '\u25CF';
             ApplyPasswordReveal(passwordBox, mode, mask);
-        }
-
-        if (control is TextBox textBox && element is NumberBoxElement number &&
-            number.Value.HasValue &&
-            element.LocalValues.TryGetValue(WpfModifierProperties.NumberFormatterProperty, out var formatter) &&
-            formatter is INumberFormatter2 numberFormatter)
-        {
-            var formatted = numberFormatter.Format(number.Value.Value);
-            if (!StringComparer.Ordinal.Equals(textBox.Text, formatted))
-                textBox.Text = formatted;
         }
 
         if (control is TextBlock textBlock)

@@ -40,6 +40,7 @@
     <Compile Include="../../src/Avaron.UI.Reactor/Data/FilterDescriptor.cs" Link="Data/FilterDescriptor.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Data/GridAttributes.cs" Link="Data/GridAttributes.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Data/Providers/ListDataSource.cs" Link="Data/Providers/ListDataSource.cs" />
+    <Compile Include="../../src/Avaron.UI.Reactor/Core/Internal/CultureTextComparison.cs" Link="Core/Internal/CultureTextComparison.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Data/Providers/ObservableListDataSource.cs" Link="Data/Providers/ObservableListDataSource.cs" />
     <Compile Include="../../src/Avaron.UI.Reactor/Data/DataSourceResourceExtensions.cs" Link="Data/DataSourceResourceExtensions.cs" />
     <Compile Include="../../upstream/Microsoft.UI.Reactor/tests/Reactor.Tests/YogaGenerated/*.cs"
