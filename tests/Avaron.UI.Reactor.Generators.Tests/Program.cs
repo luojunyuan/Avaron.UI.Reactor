@@ -161,6 +161,14 @@ namespace Avaron.UI.Reactor.Diagnostics
     {
         public static void Register(System.Reflection.Assembly assembly, System.Collections.Generic.IReadOnlyList<SourceMapEntry> entries) { }
     }
+    public sealed class ReactorStaticInfoBuilder
+    {
+        public void Name(string filePath, int lineNumber, int columnNumber, string name) { }
+    }
+    public static class ReactorSourceMap
+    {
+        public static void RegisterStaticInfo(System.Reflection.Assembly assembly, System.Action<ReactorStaticInfoBuilder> fill) { }
+    }
 }
 namespace Gallery
 {
@@ -189,6 +197,9 @@ namespace Gallery
     Require(generated.Contains("ModuleInitializer", StringComparison.Ordinal) &&
             generated.Contains("AvaronSourceMap.Register", StringComparison.Ordinal),
         "the source map registers its entries with the runtime when the assembly loads");
+    Require(generated.Contains("ReactorSourceMap.RegisterStaticInfo", StringComparison.Ordinal) &&
+            generated.Contains("info.Name(\"Samples/Gallery.cs\"", StringComparison.Ordinal),
+        "the source map registers declared factory names for diagnostic lookups");
     Require(!generated.Contains("Noise", StringComparison.Ordinal),
         "modifier and extension calls are excluded from the factory call-site map");
 
